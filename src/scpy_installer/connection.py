@@ -13,6 +13,7 @@ from scpy_installer.core import read_installation
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
 from scpy_installer.management import connector_state
+from scpy_installer.windows_shell import powershell_command
 
 GUIDANCE = {
     "codex": "Sign in with the ChatGPT account or API configuration supported by Codex. Follow the browser or terminal instructions.",
@@ -94,7 +95,7 @@ def connection_dialog(window, root):
     command = tk.StringVar()
     field = ttk.Entry(frame, textvariable=command, state="readonly")
     field.pack(fill="x", pady=8)
-    ttk.Label(frame, text="If no terminal opens, copy this command into File > New > Terminal in JupyterLab.\n"
+    ttk.Label(frame, text="If no terminal opens, copy this command into a JupyterLab terminal (PowerShell on Windows).\n"
               "After signing in, select the agent in Jupyter Chat and send a short test message.\n"
               "A real message may use your provider quota. Local check sends no model request.",
               wraplength=680, style="Secondary.TLabel").pack(anchor="w", pady=8)
@@ -104,7 +105,7 @@ def connection_dialog(window, root):
     def refresh(event=None):
         guidance.set(GUIDANCE[selected.get()])
         parts = login_command(root, selected.get())
-        command.set(subprocess.list2cmdline(parts) if os.name == "nt" else shlex.join(parts))
+        command.set(powershell_command(parts) if os.name == "nt" else shlex.join(parts))
         status.set("Installed. Sign-in has not been checked by this installer.")
 
     def sign_in():

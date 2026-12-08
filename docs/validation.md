@@ -22,3 +22,8 @@ locked offline scientific environment. Development installs record their actual
 revision. Restore points are local software recovery, not data backup. Linked
 data remain writable. AI services and their account permissions are optional
 external dependencies. Colab is not configured by this prototype.
+
+Windows CI has also exhibited intermittent Tcl init.tcl initialization failures
+while repeatedly creating test windows. A single-job rerun passed for an earlier
+revision; that does not establish a root cause or guarantee later runs. Keep the
+failed attempt visible, inspect the exact-head checks, and investigate recurrence.

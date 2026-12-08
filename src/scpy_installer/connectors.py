@@ -14,6 +14,8 @@ from pathlib import Path
 
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
+from scpy_installer.windows_shell import batch_script
+from scpy_installer.windows_shell import powershell_command
 
 ASSETS = Path(__file__).parent / "assets"
 CONNECTORS = json.loads((ASSETS / "connectors.json").read_text(encoding="utf-8"))
@@ -145,7 +147,6 @@ def install_connectors(root, names, uv, run, env, emit):
 
 def _opencode_wrapper(root):
     import shlex
-    import subprocess
 
     directory = root / "connectors"
     (directory / "bin").mkdir(exist_ok=True)
@@ -170,7 +171,9 @@ def _opencode_wrapper(root):
     )
     command = [str(python_path(root)), str(bridge)]
     if os.name == "nt":
-        (directory / "bin" / "opencode.cmd").write_text("@echo off\n" + subprocess.list2cmdline(command).replace("%", "%%") + " %*\n")
+        (directory / "bin" / "opencode.cmd").write_text(
+            batch_script(command, forward_arguments=True), encoding="utf-8", newline=""
+        )
     else:
         script = directory / "bin" / "opencode"
         script.write_text("#!/bin/sh\nexec " + shlex.join(command) + ' "$@"\n', encoding="utf-8")
@@ -179,9 +182,8 @@ def _opencode_wrapper(root):
 
 def _connection_guide(root, names):
     import shlex
-    import subprocess
 
-    lines = ["# Connect your AI agents", "", "Open a JupyterLab terminal (File > New > Terminal).", "These commands explicitly use the workspace agents, even if other versions are installed on your computer.", ""]
+    lines = ["# Connect your AI agents", "", "Open a JupyterLab terminal (File > New > Terminal), using PowerShell on Windows.", "These commands explicitly use the workspace agents, even if other versions are installed on your computer.", ""]
     if not names:
         lines.extend([
             "No optional AI agent connector is installed yet.",
@@ -191,7 +193,7 @@ def _connection_guide(root, names):
     for name in names:
         entry = AGENTS[name]
         command = [str(python_path(root)), str(root / "start.py"), "--agent-login", name]
-        rendered = "& " + subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+        rendered = powershell_command(command) if os.name == "nt" else shlex.join(command)
         language = "powershell" if os.name == "nt" else "sh"
         lines.extend([f"## {entry['label']}", "", f"```{language}\n{rendered}\n```", ""])
     lines.extend([

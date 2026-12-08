@@ -20,6 +20,7 @@ from scpy_installer.save_bridge import ensure_save_bridge
 from scpy_installer.versions import build_development
 from scpy_installer.versions import download_github
 from scpy_installer.versions import validate_selection
+from scpy_installer.windows_shell import batch_script
 
 MARKER = ".spectrochempy-workspace.json"
 KIND = "spectrochempy-workspace-prototype-v1"
@@ -89,9 +90,8 @@ def linux_menu_path(installation_id):
 def write_launchers(root, installation_id, menu_shortcut):
     command = [str(python_path(root)), str(root / "start.py")]
     if sys.platform == "win32":
-        quoted = " ".join('"' + part.replace("%", "%%") + '"' for part in command)
         (root / "Launch SpectroChemPy Assistant.cmd").write_text(
-            f'@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n{quoted}\r\n', encoding="utf-8"
+            batch_script(command), encoding="utf-8", newline=""
         )
     elif sys.platform == "darwin":
         path = root / "Launch SpectroChemPy Assistant.command"
