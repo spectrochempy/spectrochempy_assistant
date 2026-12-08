@@ -1,0 +1,231 @@
+{
+  "created": "2026-12-08",
+  "repositories": {
+    "core": {
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "url": "https://github.com/spectrochempy/spectrochempy"
+    },
+    "nmr": {
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "url": "https://github.com/spectrochempy/spectrochempy_nmr"
+    }
+  },
+  "sources": {
+    "core:docs/sources/userguide/importexport/import.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/importexport/import.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "64c0a02c82b6f75ac10eca558b6697f58ff5bcc0b470a20dc32e47ba6ef3fb9b"
+    },
+    "core:docs/sources/userguide/importexport/readers.rst": {
+      "repository": "core",
+      "path": "docs/sources/userguide/importexport/readers.rst",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "2e65e3ec639eb1b43a975aa9d91550dac3888d5a6258d4e275bbd9ed6ac9e2f7"
+    },
+    "core:docs/sources/userguide/plotting/overview.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/plotting/overview.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "24dc568e17aa7a9dff04020071f2981a0c1ac9a9d7a7c887d23cd023fe65fa4a"
+    },
+    "core:docs/sources/userguide/processing/baseline.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/processing/baseline.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "ef5a5a905f398a4d6662bd2cbf13430be09c3ebdbbb4f12daa454829a8f99fa0"
+    },
+    "core:docs/sources/userguide/processing/reweighted_baseline.rst": {
+      "repository": "core",
+      "path": "docs/sources/userguide/processing/reweighted_baseline.rst",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "2c4e7f25f62a478493d3e2c52a080197bca22bcb5776f9c044e86c829368841f"
+    },
+    "core:docs/sources/userguide/analysis/peak_integration.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/peak_integration.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "6f7f5e374f4269f8d359552865ff69fac0758681c5b2d4ac4231d933131e5e37"
+    },
+    "core:docs/sources/userguide/processing/smoothing.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/processing/smoothing.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "40e895b8558b23c5d704929f54fbe6c019b7de4fcdeb6afd03ccae32a7de8928"
+    },
+    "core:docs/sources/userguide/processing/transformations.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/processing/transformations.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "0f46f6cd43341da59507d3203bbacb20e4b8b7a98b141b694b58c0b88c5b58b8"
+    },
+    "core:docs/sources/userguide/analysis/pca.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/pca.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "5aea0973c3165040ec8dbe76a997ad3cc16062b4dc9fa431d1875d45aaa63e19"
+    },
+    "core:docs/sources/userguide/analysis/pls.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/pls.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "8c23d0c89ff88a8f71b96240671005f3aa086ea27781b687e74fd5a992f297ce"
+    },
+    "core:docs/sources/userguide/analysis/mcr_als.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/mcr_als.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "e2dd08cc9874619308ac4ce6f289ea120a5b2b169d433f3847940d3ac13821a2"
+    },
+    "core:docs/sources/userguide/analysis/mcr_fixed_references.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/mcr_fixed_references.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "29d31cf582a2317d7aefda67f2267cb365b13203118fc576bbb33598059ee331"
+    },
+    "core:docs/sources/userguide/importexport/export.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/importexport/export.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "b4873d0832ee1a05170dbe4ce2c2a2dfe307a28fe57bea45b23c02965b51c20f"
+    },
+    "nmr:docs/userguide/reading_data.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/reading_data.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "653a1a95f01d7f0bd914d14e7155e5a90bf1dae0dc403a1f88ce0d2bfb5e1ea8"
+    },
+    "nmr:docs/userguide/reader_workflows.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/reader_workflows.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "f9698f06b12d278cb3b4dbfa95b19009d66267412ef266e5122aeea300c5d899"
+    },
+    "nmr:docs/userguide/processing_1d.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/processing_1d.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "63e25d11a7951c2574cd90ff1767122e43b4f147ab0259b2d9fc958273033088"
+    },
+    "nmr:docs/userguide/processing_1d_details.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/processing_1d_details.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "37af70897f8df49e58dc4821f5b5f00d128f9c2f46a882f8d33ced897081227a"
+    },
+    "nmr:docs/userguide/baseline.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/baseline.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "5850ba3a2c15a8c9d9728e6b94b357a12431f4ae52200ce5889060f6edd89473"
+    },
+    "nmr:docs/userguide/analysis.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/analysis.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "ccf115baba6af85abd42853b9125d60adf193b8dd4eef3243366220908215bdc"
+    },
+    "nmr:docs/userguide/processing_2d.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/processing_2d.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "320ef623098ab404d0e82ff34dcd06cfdec3e23f1574ad10008248cff1193726"
+    },
+    "nmr:docs/userguide/components_2d.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/components_2d.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "f9aae7ac4f0588a7ba0119ce644313d05189140350a2dc1fba4aab087d12d8e5"
+    },
+    "nmr:docs/userguide/replay_2d.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/replay_2d.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "e90801da914a9ad548a8fcad288ecd22da97509f0af8e1d6bd8ac78717ada6fe"
+    },
+    "nmr:docs/userguide/relaxation_t1.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/relaxation_t1.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "5f6bb8977749e67276dc781db532163907ed3e57d953f796cff1a92375864ecb"
+    },
+    "nmr:docs/userguide/recovery_details.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/recovery_details.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "8f01b9b74e471d6113f417579d3876c1bd38e954a837c4561ab20eff2f7913c6"
+    },
+    "nmr:docs/userguide/cp_buildup.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/cp_buildup.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "115a311401cd2b0a61757263a12e03291c38fc166f5619a49819d4c18a6d17ee"
+    },
+    "nmr:docs/userguide/diffusion_pfg.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/diffusion_pfg.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "2aa3c92e7d2b2c370c3050a530df7fae6766a3324ba81090a91475591b712be6"
+    },
+    "nmr:docs/userguide/diffusion_details.rst": {
+      "repository": "nmr",
+      "path": "docs/userguide/diffusion_details.rst",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "d2aedf1cc22e3f1a16a5c86d511d7de494ed18dbe5f9575be386467660b82639"
+    },
+    "nmr:docs/userguide/diffusion_dosy.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/diffusion_dosy.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "e8b34b63b2e5af4ba990e3525a94fd68c04b49c43c5a1593d1eecd26ac2ce0c5"
+    },
+    "nmr:docs/userguide/mqmas.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/mqmas.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "cb7eab52d4228c0b98cda5a2982de5944029a2fee29c6f275d3268fb31827de4"
+    },
+    "nmr:docs/userguide/mqmas_details.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/mqmas_details.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "281ac475d6e0d780ceab4a0f1b669cbcaccd21992fcb0416c3c53714a645ed1d"
+    },
+    "nmr:docs/userguide/stmas.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/stmas.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "b685209e60f0f761e34db3a884a1cea15fd36534363d1700ee9fef1350e9ebee"
+    },
+    "nmr:docs/userguide/stmas_details.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/stmas_details.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "34c5539f76f477d990d022517affefa8878ffa046cc8754e9136dc0378dbf2e6"
+    },
+    "nmr:docs/userguide/multiplex_spam.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/multiplex_spam.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "5eb592b81dd569c0adecfcfefe02fe119140c010d1825fe0f83dc4a9f0da8990"
+    },
+    "nmr:docs/userguide/multiplex_spam_details.py": {
+      "repository": "nmr",
+      "path": "docs/userguide/multiplex_spam_details.py",
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "sha256": "ebd2a19cf08b90713d821f77f77cba1c5973b18ce5e321b8edd38127f0953e43"
+    },
+    "core:docs/sources/userguide/analysis/iris.py": {
+      "repository": "core",
+      "path": "docs/sources/userguide/analysis/iris.py",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "aad13793ad359d3bd6d1a93b218fa2d2b9d0e8eee8d9d2f2d231ccf57257cc95"
+    },
+    "core:docs/sources/userguide/plugins/iris.rst": {
+      "repository": "core",
+      "path": "docs/sources/userguide/plugins/iris.rst",
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "sha256": "46a9b5efab97e32e4190ea753c589b09022bfb51f92e045abceedcef474b4b26"
+    }
+  }
+}

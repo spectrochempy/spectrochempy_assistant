@@ -1,0 +1,82 @@
+"""Install the bundled prebuilt save bridge in the workspace Python only."""
+
+import base64
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+from scpy_installer.launcher import python_path
+
+NAME = "scpy_installer_jupyter_bridge"
+ASSETS = Path(__file__).parent / "assets" / "save_bridge"
+
+
+def bridge_files():
+    files = {"scpy_installer_save_bridge/__init__.py": (ASSETS / "__init__.py").read_bytes()}
+    for name in ("study_files", "assistant_service", "guide_service"):
+        files[f"scpy_installer_save_bridge/{name}.py"] = (Path(__file__).parent / (name + ".py")).read_bytes()
+    guide_assets = Path(__file__).parent / "assets/workflow_guides"
+    for path in sorted(guide_assets.rglob("*")):
+        if path.is_file():
+            relative = path.relative_to(guide_assets).as_posix()
+            files[f"scpy_installer_save_bridge/workflow_guides/{relative}"] = path.read_bytes()
+    for path in sorted((ASSETS / "labextension").rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            relative = path.relative_to(ASSETS / "labextension").as_posix()
+            files[f"DATA/share/jupyter/labextensions/scpy-installer-save-bridge/{relative}"] = path.read_bytes()
+    if not any(path.endswith("package.json") for path in files):
+        raise RuntimeError("The JupyterLab save bridge has not been built")
+    files["DATA/etc/jupyter/jupyter_server_config.d/scpy-installer-save-bridge.json"] = json.dumps({"ServerApp": {"jpserver_extensions": {"scpy_installer_save_bridge": True}}}).encode()
+    return files
+
+
+def bridge_version():
+    files = bridge_files()
+    digest = hashlib.sha256()
+    for name, value in sorted(files.items()):
+        digest.update(name.encode())
+        digest.update(value)
+    return "0.1.0+" + digest.hexdigest()[:12]
+
+
+def make_wheel(directory):
+    files = bridge_files()
+    version = bridge_version()
+    stem = f"{NAME}-{version}"
+    info = stem + ".dist-info"
+    files = {name.replace("DATA/", stem + ".data/data/", 1) if name.startswith("DATA/") else name: value for name, value in files.items()}
+    files[info + "/METADATA"] = f"Metadata-Version: 2.1\nName: scpy-installer-jupyter-bridge\nVersion: {version}\nRequires-Python: >=3.11\nRequires-Dist: jupyter-server>=2.13,<3\nRequires-Dist: jupyterlab>=4.6,<5\n".encode()
+    files[info + "/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: SpectroChemPy Workspace Installer\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    rows = []
+    for name, value in files.items():
+        digest = base64.urlsafe_b64encode(hashlib.sha256(value).digest()).decode().rstrip("=")
+        rows.append(f"{name},sha256={digest},{len(value)}")
+    rows.append(f"{info}/RECORD,,")
+    files[info + "/RECORD"] = ("\n".join(rows) + "\n").encode()
+    directory.mkdir(parents=True, exist_ok=True)
+    wheel = directory / (stem + "-py3-none-any.whl")
+    with zipfile.ZipFile(wheel, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in files.items():
+            archive.writestr(name, value)
+    return wheel
+
+
+def ensure_save_bridge(root, *, uv=None, runner=None, env=None):
+    from scpy_installer.core import CommandRunner
+    from scpy_installer.core import clean_environment
+    from scpy_installer.core import uv_binary
+
+    env = dict(env or clean_environment())
+    env["UV_CACHE_DIR"] = str(root / "cache")
+    if runner is None:
+        with (root / "logs" / "save-bridge.log").open("a", encoding="utf-8") as log:
+            return ensure_save_bridge(root, uv=uv, runner=CommandRunner(root, emit=lambda line: None, log=log), env=env)
+    version = bridge_version()
+    command = "from importlib import metadata\ntry: print(metadata.version('scpy-installer-jupyter-bridge'))\nexcept metadata.PackageNotFoundError: print('')"
+    installed = runner.run_command([python_path(root), "-c", command], env, capture=True).strip()
+    if installed == version:
+        return None
+    wheel = make_wheel(root / "cache" / "save-bridge")
+    runner.run_command([uv or uv_binary(), "--no-config", "pip", "install", "--no-deps", "--python", python_path(root), wheel], env)
+    return None

@@ -1,0 +1,9 @@
+include LICENSE CONTRIBUTING.md AGENTS.md USER_GUIDE.fr.md VALIDATION.md .readthedocs.yaml
+recursive-include scripts *.py
+recursive-include docs *.md *.py *.png
+prune docs/_build
+recursive-include validation *.json *.txt *.md
+include maintainers/README.md
+include bridge-frontend/*.js bridge-frontend/*.css bridge-frontend/*.json
+include .github/workflows/*.yml
+include .gitattributes

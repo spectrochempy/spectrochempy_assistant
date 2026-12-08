@@ -1,0 +1,1791 @@
+{
+  "schema_version": "1.0",
+  "content_version": "2026-12-08.1",
+  "language": "en",
+  "notice": "Guides prepared against sources; workspace execution remains to be verified. Variants are conditional, never automatic treatments.",
+  "domains": [
+    {
+      "id": "general",
+      "title": "General spectroscopy",
+      "plugin_distribution": null
+    },
+    {
+      "id": "nmr",
+      "title": "NMR",
+      "plugin_distribution": "spectrochempy-nmr"
+    },
+    {
+      "id": "iris",
+      "title": "IRIS",
+      "plugin_distribution": "spectrochempy-iris"
+    }
+  ],
+  "common_policy": "COMMON.md",
+  "guides": [
+    {
+      "id": "general-import",
+      "domain": "general",
+      "title": "Import, inspect, and visualize",
+      "goal": "Understand a file before applying any processing.",
+      "path": "guides/general-import.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "What instrument and format produced the file?",
+        "Is this one spectrum, a series, or an image?",
+        "What does each axis represent, and which display would be useful?"
+      ],
+      "variants": [
+        {
+          "title": "Single file",
+          "condition": "A public reader supports the format."
+        },
+        {
+          "title": "Series",
+          "condition": "The experimental coordinates and spectrum order are established."
+        },
+        {
+          "title": "Map or image",
+          "condition": "Spatial and spectral dimensions are identified."
+        }
+      ],
+      "steps": [
+        "Choose the documented reader and retain the raw object.",
+        "Inspect dimensions, coordinates, units, masks, and metadata.",
+        "Select a readable plot and a region in physical coordinates.",
+        "Save a native copy and provenance if requested."
+      ],
+      "checks": [
+        "Do not label unknown intensity as absorbance.",
+        "Do not invent time, pressure, or concentration from indices.",
+        "For a large series, prefer a map or a selection over an unreadable legend."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my spectral file and choose a suitable display without applying a treatment. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "import",
+          "url": "https://www.spectrochempy.fr/latest/userguide/importexport/import.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/importexport/import.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/importexport/import.py"
+        },
+        {
+          "title": "readers",
+          "url": "https://www.spectrochempy.fr/latest/userguide/importexport/readers.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/importexport/readers.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/importexport/readers.rst"
+        },
+        {
+          "title": "overview",
+          "url": "https://www.spectrochempy.fr/latest/userguide/plotting/overview.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/plotting/overview.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/plotting/overview.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-baseline",
+      "domain": "general",
+      "title": "Correct a baseline",
+      "goal": "Separate background drift from the signal of interest.",
+      "path": "guides/general-baseline.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "Which region contains the signal?",
+        "Are negative peaks or broad bands expected?",
+        "Which regions are known to represent background?"
+      ],
+      "variants": [
+        {
+          "title": "Rubberband",
+          "condition": "A lower envelope is appropriate for the signal shape."
+        },
+        {
+          "title": "Polynomial",
+          "condition": "Background regions and polynomial degree can be justified."
+        },
+        {
+          "title": "AsLS or another reweighted model",
+          "condition": "The installed version exposes the model and parameters; check the expected asymmetry."
+        }
+      ],
+      "steps": [
+        "Plot raw data and identify the background problem.",
+        "Define the method and explicit regions or parameters.",
+        "Estimate the baseline on a copy.",
+        "Overlay raw data, baseline, and corrected data on a common scale."
+      ],
+      "checks": [
+        "A broad band may be real signal.",
+        "Check negative peaks, boundaries, and area distortions.",
+        "Do not increase polynomial degree to follow peaks."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare suitable baseline corrections and apply the one we choose. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "baseline",
+          "url": "https://www.spectrochempy.fr/latest/userguide/processing/baseline.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/processing/baseline.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/processing/baseline.py"
+        },
+        {
+          "title": "reweighted baseline",
+          "url": "https://www.spectrochempy.fr/latest/userguide/processing/reweighted_baseline.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/processing/reweighted_baseline.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/processing/reweighted_baseline.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-integrate",
+      "domain": "general",
+      "title": "Integrate one or more bands",
+      "goal": "Measure areas over reproducible spectral regions.",
+      "path": "guides/general-integrate.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "What are the physical bounds and units?",
+        "What background and overlaps are present?",
+        "What comparison or calibration is available?"
+      ],
+      "variants": [
+        {
+          "title": "One band",
+          "condition": "An isolated region with controlled background."
+        },
+        {
+          "title": "Multiple regions",
+          "condition": "Separately defined and named windows."
+        },
+        {
+          "title": "Series",
+          "condition": "Consistent windows and comparable intensity scales."
+        }
+      ],
+      "steps": [
+        "Display the selected regions and verify included points.",
+        "Explicitly define background correction if needed.",
+        "Integrate using the chosen public method.",
+        "Produce a table and an evolution plot when the experimental coordinate is known."
+      ],
+      "checks": [
+        "Check axis direction and spacing.",
+        "An area has intensity × coordinate units; it is not automatically a concentration.",
+        "Check sensitivity to bounds and neighbouring bands."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me measure the band areas I specify, showing the windows and background assumptions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "peak integration",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/peak_integration.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/analysis/peak_integration.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/peak_integration.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-preprocess",
+      "domain": "general",
+      "title": "Smooth, differentiate, or normalize",
+      "goal": "Choose preprocessing for a stated analytical purpose.",
+      "path": "guides/general-preprocess.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "Which noise or effect should be reduced?",
+        "Must amplitudes or areas remain comparable?",
+        "What spacing and resolution does the axis have?"
+      ],
+      "variants": [
+        {
+          "title": "Smoothing",
+          "condition": "Noise interferes with a measurement; peak widths and sampling are checked."
+        },
+        {
+          "title": "Derivative",
+          "condition": "The goal justifies differentiation and noise handling."
+        },
+        {
+          "title": "Normalization",
+          "condition": "A physical reference or shape comparison justifies losing absolute scale."
+        }
+      ],
+      "steps": [
+        "Keep an untreated reference view.",
+        "Choose one justified operation before composing a chain.",
+        "Specify window, order, or reference and check their meaning and units.",
+        "Compare shapes, intensities, and measurements before and after."
+      ],
+      "checks": [
+        "Do not normalize each member of a series intended for amplitude measurements.",
+        "Derivatives amplify noise and change the measured quantity.",
+        "Check that the selected version provides the operation."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me decide whether smoothing, differentiation, or normalization is useful and show the effect of the chosen operation. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "smoothing",
+          "url": "https://www.spectrochempy.fr/latest/userguide/processing/smoothing.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/processing/smoothing.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/processing/smoothing.py"
+        },
+        {
+          "title": "transformations",
+          "url": "https://www.spectrochempy.fr/latest/userguide/processing/transformations.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/processing/transformations.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/processing/transformations.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-pca",
+      "domain": "general",
+      "title": "Explore a series with PCA",
+      "goal": "Summarize variability and inspect observations and spectral contributions.",
+      "path": "guides/general-pca.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "What is one observation?",
+        "Which masks, regions, or observations should be excluded, and why?",
+        "Is centering or scaling justified?"
+      ],
+      "variants": [
+        {
+          "title": "Unscaled exploration",
+          "condition": "Inspect variability at the measured scale."
+        },
+        {
+          "title": "Centered or scaled",
+          "condition": "State the choice and compare with a reference."
+        },
+        {
+          "title": "Group comparison",
+          "condition": "Use real metadata without implying a validated classifier."
+        }
+      ],
+      "steps": [
+        "Check observation and variable orientation and their coordinates.",
+        "Define regions, preprocessing, and the number of components to inspect.",
+        "Fit PCA and inspect explained variance, scores, and loadings.",
+        "Inspect reconstruction, residuals, and unusual observations."
+      ],
+      "checks": [
+        "Score separation does not prove causation or predictive performance.",
+        "Do not discard an outlier without a reason.",
+        "Record preprocessing and remaining variance."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this series with PCA and interpret scores, loadings, and residuals cautiously. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "pca",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/pca.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/analysis/pca.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/pca.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-pls",
+      "domain": "general",
+      "title": "Build a PLS calibration",
+      "goal": "Relate spectra to a reference quantity with separate validation.",
+      "path": "guides/general-pls.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "Where are reference values, units, and uncertainties?",
+        "Which repeats belong to the same sample?",
+        "Is an independent test set or grouped split possible?"
+      ],
+      "variants": [
+        {
+          "title": "Demonstration",
+          "condition": "Example data and illustrative metrics."
+        },
+        {
+          "title": "Real calibration",
+          "condition": "Reliable references and a split defined before tuning."
+        },
+        {
+          "title": "Prediction",
+          "condition": "Compatible new inputs and a checked applicability domain."
+        }
+      ],
+      "steps": [
+        "Align each spectrum with its reference unambiguously.",
+        "Define validation splits while respecting sample groups.",
+        "Fit preprocessing and select components using training and internal validation only.",
+        "Report error, bias, and residuals on held-out data."
+      ],
+      "checks": [
+        "Avoid leakage between repeats and through preprocessing.",
+        "Training error is not future prediction performance.",
+        "Preserve units, concentration domain, and extrapolation limits."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a PLS calibration with leakage-free splitting and an independent evaluation. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "pls",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/pls.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/pls.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/pls.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "general-mcr",
+      "domain": "general",
+      "title": "Explore a mixture with MCR-ALS",
+      "goal": "Decompose a series under scientifically justified constraints.",
+      "path": "guides/general-mcr.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "How many contributions are plausible?",
+        "Which constraints or references are available?",
+        "Is the signal compatible with a bilinear model?"
+      ],
+      "variants": [
+        {
+          "title": "Exploratory",
+          "condition": "Compare component count and initialization."
+        },
+        {
+          "title": "Known references",
+          "condition": "Verify reference spectra and alignment."
+        },
+        {
+          "title": "Constrained",
+          "condition": "Justify non-negativity or other constraints for each factor."
+        }
+      ],
+      "steps": [
+        "Inspect apparent rank and prepare the series.",
+        "Choose and record initialization and constraints.",
+        "Fit and inspect reconstruction, residuals, and convergence.",
+        "Compare initializations and discuss ambiguity."
+      ],
+      "checks": [
+        "Factors may be non-unique and are not automatically identified chemical species.",
+        "Numerical convergence does not establish chemical relevance.",
+        "Do not silently change constraints to obtain a desired result."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this mixture with MCR-ALS, making constraints and ambiguities explicit. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "mcr als",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/mcr_als.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/mcr_als.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/mcr_als.py"
+        },
+        {
+          "title": "mcr fixed references",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/mcr_fixed_references.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/analysis/mcr_fixed_references.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/mcr_fixed_references.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "advanced"
+    },
+    {
+      "id": "general-save",
+      "domain": "general",
+      "title": "Save and resume an analysis",
+      "goal": "Preserve scientific objects and an executable document.",
+      "path": "guides/general-save.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": null,
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": []
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "Spectral data with identified coordinates and units."
+      ],
+      "questions": [
+        "Which results and metadata must be retained?",
+        "What sharing format is needed?",
+        "Does the recipient have the required plugins?"
+      ],
+      "variants": [
+        {
+          "title": "Native SCP",
+          "condition": "Retain information supported by native serialization."
+        },
+        {
+          "title": "Data export",
+          "condition": "Check which information the target format loses."
+        },
+        {
+          "title": "Notebook or script",
+          "condition": "Document environment, paths, and external inputs."
+        }
+      ],
+      "steps": [
+        "Choose output names without overwriting originals.",
+        "Save results and the document.",
+        "Reload a result in a fresh context.",
+        "Verify useful coordinates, units, and values after reloading."
+      ],
+      "checks": [
+        "Tabular export may lose masks and metadata.",
+        "Saving a file does not establish workflow reproducibility.",
+        "Identify external inputs without implicitly embedding private data."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me save this analysis and verify that it can be resumed in a fresh context. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "export",
+          "url": "https://www.spectrochempy.fr/latest/userguide/importexport/export.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/importexport/export.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/importexport/export.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-open",
+      "domain": "nmr",
+      "title": "Open raw or processed NMR data",
+      "goal": "Identify the data domain and obtain a faithful display.",
+      "path": "guides/nmr-open.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which vendor, format, and nucleus?",
+        "Is the input a FID/ser or an already processed spectrum?",
+        "Are acquisition parameters and references present?"
+      ],
+      "variants": [
+        {
+          "title": "Processed spectrum",
+          "condition": "Read spectral data and verify axes."
+        },
+        {
+          "title": "1D FID",
+          "condition": "Inspect the time-domain signal before the 1D processing guide."
+        },
+        {
+          "title": "2D acquisition or series",
+          "condition": "Distinguish an indirect dimension from a series variable."
+        }
+      ],
+      "steps": [
+        "Choose scp.nmr.read and keep the complete experiment folder.",
+        "Inspect domain, dimensions, complex components, and metadata.",
+        "Check axis units and referencing.",
+        "Display without Fourier-transforming an already processed spectrum."
+      ],
+      "checks": [
+        "Distinguish carrier-relative frequency from referenced chemical shift.",
+        "Successful reading does not qualify every processing path for the format.",
+        "Verify supported profiles before offering a transformation."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my NMR data and determine whether they are raw, processed, or a series before computing anything. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "reading data",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/reading_data.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/reading_data.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/reading_data.py"
+        },
+        {
+          "title": "reader workflows",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/reader_workflows.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/reader_workflows.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/reader_workflows.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-fid1d",
+      "domain": "nmr",
+      "title": "Turn a FID into a 1D NMR spectrum",
+      "goal": "Build traceable 1D processing and inspect phase.",
+      "path": "guides/nmr-fid1d.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Has the receiver digital filter already been corrected?",
+        "What line broadening, FFT size, and phase are appropriate?",
+        "What ppm reference is established?"
+      ],
+      "variants": [
+        {
+          "title": "Explicit processing",
+          "condition": "Choose apodization, FFT, and phase for these data."
+        },
+        {
+          "title": "Manual or automatic phase",
+          "condition": "Compare shapes and signs over multiple regions."
+        },
+        {
+          "title": "TopSpin replay",
+          "condition": "A supported recipe and compatible parameters are present."
+        }
+      ],
+      "steps": [
+        "Read the FID and record corrections applied during import.",
+        "Choose apodization and transform size.",
+        "Process through scp.nmr.Experiment and verify phase and axes.",
+        "Retain raw data and the result for comparison and saving."
+      ],
+      "checks": [
+        "Never correct the receiver delay twice.",
+        "Example phase angles belong to the example data.",
+        "Zero filling samples a denser grid without creating acquired resolution."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me turn this 1D NMR FID into a spectrum with explicit processing and checks of digital-filter correction and phase. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "processing 1d",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/processing_1d.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "nmr:docs/userguide/processing_1d.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/processing_1d.py"
+        },
+        {
+          "title": "processing 1d details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/processing_1d_details.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/processing_1d_details.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/processing_1d_details.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-quantify",
+      "domain": "nmr",
+      "title": "NMR baseline correction and integration",
+      "goal": "Measure resonances after checking phase and background.",
+      "path": "guides/nmr-quantify.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Are peaks signed or all positive?",
+        "Which regions and reference standard are intended?",
+        "Do acquisition and sample preparation support quantitative comparison?"
+      ],
+      "variants": [
+        {
+          "title": "Relative areas",
+          "condition": "Use a common treatment and comparable scale."
+        },
+        {
+          "title": "Series",
+          "condition": "Use consistent regions and phase across acquisitions."
+        },
+        {
+          "title": "Calibrated quantification",
+          "condition": "Make the standard and experimental assumptions explicit."
+        }
+      ],
+      "steps": [
+        "Inspect the phased spectrum and choose regions.",
+        "Compare background methods suited to any negative peaks.",
+        "Integrate while preserving coordinates and units.",
+        "Inspect sensitivity to bounds, overlap, and background."
+      ],
+      "checks": [
+        "A magnitude map does not replace signed absorption data for area measurements.",
+        "Do not automatically convert an area to concentration or population.",
+        "Do not apply SNIP without inspection when negative peaks carry information."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me correct the background and measure these NMR resonances, justifying windows and quantitative limitations. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "baseline",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/baseline.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/baseline.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/baseline.py"
+        },
+        {
+          "title": "analysis",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/analysis.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/analysis.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/analysis.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-2d",
+      "domain": "nmr",
+      "title": "Process and explore a 2D NMR acquisition",
+      "goal": "Transform a qualified acquisition and inspect its components.",
+      "path": "guides/nmr-2d.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "What quadrature mode is established by acquisition metadata?",
+        "Are increments complete and uniformly sampled?",
+        "Is the goal a locating map or phased absorption?"
+      ],
+      "variants": [
+        {
+          "title": "Magnitude display",
+          "condition": "Locate peaks without interpreting signed areas."
+        },
+        {
+          "title": "Phased RR plane",
+          "condition": "Phase and component conventions are established."
+        },
+        {
+          "title": "TopSpin replay",
+          "condition": "A supported replay profile and compatible parameters are available."
+        }
+      ],
+      "steps": [
+        "Inspect components, time axes, and sampling.",
+        "Verify quadrature without inferring it from the experiment name.",
+        "Apply documented processing to the appropriate acquired axes.",
+        "Inspect the map, sections, signs, and axis referencing."
+      ],
+      "checks": [
+        "Do not apply a complete F1 transform to unreconstructed NUS or unknown quadrature.",
+        "Ordinary transforms may produce Hz offsets without establishing a ppm reference.",
+        "Access RR/RI/IR/II through the public facade."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this 2D NMR acquisition after checking quadrature, sampling, and components. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "processing 2d",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/processing_2d.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/processing_2d.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/processing_2d.py"
+        },
+        {
+          "title": "components 2d",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/components_2d.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/components_2d.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/components_2d.py"
+        },
+        {
+          "title": "replay 2d",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/replay_2d.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/replay_2d.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/replay_2d.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-t1",
+      "domain": "nmr",
+      "title": "Measure recovery and estimate an apparent T1",
+      "goal": "Relate signed areas to experimental recovery delays.",
+      "path": "guides/nmr-t1.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which recovery or inversion sequence was used?",
+        "Where are the delays and their units?",
+        "What model and uncertainty estimates are justified?"
+      ],
+      "variants": [
+        {
+          "title": "Recovery curve",
+          "condition": "Measure and plot areas without fitting."
+        },
+        {
+          "title": "Apparent T1 fit",
+          "condition": "Choose a model appropriate to the sequence."
+        },
+        {
+          "title": "Multiple regions",
+          "condition": "Use common treatment and a fixed window per region."
+        }
+      ],
+      "steps": [
+        "Read actual delays and associate them with spectra.",
+        "Process each FID with a coherent phase and common scale.",
+        "Integrate fixed windows.",
+        "Fit only after checking the response law, then inspect residuals and uncertainties."
+      ],
+      "checks": [
+        "Do not normalize each spectrum to its maximum.",
+        "A recovery-delay axis is not an indirect Fourier dimension.",
+        "Preserve signs required by the response law and distinguish measured areas from fitted T1."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build an NMR recovery curve and, if metadata support it, estimate an apparent T1. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "relaxation t1",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/relaxation_t1.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/relaxation_t1.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/relaxation_t1.py"
+        },
+        {
+          "title": "recovery details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/recovery_details.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/recovery_details.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/recovery_details.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-cp",
+      "domain": "nmr",
+      "title": "Analyze a CP contact-time series",
+      "goal": "Measure band evolution and compare buildup models.",
+      "path": "guides/nmr-cp.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Where are the measured contact times?",
+        "Are acquisition conditions and intensity scales comparable?",
+        "Which bands and models should be compared?"
+      ],
+      "variants": [
+        {
+          "title": "Band areas",
+          "condition": "Use fixed windows and physical contact times."
+        },
+        {
+          "title": "Buildup–decay fit",
+          "condition": "State assumptions and parameters."
+        },
+        {
+          "title": "Model comparison",
+          "condition": "Fit each model to the same measured areas."
+        }
+      ],
+      "steps": [
+        "Extract contact times from metadata and sort data and times together.",
+        "Process with a common phase and intensity scale.",
+        "Integrate fixed windows and save areas.",
+        "Fit chosen models and compare residuals."
+      ],
+      "checks": [
+        "Experiment number is not contact time.",
+        "Check scan counts, recycle delay, and receiver scaling.",
+        "Parameters describe effective model timescales rather than unique chemical assignments."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me analyze this CP series using actual contact times and compare models without changing the measured areas between fits. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "cp buildup",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/cp_buildup.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/cp_buildup.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/cp_buildup.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-pfg",
+      "domain": "nmr",
+      "title": "Measure a PFG diffusion coefficient",
+      "goal": "Fit resonance attenuation under diffusion weighting.",
+      "path": "guides/nmr-pfg.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.Diffusion"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which sequence, gradients, and timing parameters are available?",
+        "Are b-values established?",
+        "Which isolated resonance and attenuation model are appropriate?"
+      ],
+      "variants": [
+        {
+          "title": "Supported Bruker diffSte",
+          "condition": "Keep diff.xml and acquisition parameters with the full dataset."
+        },
+        {
+          "title": "Prepared series",
+          "condition": "Only when the installed version supports that input and explicit b-values."
+        },
+        {
+          "title": "Multiple bands",
+          "condition": "Compare apparent estimates under the same conventions."
+        }
+      ],
+      "steps": [
+        "Open a compatible series through scp.nmr.Diffusion.",
+        "Inspect common processing, phase, and scales.",
+        "Define the region and fit its attenuation.",
+        "Inspect b-values, D, fitted curve, and residual."
+      ],
+      "checks": [
+        "Do not reconstruct b-values from gradient indices alone.",
+        "Check D units and sequence conventions.",
+        "A single apparent D does not separate overlapping components."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me estimate a PFG diffusion coefficient for a selected band and inspect residuals before interpreting it. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "diffusion pfg",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/diffusion_pfg.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/diffusion_pfg.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/diffusion_pfg.py"
+        },
+        {
+          "title": "diffusion details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/diffusion_details.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/diffusion_details.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/diffusion_details.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-dosy",
+      "domain": "nmr",
+      "title": "Build and verify a DOSY map",
+      "goal": "Relate resonances to diffusion while checking the inversion.",
+      "path": "guides/nmr-dosy.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.Diffusion"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which spectral region and D range are relevant?",
+        "Are the PFG series and b-values qualified?",
+        "What noise and regularization are present?"
+      ],
+      "variants": [
+        {
+          "title": "Discovery example",
+          "condition": "Reproduce the public dataset before adapting settings."
+        },
+        {
+          "title": "User data",
+          "condition": "Use a supported acquisition and validated b-values."
+        },
+        {
+          "title": "Sensitivity",
+          "condition": "Compare D ranges and inversion settings without changing measured signals."
+        }
+      ],
+      "steps": [
+        "Check the series as in the PFG guide.",
+        "Define region, D domain, and explicit parameters.",
+        "Generate map and reconstruction.",
+        "Inspect residuals and stability to settings."
+      ],
+      "checks": [
+        "An extra spot does not establish an extra species.",
+        "Distribution widths depend on noise and regularization.",
+        "Preserve relative intensities throughout the series."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a DOSY map and check reconstruction, residuals, and stability before assigning features. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "diffusion dosy",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/diffusion_dosy.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/diffusion_dosy.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/diffusion_dosy.py"
+        },
+        {
+          "title": "diffusion details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/diffusion_details.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/diffusion_details.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/diffusion_details.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "nmr-mqmas",
+      "domain": "nmr",
+      "title": "Process an MQMAS acquisition",
+      "goal": "Obtain a sheared map with explicit isotropic-axis conventions.",
+      "path": "guides/nmr-mqmas.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which nucleus, spin, coherence order, and sequence?",
+        "What indirect dwell and referencing are established?",
+        "Which shear settings are justified?"
+      ],
+      "variants": [
+        {
+          "title": "Public aluminium-27 example",
+          "condition": "Reproduce the guide with its example-specific settings."
+        },
+        {
+          "title": "User acquisition",
+          "condition": "Check sequence, order, timing, and reference before adapting."
+        },
+        {
+          "title": "Sections and comparison",
+          "condition": "Compare the RR plane and sections after phase correction."
+        }
+      ],
+      "steps": [
+        "Read the complete acquisition and inspect metadata.",
+        "Transform F2 and verify a common phase on an informative row.",
+        "Apply the experiment-specific shearing path.",
+        "Inspect isotropic/direct axes, RR, and sections before saving the full result."
+      ],
+      "checks": [
+        "Do not copy f1_shift, direct_points, or transform sizes without justification.",
+        "Axis conventions affect the interpretation of shear.",
+        "Check signs and phase before measuring volumes."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this MQMAS acquisition with explicit coherence order, shear, and axis references. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "mqmas",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/mqmas.html",
+          "role": "guide and source example",
+          "online_check": "web_tool_could_not_open_2026-12-08",
+          "source_key": "nmr:docs/userguide/mqmas.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/mqmas.py"
+        },
+        {
+          "title": "mqmas details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/mqmas_details.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/mqmas_details.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/mqmas_details.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "advanced"
+    },
+    {
+      "id": "nmr-stmas",
+      "domain": "nmr",
+      "title": "Process an STMAS acquisition",
+      "goal": "Build an STMAS map with verified indirect timing.",
+      "path": "guides/nmr-stmas.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which acquisition and nucleus?",
+        "What indirect increments and effective points are established?",
+        "Which reference and F1 window are intended?"
+      ],
+      "variants": [
+        {
+          "title": "Public RbNO3 example",
+          "condition": "Follow the recipe and its established conventions."
+        },
+        {
+          "title": "User acquisition",
+          "condition": "Establish timing and STMAS conventions before processing."
+        }
+      ],
+      "steps": [
+        "Read the complete folder and verify indirect timing.",
+        "Transform F2 and inspect phase.",
+        "Apply appropriate STMAS shearing.",
+        "Inspect the RR plane, axes, and a section before export."
+      ],
+      "checks": [
+        "The guide’s use_tdeff and indirect_dwell choices are specific to its acquisition.",
+        "Distinguish transformation from referencing.",
+        "Preserve data before shear for comparison."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare STMAS processing after verifying indirect timing and acquisition-specific conventions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "stmas",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/stmas.html",
+          "role": "guide and source example",
+          "online_check": "web_tool_could_not_open_2026-12-08",
+          "source_key": "nmr:docs/userguide/stmas.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/stmas.py"
+        },
+        {
+          "title": "stmas details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/stmas_details.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/stmas_details.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/stmas_details.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "advanced"
+    },
+    {
+      "id": "nmr-spam",
+      "domain": "nmr",
+      "title": "Select and process Multiplex SPAM data",
+      "goal": "Extract a recorded coherence and build a sheared map.",
+      "path": "guides/nmr-spam.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-nmr",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.nmr.read",
+          "scp.nmr.Experiment"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-nmr plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A complete experiment folder with acquisition metadata; keep parameter files alongside fid/ser."
+      ],
+      "questions": [
+        "Which phase cycle and selected coherence order?",
+        "Are pairs and increments complete?",
+        "What selection and F1 conventions are established?"
+      ],
+      "variants": [
+        {
+          "title": "Public 3Q example",
+          "condition": "Use the guide’s qualified paired cycle."
+        },
+        {
+          "title": "Other coherence",
+          "condition": "Only if the recorded cycle and installed version support selection."
+        }
+      ],
+      "steps": [
+        "Read the acquisition and inspect the phase cycle.",
+        "Select the coherence through the public facade.",
+        "Transform F2, verify phase, and shear.",
+        "Inspect RR, axes, and sections and record the selected order."
+      ],
+      "checks": [
+        "Do not offer 5Q merely because 3Q processing works.",
+        "Channel count and recorded cycle determine selection.",
+        "F1 shifts are acquisition-specific."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me select a coherence from this Multiplex SPAM acquisition and process it using the documented conventions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "multiplex spam",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/multiplex_spam.html",
+          "role": "guide and source example",
+          "online_check": "web_tool_could_not_open_2026-12-08",
+          "source_key": "nmr:docs/userguide/multiplex_spam.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/multiplex_spam.py"
+        },
+        {
+          "title": "multiplex spam details",
+          "url": "https://www.spectrochempy.fr/projects/nmr/latest/userguide/multiplex_spam_details.html",
+          "role": "guide and source example",
+          "online_check": "not_checked_online",
+          "source_key": "nmr:docs/userguide/multiplex_spam_details.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy_nmr/blob/6bc9905abcc23c5a794b86e9f007599b0c6f624e/docs/userguide/multiplex_spam_details.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "advanced"
+    },
+    {
+      "id": "iris-adsorption",
+      "domain": "iris",
+      "title": "Start IRIS analysis of an adsorption series",
+      "goal": "Reconstruct a series using a justified adsorption kernel.",
+      "path": "guides/iris-adsorption.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-iris",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.iris.IRIS",
+          "scp.iris.IrisKernel"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-iris plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A spectral series with a known experimental variable, units, and a verified row-by-row correspondence."
+      ],
+      "questions": [
+        "Where are the actual pressures and units?",
+        "Was equilibrium reached?",
+        "Which region and species-response assumptions are appropriate?"
+      ],
+      "variants": [
+        {
+          "title": "Langmuir",
+          "condition": "An equilibrium Langmuir response is defensible."
+        },
+        {
+          "title": "Condensation ca",
+          "condition": "A threshold-response approximation matches the experiment."
+        },
+        {
+          "title": "CO demonstration",
+          "condition": "Reproduce the public dataset before adapting its settings."
+        }
+      ],
+      "steps": [
+        "Associate every spectrum with its actual pressure and preserve useful secondary coordinates.",
+        "Choose the kernel and check the meaning of p and q.",
+        "Define an explicit q grid and initial regularization.",
+        "Fit and inspect the distribution, reconstruction, and residuals."
+      ],
+      "checks": [
+        "Distinguish spectrum number, acquisition time, and pressure.",
+        "The convention and units of q depend on the kernel; state them.",
+        "Distribution width alone does not establish model-independent physical heterogeneity."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare IRIS analysis of this adsorption series, checking pressures, kernel, and reconstruction. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/iris.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/iris.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/iris.py"
+        },
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/plugins/iris.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/plugins/iris.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/plugins/iris.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "iris-regularization",
+      "domain": "iris",
+      "title": "Choose and discuss IRIS regularization",
+      "goal": "Explore the tradeoff between residual error and roughness.",
+      "path": "guides/iris-regularization.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-iris",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.iris.IRIS"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-iris plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A spectral series with a known experimental variable, units, and a verified row-by-row correspondence."
+      ],
+      "questions": [
+        "Which kernel and grid are fixed?",
+        "What noise estimate is available?",
+        "Which solver and regularization bounds are used?"
+      ],
+      "variants": [
+        {
+          "title": "Fixed grid",
+          "condition": "First cover several smoothing regimes."
+        },
+        {
+          "title": "Adaptive search",
+          "condition": "Use motivated bounds that bracket an identifiable bend."
+        },
+        {
+          "title": "No regularization",
+          "condition": "Use as a sensitivity comparison while retaining non-negativity."
+        }
+      ],
+      "steps": [
+        "Keep data, kernel, and grid fixed for comparison.",
+        "Evaluate a fixed grid and inspect RSS, roughness, and L-curve.",
+        "Refine a justified range if a bend is identifiable.",
+        "Compare distributions and reconstructions at neighbouring strengths."
+      ],
+      "checks": [
+        "Do not copy a solution index from the guide; identify the current fit’s solution.",
+        "In the documented API, a three-value reg_par specifies a logarithmic grid; verify the installed contract.",
+        "An L-curve bend does not establish a unique physical solution.",
+        "Record the solver because changes can affect results."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore IRIS regularization on an explicit grid and compare several solutions rather than automatically choosing an attractive map. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/iris.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/iris.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/iris.py"
+        },
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/plugins/iris.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/plugins/iris.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/plugins/iris.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "iris-kinetics",
+      "domain": "iris",
+      "title": "Explore a kinetic distribution with IRIS",
+      "goal": "Test whether a first-order response describes spectral evolution.",
+      "path": "guides/iris-kinetics.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-iris",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.iris.IRIS",
+          "scp.iris.IrisKernel"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-iris plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A spectral series with a known experimental variable, units, and a verified row-by-row correspondence."
+      ],
+      "questions": [
+        "Are times and their origin known?",
+        "Does a reactant disappear or a product appear?",
+        "Do intermediates rise and then fall?"
+      ],
+      "variants": [
+        {
+          "title": "First-order reactant",
+          "condition": "Decay is compatible with reactant-first-order."
+        },
+        {
+          "title": "First-order product",
+          "condition": "Growth is compatible with product-first-order."
+        },
+        {
+          "title": "Nonmonotonic response",
+          "condition": "A custom kernel is needed; do not force a monotonic law."
+        }
+      ],
+      "steps": [
+        "Verify times, units, and amplitudes without independent normalization.",
+        "Compare observed evolution with the kernel’s response law.",
+        "Define the parameter grid and regularization.",
+        "Inspect residuals along time and spectral coordinates."
+      ],
+      "checks": [
+        "Contributions are non-negative and follow the chosen kernel.",
+        "Simultaneous growth and disappearance may reveal only net changes.",
+        "Do not automatically interpret a distribution as a reaction mechanism."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me check whether first-order IRIS inversion is appropriate for this kinetic series before fitting it. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/iris.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/iris.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/iris.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "iris-compare",
+      "domain": "iris",
+      "title": "Compare IRIS kernels, grids, and solvers",
+      "goal": "Assess sensitivity to analysis assumptions.",
+      "path": "guides/iris-compare.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-iris",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.iris.IRIS"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-iris plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A spectral series with a known experimental variable, units, and a verified row-by-row correspondence."
+      ],
+      "questions": [
+        "Which alternative physical assumptions are plausible?",
+        "Which settings must remain fixed?",
+        "Does this comparison include a version migration?"
+      ],
+      "variants": [
+        {
+          "title": "Kernels",
+          "condition": "Compare physically defensible response laws only."
+        },
+        {
+          "title": "q grids",
+          "condition": "Examine bounds and resolution without inventing information."
+        },
+        {
+          "title": "Solvers or versions",
+          "condition": "Preserve exact inputs and configurations for migration comparisons."
+        }
+      ],
+      "steps": [
+        "Fix one dataset and common preprocessing.",
+        "Define variants and the regularization strategy for each.",
+        "Use compare_kernels or batch_iris only when provided by the installed version.",
+        "Compare reconstruction, residuals, stability, and cost and save configurations."
+      ],
+      "checks": [
+        "The lowest RSS does not by itself choose a physical law.",
+        "More grid points do not create experimental resolution.",
+        "workers and optional solvers are not interchangeable; verify backend and dependencies."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare IRIS assumptions with fixed input data and explicit kernels, grids, regularization, and solvers. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/iris.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/iris.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/iris.py"
+        },
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/plugins/iris.html",
+          "role": "guide or reference",
+          "online_check": "not_checked_online",
+          "source_key": "core:docs/sources/userguide/plugins/iris.rst",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/plugins/iris.rst"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "guided"
+    },
+    {
+      "id": "iris-custom",
+      "domain": "iris",
+      "title": "Prepare a custom IRIS kernel",
+      "goal": "Define a response law when built-in kernels do not apply.",
+      "path": "guides/iris-custom.md",
+      "status": "source_checked",
+      "execution_status": "not_run",
+      "requirements": {
+        "core_distribution": "spectrochempy",
+        "plugin_distribution": "spectrochempy-iris",
+        "version_policy": "check_actual_api_and_matching_docs",
+        "capabilities": [
+          "scp.iris.IRIS",
+          "scp.iris.IrisKernel"
+        ]
+      },
+      "prerequisites": [
+        "Use the selected kernel’s Python and SpectroChemPy; read the shared guidance.",
+        "The spectrochempy-iris plugin must be installed, loadable, and expose the required API in this kernel.",
+        "A spectral series with a known experimental variable, units, and a verified row-by-row correspondence."
+      ],
+      "questions": [
+        "What equation, units, and assumptions apply?",
+        "What are experimental variable p and distributed parameter q?",
+        "Which analytical limits and synthetic controls are available?"
+      ],
+      "variants": [
+        {
+          "title": "Relaxation",
+          "condition": "The law reflects the sequence and signs, rather than a convenient exponential."
+        },
+        {
+          "title": "Diffusion or other physics",
+          "condition": "Establish variables, units, and experimental conditions."
+        },
+        {
+          "title": "Nonmonotonic response",
+          "condition": "Explicitly describe that evolution and compatibility with non-negativity."
+        }
+      ],
+      "steps": [
+        "Write the physical response and check limiting cases.",
+        "Verify the installed callable/matrix contract and quadrature weighting.",
+        "Check matrix shape on a small grid.",
+        "Test a known synthetic case before real data, then inspect reconstruction and residuals."
+      ],
+      "checks": [
+        "Avoid applying quadrature weights twice.",
+        "Do not treat T1/T2 as built-in kernels without checking the API.",
+        "This advanced workflow needs specific qualification; a converged inversion does not validate the response law."
+      ],
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me specify a custom IRIS kernel with units, limiting-case checks, and a synthetic example before analyzing my data. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "references": [
+        {
+          "title": "iris",
+          "url": "https://www.spectrochempy.fr/latest/userguide/analysis/iris.html",
+          "role": "guide and source example",
+          "online_check": "opened_via_web_2026-12-08",
+          "source_key": "core:docs/sources/userguide/analysis/iris.py",
+          "source_url": "https://github.com/spectrochempy/spectrochempy/blob/0b8b156d1ab8d61aea11bb80301055c9b4eea4fb/docs/sources/userguide/analysis/iris.py"
+        }
+      ],
+      "outputs": [
+        "notebook",
+        "script_on_request"
+      ],
+      "estimated_difficulty": "advanced"
+    }
+  ],
+  "default_output_language": "en",
+  "language_policy": "English by default; follow an explicit user language preference for conversation and generated documents."
+}

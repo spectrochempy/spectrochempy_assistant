@@ -1,0 +1,9 @@
+{
+  "node": "24.23.0",
+  "agents": {
+    "codex": {"label": "Codex", "command": "codex-acp", "npm": ["@agentclientprotocol/codex-acp@2.13.0", "@openai/codex@0.172.0"], "login": "codex login"},
+    "claude": {"label": "Claude Code", "command": "claude-agent-acp", "npm": ["@agentclientprotocol/claude-agent-acp@0.115.1", "@anthropic-ai/claude-code@2.1.337"], "login": "claude auth login"},
+    "mistral": {"label": "Mistral Vibe", "command": "vibe-acp", "python": "mistral-vibe==3.2.1", "login": "vibe --setup"},
+    "opencode": {"label": "OpenCode", "command": "opencode", "npm": ["opencode-ai@1.19.6"], "login": "opencode auth login"}
+  }
+}

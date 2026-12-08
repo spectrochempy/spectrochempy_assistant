@@ -1,0 +1,7 @@
+{
+  "iris": {"title": "IRIS", "package": "spectrochempy-iris", "version": "0.2.0", "description": "IRIS kernels and distribution analysis"},
+  "nmr": {"title": "NMR", "package": "spectrochempy-nmr", "version": "0.7.0", "description": "NMR import, processing, analysis and simulation"},
+  "tensor": {"title": "Tensor", "package": "spectrochempy-tensor", "version": "0.1.7", "description": "CP/PARAFAC tensor decompositions"},
+  "carroucell": {"title": "Carroucell", "package": "spectrochempy-carroucell", "version": "0.1.10", "description": "Carroucell experiment reader"},
+  "perkinelmer": {"title": "PerkinElmer", "package": "spectrochempy-perkinelmer", "version": "0.1.6", "description": "PerkinElmer .sp IR file reader"}
+}

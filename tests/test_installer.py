@@ -1,0 +1,187 @@
+"""Check filesystem preservation and native launcher generation without downloads."""
+
+import json
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+import pytest
+
+from scpy_installer.app import uninstall_candidate
+from scpy_installer.core import KIND
+from scpy_installer.core import MARKER
+from scpy_installer.core import Installer
+from scpy_installer.core import uninstall
+from scpy_installer.core import validate_destination
+from scpy_installer.core import write_launchers
+from scpy_installer.launcher import workspace_environment
+
+
+def test_refuses_nonempty_destination_without_changes(tmp_path):
+    user_file = tmp_path / "measurement.spa"
+    user_file.write_bytes(b"unique measurement")
+    with pytest.raises(ValueError, match="not empty"):
+        validate_destination(tmp_path)
+    assert user_file.read_bytes() == b"unique measurement"
+    assert list(tmp_path.iterdir()) == [user_file]
+
+
+def test_refuses_symlink_destination(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlinks not available on this platform")
+    with pytest.raises(ValueError, match="symbolic link"):
+        validate_destination(alias)
+
+
+@pytest.mark.parametrize("destination", [Path.home(), Path(Path.cwd().anchor)])
+def test_refuses_home_or_filesystem_root(destination):
+    with pytest.raises(ValueError, match="subdirectory"):
+        validate_destination(destination)
+
+
+def test_checks_destination_again_at_install_time(tmp_path):
+    destination = tmp_path / "new"
+    installer = Installer(destination, uv=tmp_path / "unused-uv")
+    destination.mkdir()
+    user_file = destination / "new-measurement"
+    user_file.write_text("keep")
+    with pytest.raises(ValueError, match="not empty"):
+        installer.run()
+    assert user_file.read_text() == "keep"
+    assert not (destination / MARKER).exists()
+
+
+def test_failure_is_recorded_and_unrelated_paths_are_untouched(tmp_path, monkeypatch):
+    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv")
+
+    def fail(manifest):
+        raise RuntimeError("network unavailable")
+
+    monkeypatch.setattr(installer, "_install", fail)
+    with pytest.raises(RuntimeError, match="network unavailable"):
+        installer.run()
+    marker = json.loads((installer.root / MARKER).read_text())
+    assert marker["status"] == "failed"
+    assert (installer.root / "logs" / "installation.log").exists()
+
+
+def test_uninstall_preserves_data_and_extra_user_files(tmp_path):
+    root = tmp_path / "installation"
+    root.mkdir()
+    marker = {
+        "kind": KIND, "root": str(root.resolve()), "id": uuid.uuid4().hex,
+        "status": "ready", "menu_shortcut": False,
+    }
+    (root / MARKER).write_text(json.dumps(marker))
+    for directory in ("env", "python", "config", "workspace"):
+        (root / directory).mkdir()
+        (root / directory / "file").write_text(directory)
+    (root / "another-notebook.ipynb").write_text("user content")
+    saved = uninstall(root)
+    assert (saved / "file").read_text() == "workspace"
+    assert (root / "another-notebook.ipynb").read_text() == "user content"
+    assert not (root / "env").exists()
+    assert not (root / "python").exists()
+    assert json.loads((root / MARKER).read_text())["status"] == "uninstalled"
+
+
+def test_uninstall_rejects_unrecognized_directory(tmp_path):
+    (tmp_path / MARKER).write_text(json.dumps({"kind": "other software"}))
+    protected = tmp_path / "env"
+    protected.mkdir()
+    (protected / "file").write_text("keep")
+    with pytest.raises(ValueError, match="recognized"):
+        uninstall(tmp_path)
+    assert (protected / "file").read_text() == "keep"
+
+
+def test_workspace_environment_ignores_foreign_python_settings(tmp_path):
+    original = {"PYTHONPATH": "/foreign", "VIRTUAL_ENV": "/foreign", "KEEP": "yes"}
+    env = workspace_environment(tmp_path, base=original)
+    assert "PYTHONPATH" not in env
+    assert "VIRTUAL_ENV" not in env
+    assert env["KEEP"] == "yes"
+    assert env["JUPYTER_CONFIG_DIR"] == str(tmp_path / "config" / "jupyter")
+    assert original["PYTHONPATH"] == "/foreign"
+
+
+def test_linux_launcher_handles_spaces_quotes_and_percent(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.platform", "linux")
+    root = tmp_path / "SpectroChemPy l'essai 100%"
+    root.mkdir()
+    write_launchers(root, uuid.uuid4().hex, False)
+    shell = shutil.which("sh")
+    if not shell:
+        pytest.skip("POSIX shell unavailable on this host")
+    subprocess.run([shell, "-n", str(root / "Launch SpectroChemPy Assistant.sh")], check=True)
+    desktop = (root / "Launch SpectroChemPy Assistant.desktop").read_text()
+    assert "100%%" in desktop
+    assert "Terminal=false" in desktop
+
+
+@pytest.mark.parametrize("system,filename", [
+    ("win32", "Launch SpectroChemPy Assistant.cmd"),
+    ("darwin", "Launch SpectroChemPy Assistant.command"),
+])
+def test_native_launcher_other_platforms(tmp_path, monkeypatch, system, filename):
+    monkeypatch.setattr("sys.platform", system)
+    root = tmp_path / "Workspace with spaces"
+    root.mkdir()
+    write_launchers(root, uuid.uuid4().hex, False)
+    text = (root / filename).read_text()
+    assert "start.py" in text
+    assert "Workspace with spaces" in text
+
+
+def test_uninstall_missing_record_has_actionable_error_and_keeps_files(tmp_path):
+    installer_folder = tmp_path / "dist"
+    installer_folder.mkdir()
+    protected = installer_folder / "env"
+    protected.mkdir()
+    (protected / "file").write_text("keep")
+    with pytest.raises(ValueError, match="folder containing the setup executable"):
+        uninstall(installer_folder)
+    assert (protected / "file").read_text() == "keep"
+
+
+@pytest.mark.parametrize("record", ["not JSON", "[]", '{"kind": "other software"}'])
+def test_uninstall_invalid_record_keeps_software(tmp_path, record):
+    (tmp_path / MARKER).write_text(record)
+    (tmp_path / "env").mkdir()
+    with pytest.raises(ValueError):
+        uninstall(tmp_path)
+    assert (tmp_path / "env").is_dir()
+
+
+def test_uninstall_selects_known_installation_instead_of_setup_folder(tmp_path):
+    root = tmp_path / "SpectroChemPy-Workspace"
+    root.mkdir()
+    marker = {
+        "kind": KIND, "root": str(root.resolve()), "id": uuid.uuid4().hex,
+        "status": "ready", "menu_shortcut": False,
+    }
+    (root / MARKER).write_text(json.dumps(marker))
+    setup_folder = tmp_path / "dist"
+    setup_folder.mkdir()
+    assert uninstall_candidate(root, setup_folder) == root
+    assert uninstall_candidate(None, root) == root
+    assert uninstall_candidate(None, setup_folder) is None
+
+
+def test_repeated_uninstall_does_not_remove_later_user_files(tmp_path):
+    marker = {
+        "kind": KIND, "root": str(tmp_path.resolve()), "id": uuid.uuid4().hex,
+        "status": "uninstalled", "menu_shortcut": False,
+    }
+    (tmp_path / MARKER).write_text(json.dumps(marker))
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env/user-file").write_text("keep")
+    with pytest.raises(ValueError, match="already been removed"):
+        uninstall(tmp_path)
+    assert (tmp_path / "env/user-file").read_text() == "keep"

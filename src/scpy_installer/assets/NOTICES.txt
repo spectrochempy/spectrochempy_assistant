@@ -1,0 +1,26 @@
+SpectroChemPy Workspace — prototype local facultatif
+
+Sources du prototype : licence CeCILL-B du dépôt SpectroChemPy (LICENSE).
+Le binaire est construit avec PyInstaller et contient Python, Tcl/Tk et uv.
+
+Python : https://docs.python.org/3/license.html
+Tcl/Tk : https://www.tcl-lang.org/software/tcltk/license.html
+uv : https://github.com/astral-sh/uv (MIT ou Apache-2.0)
+PyInstaller : https://pyinstaller.org/en/stable/license.html
+
+Les logiciels téléchargés conservent leurs propres licences, présentes dans
+leurs distributions installées. L’installateur ne fournit pas de compte IA.
+
+Connecteurs optionnels téléchargés :
+Node.js : https://nodejs.org/en/about/previous-releases
+Codex : https://github.com/openai/codex
+Codex ACP : https://github.com/agentclientprotocol/codex-acp
+Claude Code : https://code.claude.com/docs/en/overview
+Claude ACP : https://github.com/agentclientprotocol/claude-agent-acp
+Mistral Vibe : https://github.com/mistralai/mistral-vibe
+OpenCode : https://github.com/anomalyco/opencode
+
+Git portable optionnel : https://github.com/desktop/dugite-native
+Git : https://github.com/git/git/blob/v2.56.1/COPYING (GPL-2.0)
+Les archives Git sont téléchargées à la demande depuis les distributions
+GitHub Desktop ; elles ne sont pas incluses dans cet exécutable.
