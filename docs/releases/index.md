@@ -5,6 +5,8 @@ Drafts are visible only to repository collaborators with the required access.
 
 ## Unreleased
 
+Study chats and managed restarts: [PR #5](https://github.com/spectrochempy/spectrochempy_assistant/pull/5).
+
 - Confirm browser detachment before configuration restarts, then restore the
   same tabs and unsent chat drafts without replaying messages. Upgrading an
   older save bridge requires one manual shutdown first.
