@@ -7,3 +7,4 @@ include maintainers/README.md
 include bridge-frontend/*.js bridge-frontend/*.css bridge-frontend/*.json
 include .github/workflows/*.yml
 include .gitattributes
+recursive-include .agents/skills *.md *.yaml

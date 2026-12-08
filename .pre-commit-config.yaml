@@ -1,0 +1,11 @@
+# Imported guide snapshots and compiled assets retain their recorded bytes.
+exclude: ^src/scpy_installer/assets/
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]

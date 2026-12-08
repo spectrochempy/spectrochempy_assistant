@@ -45,6 +45,22 @@ def python_path(root):
     return root / "env" / "bin" / "python"
 
 
+def connector_command(arguments, env, *, system=None):
+    """Use explicit cmd syntax for batch entry points, keeping paths out of source."""
+    if (system or sys.platform) != "win32" or Path(arguments[0]).suffix.lower() not in {".cmd", ".bat"}:
+        return arguments
+    placeholders = []
+    for index, value in enumerate(arguments):
+        value = str(value)
+        if any(character in value for character in ('"', "\r", "\n", "\0")):
+            raise ValueError("Unsupported quote or control character in a batch connector argument")
+        key = f"SCP_CONNECTOR_ARG_{index}"
+        env[key] = value
+        placeholders.append(f'"%{key}%"')
+    prefix = subprocess.list2cmdline([env.get("COMSPEC", "cmd.exe"), "/d", "/v:off", "/s", "/c"])
+    return prefix + ' "' + " ".join(placeholders) + '"'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true")
@@ -82,7 +98,7 @@ def main():
         ]
         if args.no_browser:
             command.append("--no-browser")
-    result = subprocess.run(command, env=env, cwd=root / "workspace", check=False)
+    result = subprocess.run(connector_command(command, env), env=env, cwd=root / "workspace", check=False)
     return result.returncode
 
 

@@ -44,3 +44,8 @@ DEV, MAINT). Keep user documentation in docs/, implementation notes in
 maintainers/, shareable validation summaries in validation/. Keep machine-specific logs local. State scientific
 limitations explicitly. Do not commit machine paths, credentials, personal
 studies or test environments. The maintainer controls commits and publication.
+
+For interface work, use the repository's
+[assistant-interface-design skill](.agents/skills/assistant-interface-design/SKILL.md).
+It covers common behavior, configurator/JupyterLab adapters and the planned
+VS Code path; update its guidance when trial feedback changes a product decision.

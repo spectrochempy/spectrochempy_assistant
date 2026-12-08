@@ -10,6 +10,7 @@ from pathlib import Path
 
 from scpy_installer.connectors import AGENTS
 from scpy_installer.core import read_installation
+from scpy_installer.launcher import connector_command
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
 from scpy_installer.management import connector_state
@@ -58,7 +59,7 @@ def check_connector(root, agent):
     if not executable or not Path(executable).absolute().is_relative_to(root / "connectors"):
         return "Connector executable is missing. Reinstall this connector."
     # Never retain CLI output, which could contain account details.
-    result = subprocess.run([executable, "--version"], env=env, cwd=root / "workspace", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+    result = subprocess.run(connector_command([executable, "--version"], env), env=env, cwd=root / "workspace", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
     if result.returncode:
         return "The local connector failed its check. Reinstall it or inspect the agent in a terminal."
     return "Local connector is ready. Account access is not verified: complete sign-in, then send a message in Jupyter Chat."
