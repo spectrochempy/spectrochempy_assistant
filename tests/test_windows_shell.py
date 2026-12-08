@@ -89,7 +89,7 @@ def test_opencode_wrapper_runs_from_metacharacter_root(tmp_path, name, monkeypat
     def run(command, environment):
         subprocess.run([str(value) for value in command], env=environment, check=True, timeout=60, capture_output=True)
     install_windows_commands(root, ["opencode-ai@1.19.6"], uv, run, env)
-    assert shutil.which("opencode", path=env["PATH"]).endswith("opencode.exe")
+    assert shutil.which("opencode", path=env["PATH"]).casefold().endswith("opencode.exe")
     assert "Local connector is ready" in check_connector(root, "opencode")
     subprocess.run([str(python), str(root / "start.py"), "--agent-login", "opencode"], env=env,
                    cwd=root / "workspace", check=True, timeout=30, capture_output=True)
