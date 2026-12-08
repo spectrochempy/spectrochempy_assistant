@@ -54,6 +54,34 @@ class RestartStore:
             raise RuntimeError("This restart receipt belongs to a different Jupyter user")
         return record
 
+    def consume(self, key, owner, consumed):
+        if not isinstance(consumed, list) or not all(isinstance(item, str) for item in consumed):
+            raise RuntimeError("Invalid consumed chat list")
+        record = self.recover(key, owner)
+        for identity in consumed:
+            record["inputs"].pop(identity, None)
+        remaining = len(record["inputs"])
+        if remaining:
+            # Replace atomically: a crash must not leave partially written drafts.
+            temporary = self.save(record)
+            try:
+                os.replace(self.path(temporary), self.path(key))
+            finally:
+                self.path(temporary).unlink(missing_ok=True)
+        else:
+            self.path(key).unlink(missing_ok=True)
+        return remaining
+
+    def recover(self, key, owner):
+        record = self.load(key, owner)
+        previous = record.get("previous")
+        if previous and self.path(previous).exists():
+            self.load(previous, owner)
+            # The new durable receipt now owns the pending inputs. Only retire
+            # its predecessor once the new Lab app actually requests recovery.
+            self.path(previous).unlink()
+        return record
+
 
 def ensure_ai_idle(settings):
     managers = settings.get("jupyter-ai", {}).get("persona-managers", {})
@@ -93,7 +121,7 @@ class SaveCoordinator:
         if self.job:
             self.cancel("A browser connected during saving; retry when all tabs are ready")
         self.clients.add(client)
-        client.write_message({"type": "hello", "protocol": 6})
+        client.write_message({"type": "hello", "protocol": 7})
 
     def leave(self, client):
         self.clients.discard(client)
@@ -139,7 +167,7 @@ class SaveCoordinator:
             raise RuntimeError("Another save request is already in progress")
         if not self.clients and save:
             raise RuntimeError("No JupyterLab browser can confirm saving. Open JupyterLab and retry, or save and close it manually.")
-        if any(self.protocols.get(client) != 6 for client in self.clients):
+        if any(self.protocols.get(client) != 7 for client in self.clients):
             raise RuntimeError("A browser is using an older Assistant extension. Save your documents and reload every JupyterLab browser tab, then retry.")
         self.ensure_idle()
         job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "parked": set(), "failure": None, "event": asyncio.Event()}
@@ -210,7 +238,7 @@ class SaveCoordinator:
                 job["parked"].add(client)
         job["event"].set()
 
-    def checkpoint(self, ticket, browser, record, owner, base):
+    def checkpoint(self, ticket, browser, record, owner, base, previous=None):
         job = self.job
         if not self.store or not job or job["phase"] != "detaching" or job["id"] != ticket or browser not in self.browser_ids.values():
             raise RuntimeError("This restart was cancelled; retry from the configurator")
@@ -219,7 +247,9 @@ class SaveCoordinator:
         target = urlsplit(record["url"])
         if target.scheme or target.netloc or not (target.path == base + "/lab" or target.path.startswith(base + "/lab/")):
             raise RuntimeError("The restart return location must be inside this JupyterLab")
-        return self.store.save({**record, "owner": owner, "generation": self.generation, "ticket": ticket, "browser": browser})
+        if previous:
+            self.store.load(previous, owner)
+        return self.store.save({**record, "previous": previous, "owner": owner, "generation": self.generation, "ticket": ticket, "browser": browser})
 
     def stop(self, ticket, stop_server):
         job = self.job
@@ -258,7 +288,7 @@ class SaveHandler(APIHandler):
         coordinator = self.settings["scpy_save_coordinator"]
         try:
             if action == "capabilities":
-                result = {"protocol": 6, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
+                result = {"protocol": 7, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
             elif action == "save":
                 result = await coordinator.save()
             elif action == "prepare-manual":
@@ -272,7 +302,7 @@ class SaveHandler(APIHandler):
                 result = {"parked": True}
             elif action == "checkpoint":
                 body = self.get_json_body()
-                key = coordinator.checkpoint(body.get("ticket"), body.get("browser"), body.get("record"), self.current_user.username, self.settings["base_url"].rstrip("/"))
+                key = coordinator.checkpoint(body.get("ticket"), body.get("browser"), body.get("record"), self.current_user.username, self.settings["base_url"].rstrip("/"), body.get("previous"))
                 result = {"checkpoint": key}
             elif action == "stop":
                 coordinator.stop(self.get_json_body().get("ticket"), self.settings["scpy_stop_server"])
@@ -329,9 +359,11 @@ class RestartCheckpointHandler(APIHandler):
     @web.authenticated
     @authorized(action="write", resource="contents")
     def post(self, key):
-        self.record(key)
-        self.settings["scpy_save_coordinator"].store.path(key).unlink(missing_ok=True)
-        self.finish({"restored": True})
+        try:
+            remaining = self.settings["scpy_save_coordinator"].store.consume(key, self.current_user.username, self.get_json_body().get("consumed"))
+        except RuntimeError as exc:
+            raise web.HTTPError(409, str(exc)) from exc
+        self.finish({"remaining": remaining})
 
 
 def _jupyter_server_extension_points():

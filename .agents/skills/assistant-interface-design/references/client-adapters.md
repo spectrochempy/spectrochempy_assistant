@@ -87,6 +87,10 @@ Keep checkpoint ownership tied to retained chat/input models, not toolbar
 mounting. The native general-chat picker unmounts views while keeping models.
 Carry forward recovery inputs that have not yet been reopened, and check the
 server's persona processing state even when no corresponding view is mounted.
+Persist each restored input acknowledgement before discarding its receipt entry.
+Retire a superseded receipt only after the new durable receipt reaches recovery;
+page reload and consecutive handovers must preserve unopened inputs without
+resurrecting consumed drafts.
 
 Rebuild tracked frontend assets from the npm lockfile after source changes.
 Use an isolated JupyterLab/browser session when exercising the panel. Check a

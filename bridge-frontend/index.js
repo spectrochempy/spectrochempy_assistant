@@ -4,7 +4,7 @@ import { showErrorMessage } from '@jupyterlab/apputils';
 import { ServerConnection } from '@jupyterlab/services';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { ILayoutRestorer } from '@jupyterlab/application';
-import { checkpointInputs, loadRestartInputs } from './restart-state';
+import { checkpointInputs, loadRestartInputs, pendingReceipt } from './restart-state';
 
 const plugin = {
   id: 'scpy-installer-save-bridge:plugin',
@@ -75,7 +75,7 @@ const plugin = {
     const tick = () => new Promise(resolve => setTimeout(resolve, 50));
     const message = async event => {
       const value = JSON.parse(event.data);
-      if (value.type === 'hello') {send({type:'hello', protocol:6}); return;}
+      if (value.type === 'hello') {send({type:'hello', protocol:7}); return;}
       if (value.type === 'cancel') { release(); return; }
       if (value.type === 'prepare') {
         job = value.id;
@@ -108,7 +108,7 @@ const plugin = {
         const url = new URL(window.location.href); url.searchParams.delete('token');
         url.searchParams.delete('scpy-restart');
         const response = await ServerConnection.makeRequest(restartBase+'/checkpoint', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({ticket:value.id, browser:value.browser, record:{url:url.pathname+url.search+url.hash, inputs}})}, settings);
+          body:JSON.stringify({ticket:value.id, browser:value.browser, previous:pendingReceipt(), record:{url:url.pathname+url.search+url.hash, inputs}})}, settings);
         const receipt = await response.json();
         if (!response.ok) throw new Error(receipt.message || 'The unsent drafts could not be preserved.');
         committed = true;

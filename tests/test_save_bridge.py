@@ -27,7 +27,7 @@ class Browser:
     def write_message(self, message):
         self.messages.append(message)
         if message['type'] == 'hello':
-            self.coordinator.receive(self, {'type':'hello', 'protocol':6})
+            self.coordinator.receive(self, {'type':'hello', 'protocol':7})
             return
         if not self.reply:
             return
@@ -304,3 +304,36 @@ def test_server_processing_guard_covers_unmounted_or_closed_chat_at_every_bounda
         coordinator.stop(prepared['ticket'],lambda:stopped.append(True))
         assert stopped==[True]
     asyncio.run(scenario())
+
+
+def test_partial_recovery_consumption_survives_reload_without_resurrecting_drafts(tmp_path):
+    store = backend.RestartStore(tmp_path)
+    key = store.save({'owner':'scientist', 'inputs':{'A':{'value':'sent later'}, 'B':{'value':'unopened'}}})
+    with pytest.raises(RuntimeError, match='different Jupyter user'):
+        store.consume(key, 'other', ['A'])
+    assert store.consume(key, 'scientist', ['A']) == 1
+    fresh = backend.RestartStore(tmp_path)
+    assert fresh.load(key, 'scientist')['inputs'] == {'B':{'value':'unopened'}}
+    assert fresh.consume(key, 'scientist', ['A']) == 1
+    assert fresh.consume(key, 'scientist', ['B']) == 0
+    assert not list(tmp_path.iterdir())
+
+
+def test_next_handover_keeps_predecessor_until_recovery_then_retires_it(tmp_path):
+    store = backend.RestartStore(tmp_path)
+    previous = store.save({'owner':'scientist', 'inputs':{'B':{'value':'pending'}}})
+    coordinator = backend.SaveCoordinator(store)
+    coordinator.job = {'phase':'detaching', 'id':'ticket'}
+    coordinator.browser_ids['client'] = 'browser'
+    current = coordinator.checkpoint('ticket', 'browser', {'url':'/lab', 'inputs':{'B':{'value':'pending'}, 'A':{'value':'new'}}}, 'scientist', '', previous)
+    assert store.path(previous).exists()  # A failed navigation must remain recoverable.
+    assert store.load(current, 'scientist')['inputs']['B']['value'] == 'pending'
+    with pytest.raises(RuntimeError, match='different Jupyter user'):
+        store.consume(current, 'other', [])
+    assert store.path(previous).exists()
+    assert store.consume(current, 'scientist', []) == 2
+    assert not store.path(previous).exists()
+    assert store.consume(current, 'scientist', ['A']) == 1
+    assert store.load(current, 'scientist')['inputs'] == {'B':{'value':'pending'}}
+    store.consume(current, 'scientist', ['B'])
+    assert not list(tmp_path.iterdir())
