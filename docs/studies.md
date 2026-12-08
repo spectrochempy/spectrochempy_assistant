@@ -93,3 +93,10 @@ absolute private machine mappings should not be embedded in shared notebooks.
 Existing study names and unsafe locations are refused. Software uninstall and
 software restore points preserve study files and external data; they do not
 replace a separate backup of your research.
+
+When a study conversation is visible, selecting another study or activating one
+of its documents also reveals that study's own conversation. Each chat keeps its
+history, draft and agent session; no message or context is copied between them.
+Selecting another study chat reveals its matching notebook. A collapsed chat
+sidebar or another sidebar panel stays untouched. While switching, chat inputs
+are temporarily paused so a delayed opening cannot send to the previous study.

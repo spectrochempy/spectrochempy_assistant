@@ -67,6 +67,10 @@ as filenames: assigning title.label can rename the backing file. Use a separate
 caption/header for a friendly display name. Preserve document/input
 models when changing studies instead of disposing and recreating them. Keep restored study chats visible; hiding the general chat must
 not hide the study conversation.
+Keep a visible study chat aligned with study selection and active study documents.
+A manual study-chat tab selection reveals its matching notebook. Preserve each
+chat model, unsent input and ACP identity; never authorize another study or copy
+sessions to compensate for a mismatched panel. Ignore stale asynchronous opens.
 Keep its history and manual access; do not close study chat tabs or force another
 sidebar open when the user left it collapsed or on a different panel.
 
