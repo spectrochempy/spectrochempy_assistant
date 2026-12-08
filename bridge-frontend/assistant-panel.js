@@ -1,5 +1,7 @@
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
+import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
+import { appendSelectedData } from './selected-data';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -23,7 +25,7 @@ function element(tag, className, text) {
 }
 
 class StudyForm extends Widget {
-  constructor(platform, browseDirectories) {
+  constructor(platform, browseDirectories, defaultDataDir) {
     super({node: element('div', 'scpy-study-form')});
     const field = (label, input) => {
       const container = element('label', 'scpy-study-field', label);
@@ -45,10 +47,12 @@ class StudyForm extends Widget {
     field('Notebook and study notes language', this.language);
     this.data = document.createElement('input');
     this.data.name = 'data_dir';
+    this.data.value = defaultDataDir || '';
     this.data.placeholder = platform === 'nt' ? 'D:\\Measurements (optional)' : '/path/to/measurements (optional)';
     field('Existing data folder on the Jupyter server (optional)', this.data);
     const browse = element('button', '', 'Browse...'); browse.type = 'button';
     this.node.appendChild(browse);
+    if (defaultDataDir) this.node.appendChild(element('p', 'scpy-assistant-muted', 'Prefilled from SpectroChemPy preferences.datadir. Choose another folder below if needed.'));
     const browser = element('div', 'scpy-directory-browser'); browser.hidden = true;
     this.node.appendChild(browser);
     browser.appendChild(element('p', 'scpy-assistant-muted', 'Browse folders on the machine running JupyterLab. Nothing is uploaded or copied.'));
@@ -118,7 +122,7 @@ class StudyForm extends Widget {
     cancelBrowse.addEventListener('click', () => {finishBrowsing(); browse.focus();});
     this.node.appendChild(element('p', 'scpy-assistant-muted', 'Leave empty to create a local data folder. Existing measurements are linked, never copied.'));
     this.link = document.createElement('input');
-    this.link.type = 'checkbox'; this.link.checked = true; this.link.disabled = true;
+    this.link.type = 'checkbox'; this.link.checked = true; this.link.disabled = !this.data.value.trim();
     const linkLabel = element('label', 'scpy-study-check');
     linkLabel.append(this.link, document.createTextNode(' Show linked data in the file browser'));
     this.node.appendChild(linkLabel);
@@ -134,8 +138,8 @@ class StudyForm extends Widget {
 export const assistantPlugin = {
   id: 'scpy-assistant:panel',
   autoStart: true,
-  requires: [IDocumentManager, ICommandPalette, IRenderMimeRegistry, ILayoutRestorer],
-  activate: (app, manager, palette, rendermime, restorer) => {
+  requires: [IDocumentManager, ICommandPalette, IRenderMimeRegistry, ILayoutRestorer, IFileBrowserFactory],
+  activate: (app, manager, palette, rendermime, restorer, browsers) => {
     const settings = app.serviceManager.serverSettings;
     const endpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/studies';
     const panel = new Widget({node: element('section', 'scpy-assistant-panel')});
@@ -165,9 +169,10 @@ export const assistantPlugin = {
     const open = element('button', 'scpy-assistant-primary', 'Open notebook');
     const notes = element('button', '', 'Open study notes');
     const data = element('button', '', 'Open data folder');
+    const useData = element('button', '', 'Use selected data...');
     const chat = element('button', '', 'Open study chat');
     const copyContext = element('button', '', 'Copy study context');
-    for (const button of [open, notes, data, chat, copyContext]) { button.type = 'button'; card.appendChild(button); }
+    for (const button of [open, notes, data, useData, chat, copyContext]) { button.type = 'button'; card.appendChild(button); }
     const chatHelp = element('p', 'scpy-assistant-muted'); card.appendChild(chatHelp);
     const studyBody = element('div', 'scpy-assistant-study-body');
     studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use the study notes for context, decisions and construction history.'));
@@ -240,6 +245,7 @@ export const assistantPlugin = {
     let mainWasInert = false;
     let lastStudyMain = null;
     let platform = 'posix';
+    let defaultDataDir = '';
     let busy = false;
     let summary = '';
     const selected = () => inventory.find(item => item.folder === select.value);
@@ -253,7 +259,7 @@ export const assistantPlugin = {
       data.disabled = !item || !item.data || !item.data_available || busy;
       const chatAvailable = app.commands.hasCommand('jupyterlab-chat:open');
       chat.disabled = !item || !chatAvailable || busy;
-      copyContext.disabled = !item || busy;
+      copyContext.disabled = useData.disabled = !item || busy;
       chatHelp.textContent = chatAvailable ? 'One saved conversation per study, beside the notebook. Opening it does not send a message. Copy the study context when needed.' :
         'Install the optional AI interface to enable study chats. You can still copy context for another AI client.';
       create.disabled = refresh.disabled = select.disabled = busy;
@@ -276,6 +282,7 @@ export const assistantPlugin = {
       const activeStudy = activePath && result.studies.find(item => activePath.startsWith(item.folder + '/'));
       const previous = preferred || activeStudy?.folder || select.value;
       inventory = result.studies; platform = result.platform;
+      defaultDataDir = result.default_data_dir || '';
       select.replaceChildren();
       if (!inventory.length) {
         const option = element('option', '', 'No studies yet'); option.value = ''; select.appendChild(option);
@@ -316,6 +323,50 @@ export const assistantPlugin = {
     data.addEventListener('click', () => run(async () => {
       const item = selected(); if (item?.data) await app.commands.execute('filebrowser:go-to-path', {path: item.data});
       status.textContent = summary;
+    }));
+    useData.addEventListener('click', () => run(async () => {
+      const study = selected(); if (!study) return;
+      const revision = navigation.revision;
+      const current = () => selected()?.folder === study.folder && navigation.revision === revision;
+      const browser = browsers.tracker.currentWidget || browsers.defaultBrowser;
+      const selection = [...browser.selectedItems()];
+      const form = new Widget({node:element('div', 'scpy-study-form')});
+      const pathLabel = element('label', 'scpy-study-field', 'File or folder on the Jupyter server');
+      const pathInput = document.createElement('input'); pathInput.setAttribute('aria-label', 'Selected data path');
+      pathInput.value = selection.length === 1 ? selection[0].path : '';
+      pathLabel.appendChild(pathInput);
+      form.node.append(element('p', '', `Target: ${study.title} — ${study.notebook}`), pathLabel,
+        element('p', 'scpy-assistant-muted', 'Select one item in the file browser first, or enter an absolute server path for external data. Nothing is copied.'));
+      const result = await showDialog({title:'Use data in study notebook', body:form,
+        buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Preview cells'})]});
+      if (!result.button.accept || !current()) return;
+      const path = pathInput.value.trim();
+      const fromBrowser = selection.length === 1 && path === selection[0].path;
+      const plan = await request('POST', {study:study.folder, path, source:fromBrowser ? 'browser' : 'server'},
+        settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/selected-data');
+      if (!current()) throw new Error('The selected study changed. Choose the data again.');
+      const body = new Widget({node:element('div', 'scpy-study-form')});
+      body.node.append(element('p', '', `Add two cells to ${study.title} (${plan.notebook}).`),
+        element('p', '', `${plan.kind}: ${plan.path}`));
+      const readerLabel = element('label', 'scpy-study-field', 'Reading option');
+      const reader = document.createElement('select'); reader.setAttribute('aria-label','Reading option');
+      for (const option of plan.options) {const node=element('option','',option.label);node.value=option.id;reader.appendChild(node);}
+      readerLabel.appendChild(reader);
+      const code=element('pre','scpy-data-preview');
+      const option = () => plan.options.find(value => value.id === reader.value);
+      const preview = () => {code.textContent=option().code;}; reader.addEventListener('change',preview);preview();
+      body.node.append(readerLabel,code,element('p','scpy-assistant-muted',
+        'Append only: existing cells, results and unsaved edits are kept. No cells are run or saved by this action. The kernel should run from the study folder.'));
+      const confirmed=await showDialog({title:'Add selected data to notebook?',body,
+        buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Add cells'})]});
+      if (!confirmed.button.accept || !current()) return;
+      const widget=manager.openOrReveal(plan.notebook,undefined,undefined,{activate:false});
+      if (!widget) throw new Error('The study notebook could not be opened.');
+      await widget.revealed;
+      await widget.context.ready;
+      appendSelectedData(widget,plan,option(),current);
+      app.shell.activateById(widget.id);
+      status.textContent='Data cells added. Review and run them when ready; save the notebook to keep your changes.';
     }));
     const chatEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/study-chat';
     const visibleRight = () => [...app.shell.widgets('right')].find(widget => widget.isVisible);
@@ -450,7 +501,7 @@ export const assistantPlugin = {
     create.addEventListener('click', () => run(async () => {
       const directoryEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/directories';
       const result = await showDialog({title: 'New SpectroChemPy study', body: new StudyForm(platform,
-        path => request('POST', {path}, directoryEndpoint)),
+        path => request('POST', {path}, directoryEndpoint), defaultDataDir),
         buttons: [Dialog.cancelButton(), Dialog.okButton({label: 'Create study'})], focusNodeSelector: 'input[name="title"]'});
       if (!result.button.accept) {status.textContent = summary; return;}
       status.textContent = 'Creating your study...';

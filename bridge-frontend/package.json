@@ -10,14 +10,15 @@
   "dependencies": {
     "@jupyter-ai/persona-manager": "0.2.3",
     "@jupyter/chat": "0.25.3",
+    "@jupyterlab/application": "4.6.7",
     "@jupyterlab/apputils": "4.7.7",
     "@jupyterlab/docmanager": "4.6.7",
+    "@jupyterlab/filebrowser": "4.6.7",
     "@jupyterlab/rendermime": "4.6.7",
     "@jupyterlab/services": "7.6.7",
     "@jupyterlab/ui-components": "4.6.7",
     "@lumino/widgets": "2.11.0",
-    "react": "18.3.1",
-    "@jupyterlab/application": "4.6.7"
+    "react": "18.3.1"
   },
   "devDependencies": {
     "@jupyterlab/builder": "4.5.11"
