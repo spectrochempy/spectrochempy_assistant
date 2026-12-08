@@ -43,8 +43,11 @@ workspace/study path validation.
 
 Fit the narrow sidebar rather than copying the desktop configurator into it.
 Selecting a study opens or reveals its notebook; changing the active study
-document updates the selector without reopening another document. Keep other
-tabs and unsaved edits intact. Resolve notebook and notes names from study.json
+document updates the selector without reopening another document. On a study
+change, close other-study document tabs after an explicit Save and switch / Keep
+tabs open / Cancel choice if edits exist. Keep general documents and references
+open. A save failure keeps the edited document open; never automatically save
+modified raw data, read-only files or conflicting independent views. Resolve notebook and notes names from study.json
 (new studies use their slug; legacy analysis.ipynb and STUDY.md remain valid).
 Make the target of an adapt/open/copy action clear. Open reference guides read-only; edit the study
 copy. Copying an adapted request uses saved content and explains dirty-file
@@ -71,8 +74,10 @@ Keep a visible study chat aligned with study selection and active study document
 A manual study-chat tab selection reveals its matching notebook. Preserve each
 chat model, unsent input and ACP identity; never authorize another study or copy
 sessions to compensate for a mismatched panel. Ignore stale asynchronous opens.
-Keep its history and manual access; do not close study chat tabs or force another
-sidebar open when the user left it collapsed or on a different panel.
+Remove other-study chat tabs from the shell without disposing their native
+widgets or input models, retaining their drafts and identities for reopening.
+Keep manual access and do not force a sidebar open when the user left it
+collapsed or on a different panel.
 
 For managed configuration restarts, preserve the explicit save/manual/cancel
 choice and require a compatible handshake from every connected Lab page. Wait

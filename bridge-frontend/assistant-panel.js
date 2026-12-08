@@ -8,6 +8,7 @@ import { Widget } from '@lumino/widgets';
 import logo from '../src/scpy_installer/assets/scpy.png';
 import './assistant-panel.css';
 import { StudyNavigation } from './study-navigation';
+import { otherStudyDocuments, prepareStudyClose, studySaveRestriction } from './study-tabs';
 
 const assistantIcon = new LabIcon({
   name: 'scpy-assistant:studies',
@@ -235,6 +236,9 @@ export const assistantPlugin = {
     let restoring = true;
     let visibleRightPanel = null;
     let navigation;
+    let closingTabs = 0;
+    let mainWasInert = false;
+    let lastStudyMain = null;
     let platform = 'posix';
     let busy = false;
     let summary = '';
@@ -320,8 +324,40 @@ export const assistantPlugin = {
       const context = widget && manager.contextForWidget(widget);
       return context && inventory.find(item => context.path.startsWith(item.folder + '/'));
     };
+    const pauseClosing = () => {
+      const dock = app.shell.node.querySelector('#jp-main-dock-panel');
+      if (!closingTabs) mainWasInert = dock?.inert || false;
+      closingTabs++;
+      if (dock) dock.inert = true;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        closingTabs--;
+        if (!closingTabs && dock) dock.inert = mainWasInert;
+      };
+      release.resumeInput = () => {if (dock) dock.inert = mainWasInert;};
+      return release;
+    };
+    const chooseStudyClose = async (item, dirty) => {
+      const body = new Widget({node:element('div')});
+      body.node.style.cssText = 'max-width:620px;line-height:1.5';
+      body.node.appendChild(element('p', '', `Switch to ${item.title} and close the other studies' tabs? These files have unsaved changes:`));
+      const list = element('ul'); list.style.cssText = 'max-height:240px;overflow:auto;overflow-wrap:anywhere';
+      for (const document of dirty) list.appendChild(element('li', '', document.path));
+      body.node.appendChild(list);
+      const restriction = studySaveRestriction(dirty);
+      if (restriction) body.node.appendChild(element('p', '', restriction));
+      body.node.appendChild(element('p', '', 'Study conversations and their unsent drafts remain available when you reopen the study.'));
+      const buttons = [Dialog.cancelButton(), Dialog.createButton({label:'Keep tabs open', actions:['keep']})];
+      if (!restriction) buttons.push(Dialog.okButton({label:'Save and switch', actions:['save']}));
+      const result = await showDialog({title:'Save before changing study?', body, buttons});
+      if (!result.button.accept) return 'cancel';
+      return result.button.actions.includes('keep') ? 'keep' : 'save';
+    };
     navigation = new StudyNavigation({
       select: (item, pending) => {
+        if (!pending && studyFor(app.shell.currentWidget)?.folder === item.folder) lastStudyMain = app.shell.currentWidget;
         select.value = item.folder;
         if (pending || status.textContent === `Opening the conversation for ${item.title}...`) status.textContent = `Selected study: ${item.title}.`;
         for (const widget of app.shell.widgets('right')) {
@@ -339,6 +375,7 @@ export const assistantPlugin = {
         await widget.revealed;
         if (!current()) return;
         activeDocumentPath = item.notebook;
+        lastStudyMain = widget;
         app.shell.activateById(widget.id);
         if (focus === 'chat' && studyFor(visibleChat())?.folder === item.folder) app.shell.activateById(visibleChat().id);
       },
@@ -360,6 +397,32 @@ export const assistantPlugin = {
         app.shell.fit();
         if (focus === 'notebook' && main) app.shell.activateById(main.id);
         status.textContent = result.created ? 'Study chat created. Check the selected agent before sending a message.' : 'Study chat reopened. Its history was kept.';
+      },
+      prepareSwitch: (item, current) => prepareStudyClose(item, {
+        documents: () => otherStudyDocuments([...app.shell.widgets('main')], widget => manager.contextForWidget(widget), inventory, item),
+        choose: chooseStudyClose, current, pause: pauseClosing,
+        close: document => manager.closeFile(document.path),
+        reopen: async document => {
+          const widget = manager.openOrReveal(document.path, undefined, undefined, {activate:false});
+          if (!widget) throw new Error(`Could not reopen ${document.path}`);
+          await widget.revealed;
+        }
+      }),
+      finishSwitch: (item, transition) => {
+        if (!transition.closeTabs) return;
+        for (const widget of [...app.shell.widgets('main'), ...app.shell.widgets('right')]) {
+          const context = manager.contextForWidget(widget);
+          const owner = studyFor(widget);
+          if (owner && owner.folder !== item.folder && context?.path.endsWith('.chat')) widget.parent = null;
+        }
+        visibleRightPanel = visibleRight()?.id || null;
+      },
+      rollback: async (previous, current, restore) => {
+        if (!current()) return;
+        if (lastStudyMain && !lastStudyMain.isDisposed && studyFor(lastStudyMain)?.folder === previous.folder) app.shell.activateById(lastStudyMain.id);
+        else await navigation.openNotebook(previous, current, 'notebook');
+        if (restore && current()) restore();
+        status.textContent = 'Study change cancelled. Your tabs are still open.';
       },
       failed: (error, sidebarUnchanged) => {
         if (sidebarUnchanged && visibleChat()) app.shell.collapseRight();
@@ -442,20 +505,25 @@ export const assistantPlugin = {
       status.textContent = copy.created ? 'Editable guide added to the study. Its provenance is saved alongside it.' : 'Existing study guide opened. Your edits were kept.';
     }));
     app.shell.currentChanged.connect((sender, change) => {
-      if (restoring) return;
+      if (restoring || closingTabs) return;
       const context = change.newValue && manager.contextForWidget(change.newValue);
       if (context) activeDocumentPath = context.path;
       const item = studyFor(change.newValue);
       if (item && item.folder !== navigation.study) void navigation.go(item);
+      else if (item) lastStudyMain = change.newValue;
     });
     app.shell.layoutModified.connect(() => {
       if (restoring) return;
       const widget = visibleRight();
       const id = widget?.id || null;
+      const oldRight = visibleRightPanel;
       if (id === visibleRightPanel) return;
       visibleRightPanel = id;
       const item = widget?.hasClass('scpy-study-chat') && studyFor(widget);
-      if (item) void navigation.go(item, {notebook:true, chat:false, focus:'chat'});
+      if (item) void navigation.go(item, {notebook:true, chat:false, focus:'chat', restore:() => {
+        visibleRightPanel = oldRight;
+        if (oldRight) app.shell.activateById(oldRight); else app.shell.collapseRight();
+      }});
       else navigation.cancelChat();
     });
     restorer.add(panel, 'scpy-assistant:panel');
