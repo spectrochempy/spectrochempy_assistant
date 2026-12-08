@@ -80,6 +80,9 @@ restoration, and never serialize histories or ACP session metadata into them.
 Do not silently deduplicate messages, submit drafts, or kill an active AI reply.
 Test consecutive managed restarts with browser tabs left open, distinct drafts,
 and message-ID/body plus model-call comparisons after all tabs have reconnected.
+Validate the ticket again at the actual server stop, without yielding between
+that check and closing the listener. A late browser cancels the ticket. Check
+native persona processing, not just writers, for thinking/tool-wait phases.
 
 Rebuild tracked frontend assets from the npm lockfile after source changes.
 Use an isolated JupyterLab/browser session when exercising the panel. Check a

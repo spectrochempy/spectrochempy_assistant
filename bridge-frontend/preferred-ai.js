@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {ServerConnection} from '@jupyterlab/services';
 import {registerCheckpoint, restoreInput} from './restart-state';
+import {snapshotChatInput} from './chat-checkpoint';
 
 // Keep the native chat, send/stop controls, model protocol and persona-specific
 // controls. Replace only the picker that otherwise forgets its initial choice.
@@ -70,11 +71,7 @@ export const preferredAIPlugin = {
       }, [model, chatModel]);
       useEffect(() => {
         if (!chatId || !chatModel) return;
-        return registerCheckpoint(() => {
-          if (chatModel.writers.some(writer => writer.user.bot)) throw new Error('An AI reply is still running. Wait for it to finish or stop it before restarting.');
-          if (model !== chatModel.input) throw new Error('Finish or cancel editing the chat message before restarting.');
-          return [chatId, {value:model.value, attachments:model.attachments, mentions:model.mentions, choice:choices.get(model)}];
-        });
+        return registerCheckpoint(() => [chatId, snapshotChatInput(model, chatModel, sessions.get(chatId), choices.get(model))]);
       }, [model, chatModel, chatId]);
       const session = chatId ? sessions.get(chatId) : null;
       useEffect(() => {

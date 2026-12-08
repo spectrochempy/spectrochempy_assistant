@@ -106,6 +106,8 @@ jobs:
           cache: npm
           cache-dependency-path: bridge-frontend/package-lock.json
       - run: python -m pip install '.[frontend]'
+      - name: Frontend restart safety tests
+        run: node --test bridge-frontend/tests/*.test.mjs
       - run: python scripts/build_save_bridge.py
       - name: Build wheel with newly compiled frontend
         run: |

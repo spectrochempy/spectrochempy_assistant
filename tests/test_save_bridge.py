@@ -27,7 +27,7 @@ class Browser:
     def write_message(self, message):
         self.messages.append(message)
         if message['type'] == 'hello':
-            self.coordinator.receive(self, {'type':'hello', 'protocol':4})
+            self.coordinator.receive(self, {'type':'hello', 'protocol':5})
             return
         if not self.reply:
             return
@@ -248,3 +248,32 @@ def test_restart_checkpoint_requires_active_ticket_and_local_lab_url(tmp_path):
         coordinator.checkpoint('ticket','browser',{'url':'https://example.com/lab','inputs':{}},'scientist','')
     key = coordinator.checkpoint('ticket','browser',{'url':'/lab/workspaces/one','inputs':{}},'scientist','')
     assert coordinator.store.load(key, 'scientist')['ticket'] == 'ticket'
+
+
+def test_late_browser_after_commit_invalidates_guarded_shutdown():
+    async def scenario():
+        coordinator = backend.SaveCoordinator()
+        Browser(coordinator)
+        result = await coordinator.save()
+        await coordinator.commit(result['ticket'])
+        assert coordinator.job['phase'] == 'committed'
+        late = Browser(coordinator)
+        assert late in coordinator.clients
+        assert coordinator.job is None
+        stopped = []
+        with pytest.raises(RuntimeError, match='state changed'):
+            coordinator.stop(result['ticket'], lambda: stopped.append(True))
+        assert not stopped
+    asyncio.run(scenario())
+
+
+def test_guarded_shutdown_stops_accepting_connections_without_an_await_gap():
+    async def scenario():
+        coordinator = backend.SaveCoordinator()
+        Browser(coordinator)
+        result = await coordinator.save()
+        await coordinator.commit(result['ticket'])
+        states = []
+        coordinator.stop(result['ticket'], lambda: states.append((coordinator.job['phase'], set(coordinator.clients))))
+        assert states == [('stopping', set())]
+    asyncio.run(scenario())

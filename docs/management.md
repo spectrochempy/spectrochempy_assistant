@@ -6,6 +6,14 @@ plugins/connectors and JupyterLab status. Component management allows individual
 updates and removals. Official plugins and external wheels/local projects can
 be installed; only install code you trust.
 
+Use **JupyterLab connection...** to view and copy the running server's local
+connection link for another browser. A token is included only when present and
+is shown on demand in this dialog, never in the progress log. With password
+authentication, copy the plain address and enter the password in the other
+browser; the configurator does not read or display that password. Password-only
+servers must be shut down manually before configuration changes, because the
+configurator has no authenticated API credential for their managed restart.
+
 ## Restart without silently saving
 
 Configuration changes may require restarting JupyterLab. The dialog offers:
@@ -27,6 +35,9 @@ deduplicate chat history. Unsent drafts, attachments and connector choices are
 restored without sending a message. A running AI reply or an unfinished chat
 message edit must be finished or cancelled first. Kernels restart; their Python
 variables are lost and cells are not rerun automatically.
+The final stop request validates the committed browser state on the server and
+closes its listener atomically. A browser arriving after commitment cancels that
+ticket; a cancelled multi-server stop reopens servers already stopped.
 
 Draft recovery uses temporary files under the workspace's private
 `config/runtime/scpy-restart/` directory, scoped to the Jupyter user. They contain

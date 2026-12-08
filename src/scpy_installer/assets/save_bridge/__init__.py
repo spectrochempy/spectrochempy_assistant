@@ -83,13 +83,10 @@ class SaveCoordinator:
     def join(self, client):
         self.browser_ids[client] = secrets.token_urlsafe(24)
         self.protocols[client] = 0
-        if self.job and self.job["phase"] == "committed":
-            client.write_message({"type": "detach", "id": self.job["id"], "browser": self.browser_ids[client]})
-            return
         if self.job:
             self.cancel("A browser connected during saving; retry when all tabs are ready")
         self.clients.add(client)
-        client.write_message({"type": "hello", "protocol": 4})
+        client.write_message({"type": "hello", "protocol": 5})
 
     def leave(self, client):
         self.clients.discard(client)
@@ -135,7 +132,7 @@ class SaveCoordinator:
             raise RuntimeError("Another save request is already in progress")
         if not self.clients and save:
             raise RuntimeError("No JupyterLab browser can confirm saving. Open JupyterLab and retry, or save and close it manually.")
-        if any(self.protocols.get(client) != 4 for client in self.clients):
+        if any(self.protocols.get(client) != 5 for client in self.clients):
             raise RuntimeError("A browser is using an older Assistant extension. Save your documents and reload every JupyterLab browser tab, then retry.")
         job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "parked": set(), "failure": None, "event": asyncio.Event()}
         self.job = job
@@ -215,6 +212,13 @@ class SaveCoordinator:
             raise RuntimeError("The restart return location must be inside this JupyterLab")
         return self.store.save({**record, "owner": owner, "generation": self.generation, "ticket": ticket, "browser": browser})
 
+    def stop(self, ticket, stop_server):
+        job = self.job
+        if not job or job["id"] != ticket or job["phase"] != "committed" or job["failure"] or self.clients:
+            raise RuntimeError("The confirmed browser state changed; retry before restarting")
+        job["phase"] = "stopping"
+        stop_server()
+
 
 class SaveSocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
     @ws_authenticated
@@ -244,7 +248,7 @@ class SaveHandler(APIHandler):
         coordinator = self.settings["scpy_save_coordinator"]
         try:
             if action == "capabilities":
-                result = {"protocol": 4, "dirty_only": True, "protect_study_data": True, "browser_detach": True}
+                result = {"protocol": 5, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
             elif action == "save":
                 result = await coordinator.save()
             elif action == "prepare-manual":
@@ -260,6 +264,9 @@ class SaveHandler(APIHandler):
                 body = self.get_json_body()
                 key = coordinator.checkpoint(body.get("ticket"), body.get("browser"), body.get("record"), self.current_user.username, self.settings["base_url"].rstrip("/"))
                 result = {"checkpoint": key}
+            elif action == "stop":
+                coordinator.stop(self.get_json_body().get("ticket"), self.settings["scpy_stop_server"])
+                result = {"stopping": True}
             else:
                 coordinator.cancel()
                 result = {"cancelled": True}
@@ -332,8 +339,9 @@ def _load_jupyter_server_extension(serverapp):
 
     application = serverapp.web_app
     application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"))
+    application.settings["scpy_stop_server"] = serverapp.stop
     prefix = url_path_join(application.settings["base_url"], "scpy-installer-save")
-    application.add_handlers(".*$", [(prefix + r"/ws", SaveSocket), (prefix + r"/(save|prepare-manual|commit|checkpoint|park|cancel|capabilities)", SaveHandler),
+    application.add_handlers(".*$", [(prefix + r"/ws", SaveSocket), (prefix + r"/(save|prepare-manual|commit|checkpoint|park|stop|cancel|capabilities)", SaveHandler),
                                      (prefix + r"/restarting", RestartPageHandler), (prefix + r"/checkpoint/([A-Za-z0-9_-]{32})", RestartCheckpointHandler),
                                      (prefix + r"/state", RestartStateHandler)])
     application.settings["scpy_study_service"] = StudyService(serverapp.root_dir)

@@ -75,7 +75,7 @@ const plugin = {
     const tick = () => new Promise(resolve => setTimeout(resolve, 50));
     const message = async event => {
       const value = JSON.parse(event.data);
-      if (value.type === 'hello') {send({type:'hello', protocol:4}); return;}
+      if (value.type === 'hello') {send({type:'hello', protocol:5}); return;}
       if (value.type === 'cancel') { release(); return; }
       if (value.type === 'prepare') {
         job = value.id;
