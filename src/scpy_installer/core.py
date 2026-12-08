@@ -89,9 +89,9 @@ def linux_menu_path(installation_id):
 def write_launchers(root, installation_id, menu_shortcut):
     command = [str(python_path(root)), str(root / "start.py")]
     if sys.platform == "win32":
-        quoted = subprocess.list2cmdline(command).replace("%", "%%")
+        quoted = " ".join('"' + part.replace("%", "%%") + '"' for part in command)
         (root / "Launch SpectroChemPy Assistant.cmd").write_text(
-            f'@echo off\r\n{quoted}\r\n', encoding="utf-8"
+            f'@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n{quoted}\r\n', encoding="utf-8"
         )
     elif sys.platform == "darwin":
         path = root / "Launch SpectroChemPy Assistant.command"

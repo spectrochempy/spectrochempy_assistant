@@ -1,8 +1,10 @@
 """Check filesystem preservation and native launcher generation without downloads."""
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -185,3 +187,23 @@ def test_repeated_uninstall_does_not_remove_later_user_files(tmp_path):
     with pytest.raises(ValueError, match="already been removed"):
         uninstall(tmp_path)
     assert (tmp_path / "env/user-file").read_text() == "keep"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Exercise real cmd.exe and Windows Python")
+@pytest.mark.parametrize("name", ["SCP&test", "SCP^100%!étude(test)"])
+def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name):
+    root = tmp_path / name
+    scripts = root / "env/Scripts"
+    scripts.mkdir(parents=True)
+    shutil.copyfile(sys.executable, scripts / "python.exe")
+    (root / "start.py").write_text(
+        'from pathlib import Path\nPath(__file__).with_name("launched.txt").write_text("ok", encoding="utf-8")\n',
+        encoding="utf-8",
+    )
+    write_launchers(root, uuid.uuid4().hex, False)
+    env = dict(os.environ, PYTHONHOME=sys.base_prefix,
+               SCP_TEST_LAUNCHER=str(root / "Launch SpectroChemPy Assistant.cmd"))
+    command = subprocess.list2cmdline([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/v:off", "/s", "/c"])
+    command += ' ""%SCP_TEST_LAUNCHER%""'
+    subprocess.run(command, env=env, check=True, timeout=30, capture_output=True)
+    assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"

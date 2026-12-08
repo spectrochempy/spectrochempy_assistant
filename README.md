@@ -70,7 +70,7 @@ python -m pip install ".[docs]"
 python -m sphinx -W --keep-going -b html docs docs/_build/html
 ```
 
-Linux has been exercised locally; Windows and macOS workflows are prepared,
-not yet run. Guide catalogue checks and UI tests do not establish scientific
+Linux has been exercised locally. GitHub CI checks Linux, Windows and macOS;
+consult the checks for the exact revision and their limits before relying on them. Guide catalogue checks and UI tests do not establish scientific
 validity. No authenticated AI model trial has been performed by this delivery.
 See [validation limits](docs/validation.md).

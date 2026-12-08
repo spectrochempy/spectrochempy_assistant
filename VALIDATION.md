@@ -15,7 +15,7 @@ the first GitHub commit; they do not imply Windows/macOS or model qualification.
 | Documentation | Sphinx HTML built with warnings as errors; local links, assets and Chromium navigation checked |
 | Authenticated models | Not tested |
 | Guide scientific workflows | Source-checked only; no execution qualification campaign |
-| Windows and macOS | CI definitions prepared; native validation pending |
+| Windows and macOS | Check GitHub Actions for the exact revision; full scientific installation and real-user qualification remain pending |
 
 Ordinary CI tests use fixtures without scientific processing. The manually
 triggered full-profile CI job downloads the pinned scientific environment and
