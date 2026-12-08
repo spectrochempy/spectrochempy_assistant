@@ -20,7 +20,7 @@ function element(tag, className, text) {
 }
 
 class StudyForm extends Widget {
-  constructor(platform) {
+  constructor(platform, browseDirectories) {
     super({node: element('div', 'scpy-study-form')});
     const field = (label, input) => {
       const container = element('label', 'scpy-study-field', label);
@@ -43,7 +43,76 @@ class StudyForm extends Widget {
     this.data = document.createElement('input');
     this.data.name = 'data_dir';
     this.data.placeholder = platform === 'nt' ? 'D:\\Measurements (optional)' : '/path/to/measurements (optional)';
-    field('Existing data folder on this computer (optional)', this.data);
+    field('Existing data folder on the Jupyter server (optional)', this.data);
+    const browse = element('button', '', 'Browse...'); browse.type = 'button';
+    this.node.appendChild(browse);
+    const browser = element('div', 'scpy-directory-browser'); browser.hidden = true;
+    this.node.appendChild(browser);
+    browser.appendChild(element('p', 'scpy-assistant-muted', 'Browse folders on the machine running JupyterLab. Nothing is uploaded or copied.'));
+    const location = document.createElement('input'); location.setAttribute('aria-label', 'Folder path on Jupyter server');
+    const navigation = element('div', 'scpy-directory-actions');
+    const go = element('button', '', 'Go'); const up = element('button', '', 'Up'); const home = element('button', '', 'Home');
+    for (const button of [go, up, home]) button.type = 'button';
+    navigation.append(location, go, up, home); browser.appendChild(navigation);
+    const message = element('p', 'scpy-assistant-muted'); message.setAttribute('role', 'status');
+    const folders = document.createElement('select'); folders.size = 5; folders.setAttribute('aria-label', 'Subfolders');
+    const use = element('button', '', 'Use this folder'); use.type = 'button';
+    const descend = element('button', '', 'Open selected folder'); descend.type = 'button'; descend.disabled = true;
+    const cancelBrowse = element('button', '', 'Cancel browsing'); cancelBrowse.type = 'button';
+    const actions = element('div', 'scpy-directory-actions'); actions.append(descend, use, cancelBrowse);
+    browser.append(message, folders, actions);
+    let current = null;
+    let loading = false;
+    const loadDirectory = async path => {
+      if (loading || this.isDisposed) return;
+      loading = true; current = null;
+      for (const control of [go, up, home, use, folders, descend]) control.disabled = true;
+      message.textContent = 'Loading folders...';
+      try {
+        const result = await browseDirectories(path);
+        if (this.isDisposed) return;
+        current = result; location.value = result.path;
+        folders.replaceChildren();
+        for (const folder of result.folders) {
+          const option = element('option', '', folder.name); option.value = folder.path; folders.appendChild(option);
+        }
+        folders.selectedIndex = -1;
+        message.textContent = result.truncated ? 'First 1000 folders shown. Enter a full path to reach another folder.' :
+          result.folders.length ? 'Double-click a subfolder or choose Open selected folder. Use this folder to confirm.' : 'No subfolders. You can use this folder.';
+      } catch (error) {if (!this.isDisposed) message.textContent = error.message;}
+      finally {
+        loading = false;
+        if (!this.isDisposed) {
+          go.disabled = home.disabled = false;
+          use.disabled = folders.disabled = !current;
+          up.disabled = !current || current.parent === current.path;
+        }
+      }
+    };
+    const browseSelected = () => {if (folders.value) void loadDirectory(folders.value);};
+    const finishBrowsing = () => {
+      browser.hidden = true;
+      this.data.setCustomValidity('');
+      this.data.dispatchEvent(new Event('input', {bubbles:true}));
+    };
+    browse.addEventListener('click', () => {
+      browser.hidden = false;
+      this.data.setCustomValidity('Choose Use this folder or Cancel browsing first.');
+      this.data.dispatchEvent(new Event('input', {bubbles:true}));
+      void loadDirectory(this.data.value.trim());
+    });
+    go.addEventListener('click', () => {void loadDirectory(location.value.trim());});
+    home.addEventListener('click', () => {void loadDirectory('');});
+    up.addEventListener('click', () => {if (current) void loadDirectory(current.parent);});
+    folders.addEventListener('dblclick', browseSelected);
+    folders.addEventListener('change', () => {descend.disabled = !folders.value || loading;});
+    descend.addEventListener('click', browseSelected);
+    use.addEventListener('click', () => {
+      if (!current) return;
+      this.data.value = current.path;
+      finishBrowsing(); this.data.focus();
+    });
+    cancelBrowse.addEventListener('click', () => {finishBrowsing(); browse.focus();});
     this.node.appendChild(element('p', 'scpy-assistant-muted', 'Leave empty to create a local data folder. Existing measurements are linked, never copied.'));
     this.link = document.createElement('input');
     this.link.type = 'checkbox'; this.link.checked = true; this.link.disabled = true;
@@ -95,7 +164,7 @@ export const assistantPlugin = {
     const data = element('button', '', 'Open data folder');
     for (const button of [open, notes, data]) { button.type = 'button'; card.appendChild(button); }
     const studyBody = element('div', 'scpy-assistant-study-body');
-    studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use STUDY.md for context, decisions and construction history.'));
+    studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use the study notes for context, decisions and construction history.'));
     const tabs = element('div', 'scpy-assistant-tabs'); tabs.setAttribute('role', 'tablist');
     const studiesTab = element('button', '', 'Studies'); studiesTab.setAttribute('role', 'tab');
     const guidesTab = element('button', '', 'Guides'); guidesTab.setAttribute('role', 'tab');
@@ -157,6 +226,7 @@ export const assistantPlugin = {
     guides.addEventListener('change', renderGuide);
 
     let inventory = [];
+    let activeDocumentPath = '';
     let platform = 'posix';
     let busy = false;
     let summary = '';
@@ -182,7 +252,12 @@ export const assistantPlugin = {
     };
     const load = async preferred => {
       const result = await request();
-      const previous = preferred || select.value;
+      const currentContext = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget);
+      const visibleContext = [...app.shell.widgets('main')].filter(widget => widget.isVisible)
+        .map(widget => manager.contextForWidget(widget)).find(context => context);
+      const activePath = currentContext?.path || activeDocumentPath || visibleContext?.path;
+      const activeStudy = activePath && result.studies.find(item => activePath.startsWith(item.folder + '/'));
+      const previous = preferred || activeStudy?.folder || select.value;
       inventory = result.studies; platform = result.platform;
       select.replaceChildren();
       if (!inventory.length) {
@@ -207,7 +282,11 @@ export const assistantPlugin = {
       finally {busy = false; render();}
     };
     refresh.addEventListener('click', () => run(() => load()));
-    select.addEventListener('change', render);
+    select.addEventListener('change', () => run(async () => {
+      const item = selected();
+      if (item) await app.commands.execute('docmanager:open', {path: item.notebook});
+      status.textContent = summary;
+    }));
     open.addEventListener('click', () => run(async () => {
       const item = selected(); if (item) await app.commands.execute('docmanager:open', {path: item.notebook});
       status.textContent = summary;
@@ -221,7 +300,9 @@ export const assistantPlugin = {
       status.textContent = summary;
     }));
     create.addEventListener('click', () => run(async () => {
-      const result = await showDialog({title: 'New SpectroChemPy study', body: new StudyForm(platform),
+      const directoryEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/directories';
+      const result = await showDialog({title: 'New SpectroChemPy study', body: new StudyForm(platform,
+        path => request('POST', {path}, directoryEndpoint)),
         buttons: [Dialog.cancelButton(), Dialog.okButton({label: 'Create study'})], focusNodeSelector: 'input[name="title"]'});
       if (!result.button.accept) {status.textContent = summary; return;}
       status.textContent = 'Creating your study...';
@@ -277,6 +358,7 @@ export const assistantPlugin = {
     }));
     app.shell.currentChanged.connect((sender, change) => {
       const context = change.newValue && manager.contextForWidget(change.newValue);
+      if (context) activeDocumentPath = context.path;
       const item = context && inventory.find(item => context.path.startsWith(item.folder + '/'));
       if (item) {select.value = item.folder; render();}
     });

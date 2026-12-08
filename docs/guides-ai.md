@@ -40,7 +40,7 @@ its scientific workflows have not been executed as a qualification campaign.
 
 Installing a connector does not create an account or provide model access.
 Credentials belong to the provider's own login/configuration, not notebooks or
-STUDY.md. Subscription and API access depend on that provider and connector;
+the study notes. Subscription and API access depend on that provider and connector;
 the configurator does not convert an account subscription into API credit.
 No authenticated model trial is claimed here. AI is optional and scientific
 results still need inspection, reproducibility checks and human judgement.

@@ -1,6 +1,6 @@
 # VS Code: a possible next client
 
-A basic VS Code path can reuse the existing study folders, notebooks, STUDY.md,
+A basic VS Code path can reuse the existing study folders, notebooks, metadata-named study notes,
 data links, environment record and guide Markdown. VS Code's Python and Jupyter
 extensions already support notebooks and selection of an existing Python kernel.
 A first adaptation could generate a .code-workspace file and instructions to

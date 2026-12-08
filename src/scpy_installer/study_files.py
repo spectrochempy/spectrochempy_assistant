@@ -47,10 +47,29 @@ def _remove_link(path):
         path.rmdir()
 
 
-def _notebook(title, language):
+def study_documents(folder, record=None):
+    """Resolve metadata-named documents, retaining legacy study compatibility."""
+    folder = Path(folder)
+    record = record if record is not None else json.loads((folder / "study.json").read_text(encoding="utf-8"))
+    if not isinstance(record, dict) or record.get("kind") != KIND:
+        raise ValueError("Study metadata is not recognized")
+    names = {"notebook": record.get("notebook"), "notes": record.get("notes", "STUDY.md")}
+    for key, suffix in (("notebook", "ipynb"), ("notes", "md")):
+        name = names[key]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\." + suffix, name):
+            raise ValueError("Study document names must stay inside the study folder")
+    for name in ("study.json", *names.values()):
+        path = folder / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Study document is missing or linked outside its folder")
+    return names
+
+
+def _notebook(title, language, notes):
     fr = language == "fr"
     overview = ("Cette étude commence sans traitement scientifique. Le contexte et l’historique détaillé sont dans [STUDY.md](STUDY.md).\n\nLes données brutes restent à leur emplacement d’origine. Vérifier le fichier à lire et la méthode avant toute analyse."
                 if fr else "This study starts without scientific processing. Context and detailed history are in [STUDY.md](STUDY.md).\n\nRaw data stay at their original location. Check the input file and method before starting an analysis.")
+    overview = overview.replace("STUDY.md", notes)
     code = ('import json\nimport spectrochempy as scp\n\nwith open("config.local.json", encoding="utf-8") as handle:\n'
             '    local = json.load(handle)\n\ndata_dir = local["data_dir"]\nprint(f"SpectroChemPy {scp.__version__}")\n')
     next_step = ("## Prochaine étape\n\nChoisir un fichier dans `data/` (ou dans le dossier externe indiqué par `data_dir`). Vérifier son format et les unités. Exemple à adapter, sans modifier le fichier brut :\n\n"
@@ -171,20 +190,22 @@ def create_study_files(workspace, title, packages, *, language="en", data_dir=No
             kind = "local"
             (folder / "data").mkdir()
         created = datetime.now(UTC).isoformat()
+        notebook_name = folder.name + ".ipynb"
+        notes_name = folder.name + "-study.md"
         metadata = {"kind": KIND, "id": uuid.uuid4().hex, "title": title, "language": language,
-                    "created": created, "notebook": "analysis.ipynb", "data_mode": kind}
+                    "created": created, "notebook": notebook_name, "notes": notes_name, "data_mode": kind}
         local = {"data_dir": "data" if kind != "external-path" else str(target), "data_target": str(target) if target else None}
         (folder / "results").mkdir()
         (folder / "study.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         config = folder / "config.local.json"
         config.write_text(json.dumps(local, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         config.chmod(0o600)
-        (folder / "analysis.ipynb").write_text(json.dumps(_notebook(title, language), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        (folder / "STUDY.md").write_text(_context(title, language, created), encoding="utf-8")
+        (folder / notebook_name).write_text(json.dumps(_notebook(title, language, notes_name), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        (folder / notes_name).write_text(_context(title, language, created), encoding="utf-8")
         (folder / "environment.txt").write_text("# Version snapshot, not a complete portable lock.\n" + "".join(f"{item['name']}=={item['version']}\n" for item in sorted(packages, key=lambda item: item["name"].lower())), encoding="utf-8")
         (folder / ".gitignore").write_text("config.local.json\ndata\n.ipynb_checkpoints/\n", encoding="utf-8")
         (folder / "AGENTS.md").write_text(
-            "# Study context\n\nRead STUDY.md and config.local.json before working. Follow the parent workspace\n../../AGENTS.md and ../../skills/spectrochempy-notebooks/SKILL.md.\nKeep raw measurements unchanged; data/ can reference external originals.\nNever delete, move or recursively clean data/. It is not disposable study output.\nUse the selected language for notebook explanations. Keep essential methods,\nparameters and conclusions in the notebook; append meaningful dated changes,\ndecisions and validation to STUDY.md without transcripts or credentials.\nA linked path does not grant extra MCP/agent permissions. Respect the client's\nallowed roots; request access to the exact data folder when needed.\n", encoding="utf-8")
+            f"# Study context\n\nRead {notes_name} and config.local.json before working. Follow the parent workspace\n../../AGENTS.md and ../../skills/spectrochempy-notebooks/SKILL.md.\nKeep raw measurements unchanged; data/ can reference external originals.\nNever delete, move or recursively clean data/. It is not disposable study output.\nUse the selected language for notebook explanations. Keep essential methods,\nparameters and conclusions in the notebook; append meaningful dated changes,\ndecisions and validation to {notes_name} without transcripts or credentials.\nA linked path does not grant extra MCP/agent permissions. Respect the client's\nallowed roots; request access to the exact data folder when needed.\n", encoding="utf-8")
     except BaseException:
         if linked:
             _remove_link(folder / "data")

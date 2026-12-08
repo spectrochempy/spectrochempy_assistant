@@ -8,13 +8,14 @@ For notebook creation, editing or review, read the local skill
 `skills/spectrochempy-notebooks/SKILL.md`. This explicit reference also makes
 the workspace guide available when the client does not discover local skills.
 
-When working in a study under `studies/`, read its `STUDY.md`, `study.json`
+When working in a study under `studies/`, read `study.json`, the notes file named
+by its `notes` field (legacy studies use `STUDY.md`),
 and `config.local.json` first. The study's `AGENTS.md` points to the workspace
 skill using a path relative to the study. Resolve workspace-level guide and
 checker paths from this file's directory, rather than assuming the notebook
 is at the workspace root. Keep the essential method and reproducible
 parameters in the notebook; append dated construction decisions and validation
-to `STUDY.md`. Never copy full chats or credentials into the history.
+to that study notes file. Never copy full chats or credentials into the history.
 `data/` may be a symlink or Windows junction to original measurements outside
 the workspace: never recursively clean, move or delete it. A link does not
 make data read-only or change an agent's permitted filesystem roots.

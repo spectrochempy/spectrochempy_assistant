@@ -31,7 +31,8 @@ Preserve these established product decisions unless the user changes them:
 - Creating a workspace and managing an existing workspace are distinct flows.
   Workspace means the installed scientific environment; study means a research
   folder containing a notebook, context/history and results.
-- A study offers a concise notebook and separate STUDY.md for detailed context.
+- A study offers a concise notebook and separate study notes for detailed context;
+  resolve both filenames from study.json.
   External data can stay outside the workspace; a link is access, not a copy or
   read-only protection. Keep that distinction visible where the user chooses it.
 - Guides are readable references and editable study copies. Updating the

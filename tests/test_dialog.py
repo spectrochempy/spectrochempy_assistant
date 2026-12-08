@@ -18,6 +18,7 @@ from scpy_installer.management_dialog import startup_dialog
 from scpy_installer.plugin_dialog import plugin_dialog
 from scpy_installer.restart_dialog import restart_choice_dialog
 from scpy_installer.study_dialog import study_dialog
+from scpy_installer.study_picker import study_picker
 
 pytestmark = pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"), reason="Tk needs a display")
 
@@ -36,6 +37,91 @@ def window():
     yield root
     root.destroy()
     gc.collect()
+
+
+@pytest.fixture
+def study_workspace(tmp_path):
+    import json
+    from scpy_installer.core import KIND, MARKER
+
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / MARKER).write_text(json.dumps({"kind": KIND, "id": "a" * 32, "root": str(tmp_path), "status": "ready"}))
+    return tmp_path
+
+
+@pytest.mark.parametrize("action", ["click", "tree_return", "button_return"])
+def test_study_picker_opens_selected_recognized_study(window, study_workspace, action):
+    from scpy_installer.study_files import create_study_files
+
+    first = create_study_files(study_workspace / "workspace", "First study", [])
+    second = create_study_files(study_workspace / "workspace", "Second study", [])
+    calls = []
+    dialog = study_picker(window, study_workspace, calls.append, lambda: pytest.fail("Must not create a study"))
+    tree = next(widget for widget in descendants(dialog) if widget.winfo_class() == "Treeview")
+    button = next(widget for widget in descendants(dialog) if widget.winfo_class() == "TButton" and widget.cget("text") == "Open study")
+    assert button.instate(["disabled"])
+    assert [tree.item(item, "values")[0] for item in tree.get_children()] == ["First study", "Second study"]
+    tree.selection_set("1")
+    window.update()
+    assert button.instate(["!disabled"])
+    if action == "click":
+        button.invoke()
+    else:
+        target = tree if action == "tree_return" else button
+        target.focus_force()
+        window.update()
+        target.event_generate("<Return>")
+        window.update()
+    assert calls == [second]
+    assert (first / "first-study.ipynb").is_file()
+    assert not dialog.winfo_exists()
+
+
+@pytest.mark.parametrize("button_name,expected", [("Cancel", []), ("New study...", ["create"])])
+def test_study_picker_return_respects_focused_button(window, study_workspace, button_name, expected):
+    from scpy_installer.study_files import create_study_files
+
+    create_study_files(study_workspace / "workspace", "Selected", [])
+    calls = []
+    dialog = study_picker(window, study_workspace, lambda folder: calls.append("open"), lambda: calls.append("create"))
+    tree = next(widget for widget in descendants(dialog) if widget.winfo_class() == "Treeview")
+    tree.selection_set("0")
+    button = next(widget for widget in descendants(dialog) if widget.winfo_class() == "TButton" and widget.cget("text") == button_name)
+    button.focus_force()
+    window.update()
+    assert dialog.focus_get() == button
+    button.event_generate("<Return>")
+    window.update()
+    assert calls == expected
+    assert not dialog.winfo_exists()
+
+
+def test_empty_study_picker_can_create_or_cancel_without_launch(window, study_workspace):
+    calls = []
+    dialog = study_picker(window, study_workspace, lambda folder: pytest.fail("Must not launch"), lambda: calls.append("create"))
+    buttons = {widget.cget("text"): widget for widget in descendants(dialog) if widget.winfo_class() == "TButton"}
+    assert buttons["Open study"].instate(["disabled"])
+    buttons["Cancel"].invoke()
+    assert calls == []
+    dialog = study_picker(window, study_workspace, lambda folder: pytest.fail("Must not launch"), lambda: calls.append("create"))
+    next(widget for widget in descendants(dialog) if widget.winfo_class() == "TButton" and widget.cget("text") == "New study...").invoke()
+    assert calls == ["create"]
+
+
+def test_study_picker_revalidates_before_opening(window, study_workspace, monkeypatch):
+    from scpy_installer.study_files import create_study_files
+
+    folder = create_study_files(study_workspace / "workspace", "Gone", [])
+    messages = []
+    monkeypatch.setattr("tkinter.messagebox.showerror", lambda *args, **kwargs: messages.append(args))
+    dialog = study_picker(window, study_workspace, lambda folder: pytest.fail("Must not launch"), lambda: None)
+    tree = next(widget for widget in descendants(dialog) if widget.winfo_class() == "Treeview")
+    tree.selection_set("0")
+    window.update()
+    (folder / f"{folder.name}.ipynb").unlink()
+    next(widget for widget in descendants(dialog) if widget.winfo_class() == "TButton" and widget.cget("text") == "Open study").invoke()
+    assert messages and "no longer available" in messages[0][1]
+    assert dialog.winfo_exists()
 
 
 def test_dialog_installs_only_new_selected_connectors(window, tmp_path):

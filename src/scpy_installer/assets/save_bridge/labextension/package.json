@@ -22,7 +22,7 @@
     "extension": true,
     "outputDir": "../src/scpy_installer/assets/save_bridge/labextension",
     "_build": {
-      "load": "static/remoteEntry.7f32671dcb5355691907.js",
+      "load": "static/remoteEntry.2de0d5b815c07b586a96.js",
       "extension": "./extension"
     }
   }

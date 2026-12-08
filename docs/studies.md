@@ -8,8 +8,8 @@ Each study lives below `workspace/studies/<name>/`:
 
 | File or folder | Purpose |
 | --- | --- |
-| `analysis.ipynb` | Editable notebook with a version/setup cell |
-| `STUDY.md` | Context, choices, limitations and construction history |
+| `<name>.ipynb` | Editable notebook with a version/setup cell, e.g. `nmr2.ipynb` |
+| `<name>-study.md` | Context, choices, limitations and history, e.g. `nmr2-study.md` |
 | `study.json` | Study identity and language |
 | `config.local.json` | Machine-specific external data location; ignored by Git |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
@@ -18,14 +18,25 @@ Each study lives below `workspace/studies/<name>/`:
 | `results/` | Derived outputs |
 | `guides/` | Editable guide adaptations created on request |
 
-Use **Open notebook**, **Open study notes** and **Open data folder** in the panel.
-The notebook stays concise while STUDY.md retains the detailed reasoning and
+Selecting a study in the panel opens or activates its notebook. Other tabs and
+unsaved edits remain available. **Open notebook**, **Open study notes** and
+**Open data folder** are also available. Names use the study folder's safe slug;
+`study.json` records the actual filenames. Existing `analysis.ipynb`/`STUDY.md`
+studies remain supported and are not renamed automatically.
+The notebook stays concise while the study notes retain the detailed reasoning and
 history. Record important changes there; this is not an automatic transcript of
 all AI conversations. The starter is a scaffold, not an already completed analysis.
 
 ## Keep data outside the workspace
 
 Choose the external directory when creating a study. Data are not copied.
+In JupyterLab, **Browse...** displays a folder browser inside the creation dialog.
+Navigate with double-click, **Open selected folder**, **Up**, **Home**, or an absolute path and **Go**, then
+choose **Use this folder**. **Cancel browsing** keeps the previous data entry.
+It browses directories accessible to the Jupyter server account, including
+outside the workspace; it does not display measurement contents. For a remote
+Jupyter server these are server folders, not folders on the browser's computer.
+Windows paths and network locations can also be entered directly.
 Linux/macOS use a directory symlink; Windows uses a local directory junction.
 The linked `data/` appears in JupyterLab's file explorer when accessible. A
 network location or an unavailable link facility can instead be recorded with
