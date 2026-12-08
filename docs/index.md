@@ -1,0 +1,25 @@
+# SpectroChemPy Assistant
+
+Set up your spectroscopy workspace and build an understandable, reproducible
+study, with optional AI assistance. The configurator prepares the environment;
+JupyterLab is where you work; SpectroChemPy provides the scientific processing.
+
+This is an experimental prototype under active development. The former standalone Assistant is archived.
+Nothing here requires an AI account to install or use SpectroChemPy.
+
+```{toctree}
+:maxdepth: 2
+
+quickstart
+studies
+guides-ai
+management
+validation
+development
+roadmap
+rtd
+vscode
+```
+
+For readers, processing algorithms and scientific API reference, use the
+[SpectroChemPy documentation](https://www.spectrochempy.fr/).

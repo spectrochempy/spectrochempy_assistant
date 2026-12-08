@@ -1,0 +1,48 @@
+.scpy-assistant-panel {
+  min-width: 260px;
+  padding: 22px 18px;
+  box-sizing: border-box;
+  overflow: auto;
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  font-family: var(--jp-ui-font-family);
+}
+.scpy-assistant-header { display: flex; align-items: center; gap: 12px; }
+.scpy-assistant-header img { width: 48px; height: 48px; object-fit: contain; }
+.scpy-assistant-header h2 { margin: 0; font-size: 21px; line-height: 1.25; font-weight: 650; }
+.scpy-assistant-intro { line-height: 1.55; margin: 14px 0 20px; color: var(--jp-ui-font-color2); }
+.scpy-assistant-controls { display: flex; gap: 8px; }
+.scpy-assistant-panel button {
+  border: 1px solid var(--jp-border-color1);
+  background: var(--jp-layout-color2);
+  color: var(--jp-ui-font-color1);
+  padding: 9px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  font: inherit;
+}
+.scpy-assistant-panel button:disabled { opacity: .5; cursor: default; }
+.scpy-assistant-panel button:focus-visible { outline: 2px solid var(--jp-brand-color1); outline-offset: 2px; }
+.scpy-assistant-panel button.scpy-assistant-primary { background: var(--jp-brand-color1); border-color: var(--jp-brand-color1); color: white; }
+.scpy-assistant-status { font-size: 12px; line-height: 1.5; min-height: 36px; overflow-wrap: anywhere; margin: 14px 0; }
+.scpy-study-field { display: block; font-size: 13px; font-weight: 600; }
+.scpy-study-field input, .scpy-study-field select {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px;
+  border: 1px solid var(--jp-border-color1); border-radius: 4px;
+  background: var(--jp-layout-color0); color: var(--jp-ui-font-color1); font: inherit; font-weight: normal;
+}
+.scpy-assistant-card { margin-top: 18px; padding: 16px; border: 1px solid var(--jp-border-color2); border-radius: 8px; }
+.scpy-assistant-card h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+.scpy-assistant-card button { display: block; width: 100%; margin-top: 8px; text-align: left; }
+.scpy-assistant-muted, .scpy-assistant-footnote { color: var(--jp-ui-font-color2); font-size: 12px; line-height: 1.6; }
+.scpy-assistant-footnote { margin-top: 20px; }
+.scpy-study-form { min-width: 400px; max-width: 600px; }
+.scpy-study-form .scpy-study-field { margin-bottom: 16px; }
+.scpy-study-check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.scpy-assistant-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--jp-border-color2); padding-bottom: 8px; }
+.scpy-assistant-tabs button[aria-selected="true"] { color: var(--jp-brand-color1); border-color: var(--jp-brand-color1); font-weight: 600; }
+.scpy-assistant-guide-body > .scpy-study-field { margin-top: 14px; }
+.scpy-guide-validation { padding: 8px; border-radius: 4px; background: var(--jp-layout-color2); font-size: 12px; line-height: 1.5; }
+.scpy-assistant-muted[data-state="missing"], .scpy-assistant-muted[data-state="unchecked"] { color: var(--jp-warn-color0); }
+.scpy-reference-guide { padding: 24px 36px; overflow: auto; }
+.scpy-reference-guide > * { max-width: 1000px; }

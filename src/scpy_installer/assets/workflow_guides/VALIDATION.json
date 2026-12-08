@@ -1,0 +1,36 @@
+{
+  "package_check": "passed",
+  "guides": 24,
+  "collections": {
+    "general": 8,
+    "nmr": 11,
+    "iris": 5
+  },
+  "source_files": 36,
+  "source_hashes_and_pinned_contents_verified": 36,
+  "scientific_workflow_execution": "not_run",
+  "date": "2026-12-08",
+  "python": "3.13.13",
+  "default_language": "en",
+  "source_revisions": {
+    "core": {
+      "revision": "0b8b156d1ab8d61aea11bb80301055c9b4eea4fb",
+      "url": "https://github.com/spectrochempy/spectrochempy"
+    },
+    "nmr": {
+      "revision": "6bc9905abcc23c5a794b86e9f007599b0c6f624e",
+      "url": "https://github.com/spectrochempy/spectrochempy_nmr"
+    }
+  },
+  "catalog_sha256": "46ec0d65d6fa9291a8532e60b504dfb79a876fb16817e805019e5bad8d1f8d10",
+  "online_references": {
+    "not_checked_online": 27,
+    "opened_via_web_2026-12-08": 6,
+    "web_tool_could_not_open_2026-12-08": 3
+  },
+  "limits": [
+    "No scientific workflow or notebook executed in this content-preparation delivery.",
+    "UI integration and runtime plugin capability checks remain to be implemented by the consuming application.",
+    "Deployed documentation links have individual check statuses; latest documentation may differ from the installed API."
+  ]
+}

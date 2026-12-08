@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spectrochempy-assistant"
+version = "0.1.0.dev0"
+description = "Local SpectroChemPy configurator, JupyterLab Assistant and scientific guides"
+requires-python = ">=3.11"
+dependencies = ["uv==0.13.13"]
+
+[project.optional-dependencies]
+build = ["pyinstaller==6.22.0", "uv==0.13.13"]
+docs = ["sphinx>=8,<9", "myst-parser>=4,<5", "pydata-sphinx-theme>=0.16,<0.17"]
+frontend = ["jupyterlab==4.6.7"]
+test = ["pytest>=8", "jupyter-server>=2.13,<3"]
+
+[project.scripts]
+spectrochempy-assistant = "scpy_installer.app:main"
+spectrochempy-setup = "scpy_installer.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+scpy_installer = [
+    "assets/*",
+    "assets/workflow_guides/*",
+    "assets/workflow_guides/guides/*",
+    "assets/save_bridge/*",
+    "assets/save_bridge/labextension/*",
+    "assets/save_bridge/labextension/static/*",
+    "assets/skills/spectrochempy-notebooks/*",
+    "assets/skills/spectrochempy-notebooks/scripts/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/*" = ["S101", "S603", "T201"]
+"scripts/*" = ["S603", "T201"]
+"src/scpy_installer/*" = ["S603", "T201", "PLC0415"]
