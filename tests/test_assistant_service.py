@@ -247,7 +247,7 @@ def test_selected_data_uses_external_mapping_without_writes(service, tmp_path):
         exec(result['options'][0]['code'], namespace)
     finally:
         os.chdir(original)
-    assert namespace['selected_data_path'] == str(spectrum)
+    assert spectrum.samefile(namespace['selected_data_path'])
     assert notebook.read_bytes() == before
     assert spectrum.read_bytes() == b'untouched'
 
