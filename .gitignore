@@ -1,0 +1,13 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+!src/scpy_installer/assets/Welcome.ipynb
+
+bridge-frontend/node_modules/
+
+.venv/
+.local-state/
+.ruff_cache/
+docs/_build/
