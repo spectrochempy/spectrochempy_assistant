@@ -31,7 +31,10 @@ def test_runtime_http_default_retains_native_identity_and_targets_only_originati
     monkeypatch.setenv('JUPYTER_RUNTIME_DIR', str(tmp_path))
     config=Config()
     configure_mcp(config)
-    (tmp_path/f'jpserver-mcp-{os.getpid()}.json').write_text(json.dumps({'pid':os.getpid(),'url':'http://localhost:35667/mcp'}))
+    record = tmp_path/f'jpserver-mcp-{os.getpid()}.json'
+    record.write_text(json.dumps({'pid':os.getpid(),'url':'http://localhost:35667/mcp'}))
+    published = config.PersonaManager.mcp_started + 1
+    os.utime(record, (published, published))
     manager=manager_for_test(config)
     settings=manager.get_mcp_settings()
     assert settings.mcp_servers[0].url == 'http://localhost:35667/mcp'
