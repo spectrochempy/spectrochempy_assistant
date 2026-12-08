@@ -161,7 +161,8 @@ def test_ai_guide_uses_selected_private_agent_and_opens_no_model(window, tmp_pat
     buttons["Sign in..."].invoke()
     assert calls == [(tmp_path, "claude")]
     buttons["Copy command"].invoke()
-    assert window.clipboard_get().endswith("--agent-login claude")
+    expected = "'--agent-login' 'claude'" if os.name == "nt" else "--agent-login claude"
+    assert window.clipboard_get().endswith(expected)
     dialog.destroy()
 
 

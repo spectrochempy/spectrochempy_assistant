@@ -9,8 +9,7 @@ import sys
 import pytest
 
 from scpy_installer.connectors import _opencode_wrapper
-from scpy_installer.windows_shell import batch_script
-from scpy_installer.windows_shell import powershell_command
+from scpy_installer.windows_shell import batch_script, powershell_command
 
 
 def test_powershell_arguments_are_always_literal():
@@ -47,6 +46,8 @@ def test_opencode_wrapper_runs_from_metacharacter_root(tmp_path, name):
     command += ' ""%SCP_TEST_WRAPPER%" --version"'
     result = subprocess.run(command, env=env, check=True, timeout=30, capture_output=True)
     assert b"Python 3." in result.stdout
+    direct = subprocess.run([env["SCP_TEST_WRAPPER"], "--version"], env=env, check=True, timeout=30, capture_output=True)
+    assert b"Python 3." in direct.stdout
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Exercise real Windows PowerShell")

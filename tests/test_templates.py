@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -64,7 +65,8 @@ def test_connection_guide_is_generated_for_selected_private_agents(tmp_path):
     _connection_guide(tmp_path, ["codex"])
     guide = (tmp_path / "workspace" / "AI-CONNECTIONS.md").read_text(encoding="utf-8")
     assert str(tmp_path / "start.py") in guide
-    assert "--agent-login codex" in guide
+    expected = "'--agent-login' 'codex'" if os.name == "nt" else "--agent-login codex"
+    assert expected in guide
     assert "No optional AI agent connector" not in guide
     assert "/home/christian/SpectroChemPy-Workspace" not in guide
 
