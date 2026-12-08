@@ -79,6 +79,15 @@ widgets or input models, retaining their drafts and identities for reopening.
 Keep manual access and do not force a sidebar open when the user left it
 collapsed or on a different panel.
 
+Selected-data actions use the host file-browser selection and show the study,
+notebook, path and reader preview before appending cells to the live notebook.
+Preserve dirty cells and outputs; do not save or execute automatically. Keep path
+selection separate from scientific format interpretation; unknown/ambiguous
+inputs default to a path-only cell. Use the existing data_dir mapping for linked
+or external measurements. New studies prefill scp.preferences.datadir but allow
+another location; never reset an existing study's data folder on refresh.
+Folder lists in dialogs need an explicit usable minimum height under host CSS.
+
 For managed configuration restarts, preserve the explicit save/manual/cancel
 choice and require a compatible handshake from every connected Lab page. Wait
 for both its neutral-page receipt and old socket disconnection before shutdown;

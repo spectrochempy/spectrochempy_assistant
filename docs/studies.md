@@ -112,3 +112,26 @@ file require manual resolution; you can keep their tabs open or cancel instead.
 Other studies' chat tabs disappear, while their conversations, agent identities
 and unsent drafts remain available when you reopen the study chat. Changing study
 does not send a message or delete study files.
+
+## Use selected data in a notebook
+
+Select one file or folder in JupyterLab's file browser, then choose **Use selected
+data...** in the Assistant. The dialog identifies the target study and notebook;
+for external data not shown in the explorer, enter an absolute path on the Jupyter
+server instead. Preview the cells, choose a reading option and confirm **Add cells**.
+The default inserts the path only. Recognized single-file spectra and Bruker
+`fid`/`ser` with adjacent `acqus` offer explicit reader templates when the required
+package is installed. A filename match is not a scientific validation of its contents.
+
+Two cells are appended to the live notebook without running or saving them.
+Existing cells, results and unsaved edits remain intact. Review the path and
+reader parameters, then run and save when ready. Paths within the study's data
+folder use its `config.local.json` mapping, including external data; other paths
+are relative to the study where possible. Run the kernel from the study folder.
+No measurement is copied, modified or processed by the button. Selecting new
+data appends new cells rather than replacing an earlier import or its results.
+
+New-study data folders are prefilled from the installed environment's
+`scp.preferences.datadir`. Browse or enter another folder to override it, or
+clear the field for a local empty data folder. Existing studies retain their
+own data configuration.

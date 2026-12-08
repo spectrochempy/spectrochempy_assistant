@@ -20,6 +20,7 @@ def service(tmp_path, monkeypatch):
     (root / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready"}))
     monkeypatch.setattr(assistant_service.metadata, "version", lambda name: "1.4.0")
     monkeypatch.setattr(assistant_service.metadata, "distributions", lambda: [SimpleNamespace(name="spectrochempy", version="1.4.0")])
+    monkeypatch.setattr(StudyService, "default_data_dir", lambda self: None)
     return StudyService(workspace)
 
 
@@ -223,3 +224,74 @@ def test_linked_ai_preference_is_not_overwritten(service, tmp_path):
     with pytest.raises(ValueError, match='symbolic link'):
         service.remember_ai({'persona_id':'jupyter-ai-personas::x::X','name':'x'})
     assert outside.read_text() == 'unique data'
+
+
+def test_selected_data_uses_external_mapping_without_writes(service, tmp_path):
+    data = tmp_path / 'external originals'
+    data.mkdir()
+    spectrum = data / "sample ' quoted.spg"
+    spectrum.write_bytes(b'untouched')
+    study = service.create({'title': 'Chosen', 'language': 'fr', 'data_dir': str(data), 'link_data': False})
+    notebook = service.workspace / study['notebook']
+    before = notebook.read_bytes()
+    result = service.selected_data({'study': study['folder'], 'path': str(spectrum), 'source': 'server'})
+    assert result['notebook'] == study['notebook']
+    assert result['markdown'].startswith('## Données')
+    assert 'local["data_dir"]' in result['options'][0]['code']
+    assert str(data) not in result['options'][0]['code']
+    namespace = {}
+    import os
+    original = os.getcwd()
+    try:
+        os.chdir(notebook.parent)
+        exec(result['options'][0]['code'], namespace)
+    finally:
+        os.chdir(original)
+    assert spectrum.samefile(namespace['selected_data_path'])
+    assert notebook.read_bytes() == before
+    assert spectrum.read_bytes() == b'untouched'
+
+
+def test_selected_data_folder_explicit_bruker_options_and_unknown_paths(service):
+    study = service.create({'title': 'NMR'})
+    folder = service.workspace / study['folder'] / 'data'
+    (folder / 'acqus').write_text('test fixture, not spectra')
+    for name in ['fid', 'ser']:
+        (folder / name).write_bytes(b'original')
+    result = service.selected_data({'study': study['folder'], 'path': study['folder'] + '/data', 'source': 'browser'})
+    assert [option['id'] for option in result['options']] == ['path', 'fid', 'ser']
+    assert 'protocol="topspin"' in result['options'][1]['code']
+    assert 'remove_digital_filter=False, remove_dc_offset=False' in result['options'][1]['code']
+    assert 'local["data_dir"]' in result['options'][0]['code']
+    (folder / 'unknown.bin').write_bytes(b'test')
+    result = service.selected_data({'study': study['folder'], 'path': study['folder'] + '/data/unknown.bin', 'source': 'browser'})
+    assert len(result['options']) == 1
+
+
+@pytest.mark.parametrize('path', ['../private', '/absolute', 'studies/a/../x', 'C:/data', 'studies\\a', ''])
+def test_selected_data_rejects_non_browser_paths(service, path):
+    study = service.create({'title': 'Validate'})
+    with pytest.raises(ValueError):
+        service.selected_data({'study': study['folder'], 'path': path, 'source': 'browser'})
+
+
+def test_selected_data_missing_and_missing_plugin(service, monkeypatch):
+    study = service.create({'title': 'Validate'})
+    with pytest.raises(FileNotFoundError):
+        service.selected_data({'study': study['folder'], 'path': 'missing', 'source': 'browser'})
+    folder = service.workspace / study['folder'] / 'data'
+    (folder / 'acqus').write_text('fixture')
+    (folder / 'fid').write_bytes(b'original')
+    def missing(name):
+        raise assistant_service.metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(assistant_service.metadata, 'version', missing)
+    result = service.selected_data({'study': study['folder'], 'path': study['folder'] + '/data', 'source': 'browser'})
+    assert [option['id'] for option in result['options']] == ['path']
+
+
+def test_installed_public_default_datadir_is_exposed_without_overriding_studies(service, monkeypatch):
+    monkeypatch.setattr(StudyService, "default_data_dir", lambda self: "/example/scp-data")
+    study = service.create({"title": "Existing"})
+    before = (service.workspace / study["folder"] / "config.local.json").read_bytes()
+    assert service.list()["default_data_dir"] == "/example/scp-data"
+    assert (service.workspace / study["folder"] / "config.local.json").read_bytes() == before

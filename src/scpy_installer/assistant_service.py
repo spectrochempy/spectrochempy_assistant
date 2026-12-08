@@ -50,6 +50,14 @@ class StudyService:
                 "data": prefix + "/data" if mode != "external-path" else None,
                 "data_mode": mode, "data_available": (folder / "data").is_dir() if mode != "external-path" else None}
 
+    def default_data_dir(self):
+        """Use the scientific environment's public preference, without changing it."""
+        try:
+            import spectrochempy as scp
+            return str(scp.preferences.datadir)
+        except (ImportError, AttributeError, OSError):
+            return None
+
     def list(self):
         self._root()
         studies = []
@@ -65,7 +73,7 @@ class StudyService:
             version = metadata.version("spectrochempy")
         except metadata.PackageNotFoundError:
             version = "not installed"
-        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name}
+        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name, "default_data_dir": self.default_data_dir()}
 
     def create(self, values):
         self._root()
@@ -139,6 +147,81 @@ class StudyService:
         folders.sort(key=lambda item: item["name"].casefold())
         return {"path": str(path), "parent": str(path.parent), "home": str(Path.home()),
                 "folders": folders[:1000], "truncated": len(folders) > 1000}
+
+    def selected_data(self, values):
+        """Prepare cells for a user-selected path; never read spectra or write files."""
+        self._root()
+        if (not isinstance(values, dict) or set(values) != {"study", "path", "source"}
+                or not isinstance(values.get("path"), str) or not values["path"]
+                or values["source"] not in {"browser", "server"}):
+            raise ValueError("Choose one file or folder on the Jupyter server")
+        study = values["study"]
+        if (not isinstance(study, str) or not re.fullmatch(r"studies/[A-Za-z0-9][A-Za-z0-9._-]*", study)
+                or study.split("/")[-1] in {".", ".."}):
+            raise ValueError("Choose an existing study from this workspace")
+        folder = self.workspace / study
+        item = self._item(folder)
+        supplied = values["path"]
+        if values["source"] == "browser":
+            if "\\" in supplied or any(part in {"", ".", ".."} for part in supplied.split("/")) or ":" in supplied:
+                raise ValueError("Choose a relative path from the Jupyter file browser")
+            path = self.workspace / supplied
+        else:
+            path = Path(supplied).expanduser()
+            if not path.is_absolute():
+                raise ValueError("Use an absolute path on the Jupyter server")
+        resolved = path.resolve(strict=True)
+        if not (resolved.is_file() or resolved.is_dir()):
+            raise ValueError("Choose a regular file or directory")
+        config_path = folder / "config.local.json"
+        if config_path.is_symlink():
+            raise ValueError("The study data configuration must not be a symbolic link")
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        if not isinstance(config, dict) or not isinstance(config.get("data_dir"), str):
+            raise ValueError("Check data_dir in config.local.json first")
+        data_root = (folder / config["data_dir"]).resolve()
+        # Prefer the study's portable data mapping, including external-path mode.
+        if resolved.is_relative_to(data_root):
+            suffix = resolved.relative_to(data_root).as_posix()
+            path_code = ('import json\n\nwith open("config.local.json", encoding="utf-8") as handle:\n'
+                         '    local = json.load(handle)\n\nselected_data_path = local["data_dir"]')
+            if suffix != ".":
+                path_code += " + " + repr("/" + suffix)
+        else:
+            try:
+                relative = os.path.relpath(path, folder)
+            except ValueError:  # Different Windows drives.
+                relative = str(path)
+            path_code = "selected_data_path = " + repr(relative.replace(os.sep, "/"))
+        path_code += "\n"
+        fr = item["language"] == "fr"
+        note = ("## Données sélectionnées\n\nCellule ajoutée sur demande, sans exécution. Les données originales et les autres cellules sont conservées. Vérifier le format et les options avant la lecture."
+                if fr else "## Selected data\n\nAdded on request, without execution. Original data and other cells are preserved. Check the format and options before reading.")
+        options = [{"id": "path", "label": "Path only — choose the reader later", "code": path_code + "selected_data_path"}]
+        if resolved.is_file() and resolved.suffix.lower() in {".spa", ".spg", ".jdx", ".dx", ".scp"}:
+            try:
+                metadata.version("spectrochempy")
+            except metadata.PackageNotFoundError:
+                pass
+            else:
+                options.append({"id": "scp", "label": "SpectroChemPy reader — selected file only",
+                                "code": "import spectrochempy as scp\n\n" + path_code + "\nselected_spectrum = scp.read(selected_data_path)\nselected_spectrum"})
+        candidates = ([resolved / name for name in ("fid", "ser") if (resolved / name).is_file()]
+                      if resolved.is_dir() else [resolved] if resolved.name in {"fid", "ser"} else [])
+        try:
+            metadata.version("spectrochempy-nmr")
+        except metadata.PackageNotFoundError:
+            candidates = []
+        for candidate in candidates:
+            if not (candidate.parent / "acqus").is_file():
+                continue
+            code = path_code
+            if resolved.is_dir():
+                code += "selected_data_path += " + repr("/" + candidate.name) + "\n"
+            options.append({"id": candidate.name, "label": f"Bruker TopSpin {candidate.name} — no digital-filter or DC correction",
+                            "code": "import spectrochempy as scp\n\n" + code + '\nselected_spectrum = scp.nmr.read(\n    selected_data_path, protocol="topspin",\n    remove_digital_filter=False, remove_dc_offset=False,\n)\nselected_spectrum'})
+        return {"study": study, "notebook": item["notebook"], "path": supplied,
+                "kind": "folder" if resolved.is_dir() else "file", "markdown": note, "options": options}
 
     def chat_context(self, study):
         self._root()
@@ -290,4 +373,15 @@ class AssistantAIPreferenceHandler(APIHandler):
             result = await asyncio.to_thread(self.settings["scpy_study_service"].remember_ai, self.get_json_body())
         except (OSError, ValueError) as exc:
             raise web.HTTPError(400, str(exc)) from exc
+        self.finish(result)
+
+
+class AssistantSelectedDataHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def post(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].selected_data, self.get_json_body())
+        except (OSError, ValueError, TypeError) as exc:
+            raise web.HTTPError(400, f"Cannot use selected data: {exc}") from exc
         self.finish(result)

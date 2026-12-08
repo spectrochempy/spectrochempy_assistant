@@ -42,7 +42,7 @@
 .scpy-directory-browser { border: 1px solid var(--jp-border-color2); padding: 12px; margin: 10px 0; }
 .scpy-directory-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .scpy-directory-actions input { flex: 1; min-width: 180px; }
-.scpy-directory-browser select { width: 100%; margin: 8px 0; }
+.scpy-directory-browser select { display: block; width: 100%; height: auto; min-height: 150px; flex: 0 0 auto; margin: 8px 0; }
 .scpy-directory-browser input, .scpy-directory-browser select { box-sizing: border-box; color: var(--jp-ui-font-color1); background: var(--jp-layout-color0); border: 1px solid var(--jp-border-color1); font: inherit; padding: 6px; }
 .scpy-study-form button { font: inherit; padding: 6px 12px; cursor: pointer; }
 .scpy-assistant-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--jp-border-color2); padding-bottom: 8px; }
@@ -61,3 +61,8 @@
 
 /* Document layouts also set inline minimums: keep the chat readable. */
 .scpy-study-chat {min-width:320px !important;}
+
+.scpy-data-preview {max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--jp-layout-color2);}
+/* Jupyter dialogs wrap every select in a fixed-height single-line container. */
+.scpy-directory-browser .jp-select-wrapper { height: auto; min-height: 166px; }
+.scpy-directory-browser .jp-select-wrapper > span { display: none; }
