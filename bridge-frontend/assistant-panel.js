@@ -1,3 +1,4 @@
+import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
@@ -6,6 +7,7 @@ import { LabIcon } from '@jupyterlab/ui-components';
 import { Widget } from '@lumino/widgets';
 import logo from '../src/scpy_installer/assets/scpy.png';
 import './assistant-panel.css';
+import { StudyNavigation } from './study-navigation';
 
 const assistantIcon = new LabIcon({
   name: 'scpy-assistant:studies',
@@ -131,8 +133,8 @@ class StudyForm extends Widget {
 export const assistantPlugin = {
   id: 'scpy-assistant:panel',
   autoStart: true,
-  requires: [IDocumentManager, ICommandPalette, IRenderMimeRegistry],
-  activate: (app, manager, palette, rendermime) => {
+  requires: [IDocumentManager, ICommandPalette, IRenderMimeRegistry, ILayoutRestorer],
+  activate: (app, manager, palette, rendermime, restorer) => {
     const settings = app.serviceManager.serverSettings;
     const endpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/studies';
     const panel = new Widget({node: element('section', 'scpy-assistant-panel')});
@@ -230,6 +232,9 @@ export const assistantPlugin = {
 
     let inventory = [];
     let activeDocumentPath = '';
+    let restoring = true;
+    let visibleRightPanel = null;
+    let navigation;
     let platform = 'posix';
     let busy = false;
     let summary = '';
@@ -289,15 +294,16 @@ export const assistantPlugin = {
       catch (error) {status.textContent = error.message;}
       finally {busy = false; render();}
     };
-    refresh.addEventListener('click', () => run(() => load()));
+    refresh.addEventListener('click', () => run(async () => {
+      await load();
+      if (selected()) await navigation.go(selected());
+    }));
     select.addEventListener('change', () => run(async () => {
       const item = selected();
-      if (item) await app.commands.execute('docmanager:open', {path: item.notebook});
-      status.textContent = summary;
+      if (item) await navigation.go(item, {notebook:true});
     }));
     open.addEventListener('click', () => run(async () => {
-      const item = selected(); if (item) await app.commands.execute('docmanager:open', {path: item.notebook});
-      status.textContent = summary;
+      const item = selected(); if (item) await navigation.go(item, {notebook:true});
     }));
     notes.addEventListener('click', () => run(async () => {
       const item = selected(); if (item) await app.commands.execute('docmanager:open', {path: item.notes, factory: 'Editor'});
@@ -308,19 +314,61 @@ export const assistantPlugin = {
       status.textContent = summary;
     }));
     const chatEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/study-chat';
+    const visibleRight = () => [...app.shell.widgets('right')].find(widget => widget.isVisible);
+    const visibleChat = () => {const widget = visibleRight(); return widget?.hasClass('scpy-study-chat') ? widget : undefined;};
+    const studyFor = widget => {
+      const context = widget && manager.contextForWidget(widget);
+      return context && inventory.find(item => context.path.startsWith(item.folder + '/'));
+    };
+    navigation = new StudyNavigation({
+      select: (item, pending) => {
+        select.value = item.folder;
+        if (pending || status.textContent === `Opening the conversation for ${item.title}...`) status.textContent = `Selected study: ${item.title}.`;
+        for (const widget of app.shell.widgets('right')) {
+          if (!widget.hasClass('scpy-study-chat')) continue;
+          widget.node.inert = pending || studyFor(widget)?.folder !== item.folder;
+          widget.node.setAttribute('aria-busy', String(pending));
+        }
+        render();
+      },
+      isChatVisible: () => !!visibleChat(),
+      sidebarState: () => visibleRight()?.id || null,
+      openNotebook: async (item, current, focus) => {
+        const widget = manager.openOrReveal(item.notebook, undefined, undefined, {activate:false});
+        if (!widget) throw new Error('The study notebook could not be opened.');
+        await widget.revealed;
+        if (!current()) return;
+        activeDocumentPath = item.notebook;
+        app.shell.activateById(widget.id);
+        if (focus === 'chat' && studyFor(visibleChat())?.folder === item.folder) app.shell.activateById(visibleChat().id);
+      },
+      openChat: async (item, current, {explicit, focus}) => {
+        status.textContent = `Opening the conversation for ${item.title}...`;
+        const result = await request('POST', {study:item.folder}, chatEndpoint);
+        if (!current()) return;
+        const widget = manager.openOrReveal(result.path, undefined, undefined, {activate:false});
+        if (!widget) throw new Error('The study chat could not be opened.');
+        widget.node.inert = true;
+        widget.addClass('scpy-study-chat');
+        if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
+        await widget.revealed;
+        if (!current() || (!explicit && app.shell.rightCollapsed)) return;
+        const main = app.shell.currentWidget;
+        visibleRightPanel = widget.id;
+        app.shell.activateById(widget.id);
+        widget.fit();
+        app.shell.fit();
+        if (focus === 'notebook' && main) app.shell.activateById(main.id);
+        status.textContent = result.created ? 'Study chat created. Check the selected agent before sending a message.' : 'Study chat reopened. Its history was kept.';
+      },
+      failed: (error, sidebarUnchanged) => {
+        if (sidebarUnchanged && visibleChat()) app.shell.collapseRight();
+        status.textContent = error.message;
+      }
+    });
     chat.addEventListener('click', () => run(async () => {
-      const item = selected(); if (!item) return;
-      const result = await request('POST', {study:item.folder}, chatEndpoint);
-      await app.commands.execute('docmanager:open', {path:item.notebook});
-      const widget = manager.openOrReveal(result.path);
-      if (!widget) throw new Error('The study chat could not be opened.');
-      await widget.revealed;
-      widget.addClass('scpy-study-chat');
-      widget.fit();
-      if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
-      app.shell.activateById(widget.id);
-      app.shell.fit();
-      status.textContent = result.created ? 'Study chat created. Check the selected agent before sending a message.' : 'Study chat reopened. Its history was kept.';
+      const item = selected();
+      if (item) await navigation.go(item, {notebook:true, chat:true, focus:'chat'});
     }));
     copyContext.addEventListener('click', () => run(async () => {
       const item = selected(); if (!item) return;
@@ -345,7 +393,7 @@ export const assistantPlugin = {
       status.textContent = 'Creating your study...';
       const item = await request('POST', result.value);
       await load(item.folder);
-      await app.commands.execute('docmanager:open', {path: item.notebook});
+      await navigation.go(item, {notebook:true});
     }));
     const guideDetails = async () => {
       const study = selected();
@@ -394,29 +442,31 @@ export const assistantPlugin = {
       status.textContent = copy.created ? 'Editable guide added to the study. Its provenance is saved alongside it.' : 'Existing study guide opened. Your edits were kept.';
     }));
     app.shell.currentChanged.connect((sender, change) => {
+      if (restoring) return;
       const context = change.newValue && manager.contextForWidget(change.newValue);
       if (context) activeDocumentPath = context.path;
-      const item = context && inventory.find(item => context.path.startsWith(item.folder + '/'));
-      if (item) {select.value = item.folder; render();}
+      const item = studyFor(change.newValue);
+      if (item && item.folder !== navigation.study) void navigation.go(item);
     });
-    // currentChanged follows the main area only. A right-sidebar chat tab can
-    // change independently; sync once per visible chat, without reopening files.
-    let visibleStudyChat = null;
     app.shell.layoutModified.connect(() => {
-      const widget = [...app.shell.widgets('right')].find(item => item.isVisible && item.hasClass('scpy-study-chat'));
+      if (restoring) return;
+      const widget = visibleRight();
       const id = widget?.id || null;
-      if (id === visibleStudyChat) return;
-      visibleStudyChat = id;
-      const context = widget && manager.contextForWidget(widget);
-      const item = context && inventory.find(item => context.path.startsWith(item.folder + '/'));
-      if (item) {activeDocumentPath = context.path; select.value = item.folder; render();}
+      if (id === visibleRightPanel) return;
+      visibleRightPanel = id;
+      const item = widget?.hasClass('scpy-study-chat') && studyFor(widget);
+      if (item) void navigation.go(item, {notebook:true, chat:false, focus:'chat'});
+      else navigation.cancelChat();
     });
+    restorer.add(panel, 'scpy-assistant:panel');
     app.shell.add(panel, 'left', {rank: 600});
     const command = 'scpy-assistant:show';
-    app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(() => load());}});
+    app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(async () => {await load(); if (selected()) await navigation.go(selected());});}});
     palette.addItem({command, category: 'SpectroChemPy'});
     app.restored.then(async () => {
       await run(() => load());
+      const restoredStudy = selected();
+      const restoredPath = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget)?.path;
       // Restore existing study chat documents into the right sidebar without
       // disposing them. Each document keeps its own input model and draft.
       for (const widget of [...app.shell.widgets('main'), ...app.shell.widgets('right')]) {
@@ -427,6 +477,9 @@ export const assistantPlugin = {
           if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
         }
       }
+      visibleRightPanel = visibleRight()?.id || null;
+      restoring = false;
+      if (restoredStudy) await navigation.go(restoredStudy, {notebook:!!restoredPath?.endsWith('.chat')});
       const generalChat = [...app.shell.widgets('left')].find(widget => widget.id === 'JupyterlabChat:sidepanel');
       if (generalChat?.isVisible) app.shell.activateById(panel.id);
     });

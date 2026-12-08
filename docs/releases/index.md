@@ -5,6 +5,11 @@ Drafts are visible only to repository collaborators with the required access.
 
 ## Unreleased
 
+- Keep a visible study chat aligned with study selection and active notebooks;
+  selecting a chat reveals its matching notebook. Preserve each conversation and
+  unsent draft, respect collapsed/unrelated sidebars, and ignore late openings
+  after the user changes study or sidebar. Restore the Assistant panel by name.
+
 MCP connection repair: [PR #6](https://github.com/spectrochempy/spectrochempy_assistant/pull/6).
 
 - Discover the actual local Jupyter MCP port for each server process while
