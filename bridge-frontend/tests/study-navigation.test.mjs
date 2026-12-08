@@ -108,3 +108,38 @@ test('a delayed error cannot collapse a panel chosen before shell notification',
   waiting.resolve();await first;
   assert.deepEqual(events.find(e=>e[0]==='failed'),['failed','server unavailable',false]);
 });
+
+test('cancelled study preflight restores the previous study without opening or finishing target',async()=>{
+  const {navigation,events}=fixture();await navigation.go(A);
+  events.length=0;navigation.prepareSwitch=async()=>null;
+  navigation.rollback=async previous=>events.push(['rollback',previous.folder]);
+  navigation.finishSwitch=()=>assert.fail('Cancelled transition must not park chats');
+  await navigation.go(B,{notebook:true});
+  assert.equal(navigation.study,A.folder);
+  assert.equal(events.some(e=>e[0]==='notebook'||e[0]==='chat'),false);
+  assert.deepEqual(events.at(-1),['selected',A.folder,false]);
+});
+test('study preflight failure restores selection and reports the save failure',async()=>{
+  const {navigation,events}=fixture();await navigation.go(A);events.length=0;
+  navigation.prepareSwitch=async()=>{throw new Error('Cannot save');};
+  navigation.rollback=async previous=>events.push(['rollback',previous.folder]);
+  await navigation.go(B,{notebook:true});
+  assert.equal(navigation.study,A.folder);
+  assert.deepEqual(events.find(e=>e[0]==='failed'),['failed','Cannot save',false]);
+});
+test('navigation releases its close lock even when a newer study supersedes it',async()=>{
+  const {navigation}=fixture();await navigation.go(A);const wait=deferred();let released=0;
+  navigation.prepareSwitch=async(study)=>{if(study===B)await wait.promise;return {release:()=>released++,closeTabs:true};};
+  const first=navigation.go(B);await navigation.go({folder:'studies/c'});wait.resolve();await first;
+  assert.equal(navigation.study,'studies/c');assert.equal(released,2);
+});
+
+test('main input is restored before activating the target notebook, with navigation guarded until done',async()=>{
+  const {navigation,events}=fixture(false);
+  await navigation.go(A);
+  navigation.prepareSwitch=async()=>({closeTabs:true,resumeInput:()=>events.push(['resume']),release:()=>events.push(['release'])});
+  events.length=0;
+  await navigation.go(B,{notebook:true});
+  assert.ok(events.findIndex(e=>e[0]==='resume')<events.findIndex(e=>e[0]==='notebook'));
+  assert.ok(events.findIndex(e=>e[0]==='release')>events.findIndex(e=>e[0]==='notebook'));
+});

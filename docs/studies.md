@@ -100,3 +100,15 @@ history, draft and agent session; no message or context is copied between them.
 Selecting another study chat reveals its matching notebook. A collapsed chat
 sidebar or another sidebar panel stays untouched. While switching, chat inputs
 are temporarily paused so a delayed opening cannot send to the previous study.
+
+When you change study, tabs belonging to other studies are closed. General
+workspace documents and reference guides stay open. If a file has unsaved edits,
+review the list and choose **Save and switch**, **Keep tabs open**, or **Cancel**.
+Keeping tabs open switches studies without closing or saving them; cancellation
+returns to the previous study. Saving must succeed before the edited tabs close.
+Modified data-folder files, read-only files and conflicting edited views of one
+file require manual resolution; you can keep their tabs open or cancel instead.
+
+Other studies' chat tabs disappear, while their conversations, agent identities
+and unsent drafts remain available when you reopen the study chat. Changing study
+does not send a message or delete study files.
