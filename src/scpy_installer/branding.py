@@ -4,6 +4,13 @@ import math
 from pathlib import Path
 
 
+def window_icon(window):
+    import tkinter as tk
+
+    window.assistant_icon = tk.PhotoImage(master=window, file=str(Path(__file__).parent / "assets/scpy.png"))
+    window.iconphoto(True, window.assistant_icon)
+
+
 def hero(parent, fonts):
     import tkinter as tk
 
@@ -41,6 +48,5 @@ def hero(parent, fonts):
         canvas.create_rectangle(0, 125, width, 128, fill="#3486ba", outline="")
 
     canvas.bind("<Configure>", draw)
-    parent.winfo_toplevel().iconphoto(True, logo)
     canvas.full_logo = logo
     return canvas

@@ -53,6 +53,13 @@ The default scientific profile currently pins SpectroChemPy 1.4.0, JupyterLab
 checkout can be selected for a new workspace. A 1.5 development installation
 must report the actual installed revision; this prototype does not relabel 1.4.
 
+## Experimental release drafts
+
+Native Linux, Windows and macOS downloads can be prepared through the manual
+[release-draft workflow](docs/releasing.md). Version `v0.1.0-alpha.1` corresponds
+to Python package version `0.1.0a1`. Release drafts remain private and no PyPI
+publication is configured.
+
 ## Documentation
 
 - [Start here](docs/quickstart.md)

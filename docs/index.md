@@ -16,6 +16,8 @@ guides-ai
 management
 validation
 development
+releasing
+releases/index
 roadmap
 rtd
 vscode

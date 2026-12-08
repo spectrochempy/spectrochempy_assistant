@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from scpy_installer.branding import hero
+from scpy_installer.branding import window_icon
 from scpy_installer.connection import connection_dialog
 from scpy_installer.connectors import AGENTS
 from scpy_installer.core import Installer
@@ -156,7 +157,8 @@ def graphical(smoke_test=False):
     from tkinter import scrolledtext
     from tkinter import ttk
 
-    window = tk.Tk()
+    window = tk.Tk(className="SpectroChemPyAssistant")
+    window_icon(window)
     window.title("SpectroChemPy Assistant")
     window.geometry(f"900x{max(600, min(760, window.winfo_screenheight() - 100))}")
     window.minsize(720, 600)

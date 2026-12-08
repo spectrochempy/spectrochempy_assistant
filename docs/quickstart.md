@@ -2,7 +2,7 @@
 
 ## Start the configurator
 
-For this local source delivery, use a Python with Tk support (3.11 or newer):
+To install from a source checkout, use a Python with Tk support (3.11 or newer):
 
 ```sh
 python -m pip install /path/to/spectrochempy_assistant
@@ -15,17 +15,22 @@ create a venv first; activate `.venv/bin/activate` on Linux/macOS or
 `.venv\Scripts\Activate.ps1` in Windows PowerShell. Some Linux distributions
 provide Tk as a separate system package. A native binary avoids this prerequisite.
 
-A native installer built for your OS can be opened directly:
+A native release asset avoids installing Python for the configurator. Download
+the asset matching your system and architecture from the private GitHub release
+(repository access is required during the trials). For `v0.1.0-alpha.1`:
 
 | System | Artifact | Start |
 | --- | --- | --- |
-| Linux | `SpectroChemPy-Assistant-linux-x86_64.run` | Enable executable permission and open, or run `chmod +x` then `./...run` |
-| Windows | `SpectroChemPy-Assistant.exe` | Double-click |
-| macOS | `SpectroChemPy-Assistant.app` | Open the application bundle |
+| Linux x86_64 | `SpectroChemPy-Assistant-v0.1.0-alpha.1-linux-x86_64.run` | Enable executable permission and open, or run `chmod +x` then `./...run` |
+| Windows x86_64 | `SpectroChemPy-Assistant-v0.1.0-alpha.1-windows-x86_64.exe` | Double-click |
+| macOS | `SpectroChemPy-Assistant-v0.1.0-alpha.1-macos-<architecture>.zip` | Extract the ZIP, then open the contained `.app` bundle |
 
-Windows/macOS artifacts are not available in this local Linux delivery. Future
-unsigned binaries may trigger OS protection prompts; signing and notarization
-are separate release tasks. Only run binaries from a source you trust.
+Choose the macOS architecture indicated in the release filename and build
+manifest (`arm64` for Apple Silicon or `x86_64` for Intel). Draft releases are
+visible to repository collaborators with write access. See the
+[release procedure](releasing.md) for asset verification and local builds.
+The binaries are unsigned and the macOS app is not notarized, so OS protection
+prompts may appear. Only run binaries from a source you trust.
 
 ## Create a workspace
 
@@ -71,3 +76,9 @@ For manual commands, replace `<root>` by the installed workspace folder:
 Prefer the generated launcher or **Open SpectroChemPy Assistant** over a global `jupyter
 lab` command: the launcher supplies the private configuration and bundled panel.
 The configurator's own Python may differ from this scientific Python.
+
+The application window and generated Linux menu shortcut use the SpectroChemPy
+logo. Native Windows and macOS builds include the icon. Linux file managers may
+still show a generic executable icon for the .run file itself; this does not
+change the application or menu icon. Recreate an older pinned shortcut after
+installing this version if the desktop continues to show its cached old icon.
