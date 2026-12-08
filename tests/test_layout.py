@@ -59,7 +59,7 @@ def test_progress_log_and_actions_remain_visible(tmp_path, monkeypatch, width, h
     def inspect():
         try:
             root.geometry(f"{width}x{height}")
-            root.update_idletasks()
+            root.update()
             widgets = list(descendants(root))
             log = next(widget for widget in widgets if widget.winfo_name() == "progress_log")
             status = next(widget for widget in widgets if widget.winfo_name() == "progress_status")

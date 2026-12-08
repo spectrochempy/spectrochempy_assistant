@@ -1,5 +1,6 @@
 """Exercise connector choices without installing agents or signing into accounts."""
 
+import gc
 import os
 import sys
 import tkinter as tk
@@ -29,10 +30,12 @@ def descendants(widget):
 
 @pytest.fixture
 def window():
+    gc.collect()
     root = tk.Tk()
     root.update()
     yield root
     root.destroy()
+    gc.collect()
 
 
 def test_dialog_installs_only_new_selected_connectors(window, tmp_path):

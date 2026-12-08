@@ -28,10 +28,10 @@ def test_workspace_templates_include_referenced_skill_and_clean_notebook(tmp_pat
     workspace = tmp_path / "workspace"
     assert (workspace / SKILL).is_file()
     assert (workspace / CHECKER).is_file()
-    assert SKILL.as_posix() in (workspace / "AGENTS.md").read_text()
-    assert "Jupyter MCP" in (workspace / SKILL).read_text()
-    notebook = json.loads((workspace / "Welcome.ipynb").read_text())
-    original = json.loads((ASSETS / "Welcome.ipynb").read_text())
+    assert SKILL.as_posix() in (workspace / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Jupyter MCP" in (workspace / SKILL).read_text(encoding="utf-8")
+    notebook = json.loads((workspace / "Welcome.ipynb").read_text(encoding="utf-8"))
+    original = json.loads((ASSETS / "Welcome.ipynb").read_text(encoding="utf-8"))
     cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
     assert [cell["source"] for cell in cells] == [cell["source"] for cell in original["cells"] if cell["cell_type"] == "code"]
     assert all(cell["execution_count"] is None and not cell["outputs"] for cell in cells)
@@ -48,7 +48,7 @@ def test_template_generation_preserves_existing_user_notebook(tmp_path):
     user_file.write_text("user notebook")
     with pytest.raises(ValueError, match="will not be overwritten"):
         write_workspace_templates(tmp_path, False)
-    assert user_file.read_text() == "user notebook"
+    assert user_file.read_text(encoding="utf-8") == "user notebook"
     assert not (workspace / "AGENTS.md").exists()
 
 
@@ -62,7 +62,7 @@ def test_rendering_welcome_does_not_change_supplied_template():
 def test_connection_guide_is_generated_for_selected_private_agents(tmp_path):
     write_workspace_templates(tmp_path, True)
     _connection_guide(tmp_path, ["codex"])
-    guide = (tmp_path / "workspace" / "AI-CONNECTIONS.md").read_text()
+    guide = (tmp_path / "workspace" / "AI-CONNECTIONS.md").read_text(encoding="utf-8")
     assert str(tmp_path / "start.py") in guide
     assert "--agent-login codex" in guide
     assert "No optional AI agent connector" not in guide

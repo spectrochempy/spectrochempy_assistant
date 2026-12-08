@@ -175,7 +175,7 @@ def graphical(smoke_test=False):
     outer.pack(fill="both", expand=True)
     outer.columnconfigure(0, weight=1)
     outer.rowconfigure(0, weight=1)
-    outer.rowconfigure(1, weight=1, minsize=180)
+    outer.rowconfigure(1, weight=0, minsize=180)
     viewport = tk.Canvas(outer, height=350, highlightthickness=0, background="#f6f7fa", name="form_viewport")
     viewport.grid(row=0, column=0, sticky="nsew", pady=(0, 10))
     scroll = ttk.Scrollbar(outer, orient="vertical", command=viewport.yview)

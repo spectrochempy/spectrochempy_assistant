@@ -31,9 +31,9 @@ def link_directory(link, target, *, system=None):
         # Pass paths through environment expansion, rather than interpolating
         # metacharacters into cmd source. Delayed expansion is explicitly off.
         env = dict(os.environ, SCP_STUDY_LINK=str(link), SCP_STUDY_TARGET=str(target))
-        subprocess.run([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/v:off", "/c",
-                        'mklink /J "%SCP_STUDY_LINK%" "%SCP_STUDY_TARGET%"'],
-                       env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        command = subprocess.list2cmdline([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/v:off", "/c"])
+        command += ' mklink /J "%SCP_STUDY_LINK%" "%SCP_STUDY_TARGET%"'
+        subprocess.run(command, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return "junction"
     link.symlink_to(target, target_is_directory=True)
     return "symlink"

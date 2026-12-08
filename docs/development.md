@@ -9,7 +9,7 @@ bridge names are retained to support existing prototype workspaces.
 ## Checks prepared for GitHub Actions
 
 The ci.yml workflow has read-only repository permissions and no publishing step.
-It prepares these checks on Ubuntu 24.04, Windows 2022 and macOS 14:
+It prepares these checks on Ubuntu 24.04, Windows 2022 and macOS 15:
 
 1. Install test/build dependencies with Python 3.13, then run unit/GUI tests
    (Xvfb on Linux) and preserve JUnit results.

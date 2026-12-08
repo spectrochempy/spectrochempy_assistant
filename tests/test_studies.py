@@ -107,7 +107,9 @@ def test_windows_junction_uses_environment_expansion_not_interpolated_shell_path
     target = tmp_path / 'data & 100% ! test'
     assert studies.link_directory(tmp_path / "data", target, system="nt") == "junction"
     command, kwargs = calls[0]
-    assert command[-1] == 'mklink /J "%SCP_STUDY_LINK%" "%SCP_STUDY_TARGET%"'
+    assert isinstance(command, str)
+    assert command.endswith('mklink /J "%SCP_STUDY_LINK%" "%SCP_STUDY_TARGET%"')
+    assert '\\"' not in command
     assert kwargs["env"]["SCP_STUDY_TARGET"] == str(target)
     assert "/v:off" in command
 
