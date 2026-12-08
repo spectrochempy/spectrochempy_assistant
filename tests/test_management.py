@@ -55,6 +55,7 @@ def test_adding_connector_does_not_downgrade_existing_updated_agent(tmp_path, mo
     monkeypatch.setattr("scpy_installer.connectors.install_node", lambda *args: directory / "node")
     monkeypatch.setattr("scpy_installer.connectors.shutil.which", lambda *args, **kwargs: "private-agent")
     monkeypatch.setattr("scpy_installer.connectors._connection_guide", lambda *args: None)
+    monkeypatch.setattr("scpy_installer.connectors.install_windows_commands", lambda *args: None)
     install_connectors(tmp_path, ["claude"], Path("uv"), lambda command, env: commands.append([str(part) for part in command]), {}, lambda text: None)
     assert len(commands) == 1
     assert any("claude-agent-acp" in part for part in commands[0])
@@ -69,6 +70,7 @@ def test_opencode_update_keeps_supported_major(tmp_path, monkeypatch):
     commands = []
     runner = SimpleNamespace(run_command=lambda command, env: commands.append([str(part) for part in command]))
     monkeypatch.setattr(management, "_connection_guide", lambda *args: None)
+    monkeypatch.setattr(management, "install_windows_commands", lambda *args: None)
     management._manage_connector(tmp_path, "opencode", "update", Path("uv"), runner, {})
     assert "opencode-ai@^1" in commands[0]
     assert not any(part.startswith(("@openai/codex", "@agentclientprotocol/codex-acp")) for part in commands[0])

@@ -16,6 +16,7 @@ from scpy_installer.core import read_installation
 from scpy_installer.core import uv_binary
 from scpy_installer.launcher import python_path
 from scpy_installer.plugins import external_plugin
+from scpy_installer.windows_agents import install_windows_commands
 
 PROTECTED = {"spectrochempy", "jupyterlab", "ipykernel", "nbformat", "nbclient", "jupyter-ai"}
 INVENTORY_SCRIPT = '''import json
@@ -219,6 +220,7 @@ def _manage_connector(root, name, action, uv, runner, env):
         if name == "opencode":
             for path in (directory / "bin" / "opencode", directory / "bin" / "opencode.cmd", directory / "opencode_bridge.py"):
                 path.unlink(missing_ok=True)
+    install_windows_commands(root, [spec for agent in state["agents"] for spec in AGENTS[agent].get("npm", [])], uv, runner.run_command, env)
     state["status"] = "ready"
     state["versions"] = {key: value for key, value in state.get("versions", {}).items() if key in state["agents"]}
     (directory / "state.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")

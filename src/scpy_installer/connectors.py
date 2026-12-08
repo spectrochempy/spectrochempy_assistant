@@ -14,6 +14,7 @@ from pathlib import Path
 
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
+from scpy_installer.windows_agents import install_windows_commands
 from scpy_installer.windows_shell import batch_script
 from scpy_installer.windows_shell import powershell_command
 
@@ -131,6 +132,7 @@ def install_connectors(root, names, uv, run, env, emit):
             run([uv, "--no-config", "pip", "install", "--python", vibe_python, AGENTS["mistral"]["python"]], env)
         if "opencode" in requested:
             _opencode_wrapper(root)
+        install_windows_commands(root, [spec for name in names for spec in AGENTS[name].get("npm", [])], uv, run, env)
         state.update({"agents": names, "status": "ready", "versions": {name: AGENTS[name] for name in names}})
         state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         runtime = workspace_environment(root, base=env)

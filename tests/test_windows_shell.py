@@ -15,6 +15,7 @@ from scpy_installer import core
 from scpy_installer.connection import check_connector
 from scpy_installer.connectors import STATE_KIND, _opencode_wrapper
 from scpy_installer.launcher import connector_command, workspace_environment
+from scpy_installer.windows_agents import install_windows_commands
 from scpy_installer.windows_shell import batch_script, powershell_command
 
 
@@ -65,6 +66,7 @@ def test_opencode_wrapper_runs_from_metacharacter_root(tmp_path, name, monkeypat
     program.parent.mkdir(parents=True)
     shutil.copyfile(sys.executable, program)
     (program.parent / "pyvenv.cfg").write_text(f"home = {sys.base_prefix}\ninclude-system-site-packages = false\n", encoding="utf-8")
+    (program.parent.parent / "package.json").write_text(json.dumps({"name": "opencode-ai", "bin": {"opencode": "bin/opencode.exe"}}), encoding="utf-8")
     _opencode_wrapper(root)
     (root / "workspace").mkdir()
     (root / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": uuid.uuid4().hex, "root": str(root), "status": "ready"}), encoding="utf-8")
@@ -77,6 +79,18 @@ def test_opencode_wrapper_runs_from_metacharacter_root(tmp_path, name, monkeypat
     (root / "workspace/acp").write_text(script, encoding="utf-8")
     python = root / "env/Scripts/python.exe"
     env = workspace_environment(root)
+    subprocess.run([str(python), str(root / "start.py"), "--agent-login", "opencode"], env=env,
+                   cwd=root / "workspace", check=True, timeout=30, capture_output=True)
+    assert json.loads((root / "workspace/auth.json").read_text(encoding="utf-8")) == ["login"]
+
+    uv = shutil.which("uv")
+    assert uv is not None, "Windows qualification requires the installer uv dependency"
+    env = workspace_environment(root)
+    def run(command, environment):
+        subprocess.run([str(value) for value in command], env=environment, check=True, timeout=60, capture_output=True)
+    install_windows_commands(root, ["opencode-ai@1.19.6"], uv, run, env)
+    assert shutil.which("opencode", path=env["PATH"]).endswith("opencode.exe")
+    assert "Local connector is ready" in check_connector(root, "opencode")
     subprocess.run([str(python), str(root / "start.py"), "--agent-login", "opencode"], env=env,
                    cwd=root / "workspace", check=True, timeout=30, capture_output=True)
     assert json.loads((root / "workspace/auth.json").read_text(encoding="utf-8")) == ["login"]
