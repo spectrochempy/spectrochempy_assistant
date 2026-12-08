@@ -108,3 +108,18 @@ def test_startup_ignores_stale_or_unrelated_server_and_waits_for_status(tmp_path
     monkeypatch.setattr(startup.urllib.request, "urlopen", open_status)
     assert startup.wait_for_jupyter(tmp_path, SimpleNamespace(poll=lambda: None), 0) == "http://127.0.0.1:8889/lab"
     assert requests[0].full_url.endswith("/api/status")
+
+
+def test_password_startup_uses_public_version_probe_without_disclosing_password(tmp_path,monkeypatch):
+    runtime=tmp_path/'config/runtime';runtime.mkdir(parents=True)
+    (runtime/'jpserver-1.json').write_text(json.dumps({'root_dir':str(tmp_path/'workspace'),'hostname':'127.0.0.1','port':8890,'token':'','password':True}))
+    from io import BytesIO
+    class Response(BytesIO):
+        status=200
+    urls=[]
+    def public_version(request,**kwargs):
+        urls.append(request.full_url)
+        return Response(b'{"version":"2.21.1"}')
+    monkeypatch.setattr(startup.urllib.request,'urlopen',public_version)
+    assert startup.wait_for_jupyter(tmp_path,SimpleNamespace(poll=lambda:None),0)=='http://127.0.0.1:8890/lab'
+    assert urls==['http://127.0.0.1:8890/api']

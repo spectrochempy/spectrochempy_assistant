@@ -11,6 +11,7 @@ from pathlib import Path
 from scpy_installer.branding import hero
 from scpy_installer.branding import window_icon
 from scpy_installer.connection import connection_dialog
+from scpy_installer.jupyter_connection import jupyter_connection_dialog
 from scpy_installer.connectors import AGENTS
 from scpy_installer.core import Installer
 from scpy_installer.core import configure_existing
@@ -291,7 +292,7 @@ def graphical(smoke_test=False):
 
     def set_running(value):
         state["running"] = value
-        for widget in (entry, browse_button, shortcut_checkbox, install_button, remove_button, connectors_button, plugins_button, manage_button, launch_button, channel_picker, choice, source_button, restart_checkbox, create_mode, manage_mode, connection_button, recovery_button, new_study_button, open_study_button):
+        for widget in (entry, browse_button, shortcut_checkbox, install_button, remove_button, connectors_button, plugins_button, manage_button, launch_button, channel_picker, choice, source_button, restart_checkbox, create_mode, manage_mode, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
             widget.configure(state="disabled" if value else "normal")
         if value:
             progress.start(15)
@@ -395,6 +396,19 @@ def graphical(smoke_test=False):
         folder = uninstall_candidate(None, destination.get())
         if folder:
             connection_dialog(window, folder)
+
+    def show_jupyter_connection():
+        folder = uninstall_candidate(None, destination.get())
+        if not folder:
+            return
+        set_running(True)
+        status.set("Reading the local JupyterLab connection...")
+        def worker():
+            try:
+                events.put(("jupyter-connection", (folder, running_servers(folder))))
+            except Exception as exc:
+                events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
 
     def recover():
         folder = uninstall_candidate(None, destination.get())
@@ -571,6 +585,8 @@ def graphical(smoke_test=False):
     new_study_button.pack(side="left")
     open_study_button = ttk.Button(study_actions, text="Open study...", command=choose_study)
     open_study_button.pack(side="left", padx=10)
+    jupyter_connection_button = ttk.Button(study_actions, text="JupyterLab connection...", command=show_jupyter_connection)
+    jupyter_connection_button.pack(side="left")
 
     def show_mode(*args):
         creation = mode.get() == "create"
@@ -609,7 +625,7 @@ def graphical(smoke_test=False):
         ready = root is not None and read_installation(root)[1].get("status") == "ready"
         launch_button.configure(state="normal" if ready else "disabled")
         install_button.configure(state="disabled" if ready else "normal")
-        for button in (remove_button, connectors_button, plugins_button, manage_button, connection_button, recovery_button, new_study_button, open_study_button):
+        for button in (remove_button, connectors_button, plugins_button, manage_button, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
             button.configure(state="normal" if ready and mode.get() == "manage" else "disabled")
         if not ready:
             dashboard.set("Choose a ready installed workspace to manage its software.")
@@ -640,6 +656,14 @@ def graphical(smoke_test=False):
                     root_name, text = payload
                     if root_name == destination.get():
                         dashboard.set(text)
+                elif kind == "jupyter-connection":
+                    folder, servers = payload
+                    set_running(False)
+                    if servers:
+                        status.set("JupyterLab connection ready. Copy its link to another browser.")
+                        jupyter_connection_dialog(window, folder, servers)
+                    else:
+                        status.set("JupyterLab is not running. Open it first to view its connection.")
                 elif kind == "study-created":
                     root, created, opened = payload
                     set_running(False)

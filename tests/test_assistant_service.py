@@ -120,3 +120,106 @@ def test_legacy_study_is_listed_with_its_existing_documents(service):
     listed = service.list()["studies"][0]
     assert listed["notebook"].endswith("/analysis.ipynb")
     assert listed["notes"].endswith("/STUDY.md")
+    assert "STUDY.md" in service.chat_context(item["folder"])["context"]
+
+
+def test_study_chat_is_created_only_on_request_with_fresh_identity(service):
+    first = service.create({"title": "First", "language": "fr"})
+    second = service.create({"title": "Second"})
+    folder = service.workspace / first["folder"]
+    before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
+    context = service.chat_context(first["folder"])
+    assert "French" in context["context"] and first["notes"] in context["context"]
+    assert not (service.workspace / context["path"]).exists()
+    one = service.open_chat(first["folder"])
+    two = service.open_chat(second["folder"])
+    assert one["created"] and two["created"]
+    histories = [json.loads((service.workspace / item["path"]).read_text()) for item in (one, two)]
+    assert histories[0]["metadata"]["id"] != histories[1]["metadata"]["id"]
+    assert all(history["messages"] == [] and "acp_session_ids" not in history["metadata"] for history in histories)
+    assert before == {path.name: path.read_bytes() for path in folder.iterdir() if path.name in before}
+
+
+def test_reopening_chat_keeps_history_and_connector_session_bytes(service):
+    item = service.create({"title": "Keep"})
+    opened = service.open_chat(item["folder"])
+    path = service.workspace / opened["path"]
+    history = json.loads(path.read_text())
+    history["messages"] = [{"body": "User draft context", "id": "message-id", "sender": "user", "time": 1.0}]
+    history["metadata"]["acp_session_ids"] = {"fake-agent": "fake-session"}
+    path.write_text(json.dumps(history))
+    before = path.read_bytes()
+    assert not service.open_chat(item["folder"])["created"]
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("study", [None, [], "studies", "studies/..", "studies/../escape", "/tmp/elsewhere", r"studies\elsewhere"])
+def test_chat_rejects_paths_outside_recognized_studies(service, study):
+    with pytest.raises(ValueError):
+        service.open_chat(study)
+
+
+@pytest.mark.parametrize("content", ["not JSON", "[]", '{"messages": [null], "users": {}, "attachments": {}, "metadata": {}}'])
+def test_unrecognized_chat_file_is_preserved(service, content):
+    item = service.create({"title": "Existing"})
+    path = service.workspace / item["folder"] / "existing.chat"
+    path.write_text(content)
+    with pytest.raises(ValueError, match="nothing was overwritten"):
+        service.open_chat(item["folder"])
+    assert path.read_text() == content
+
+
+def test_chat_link_and_foreign_study_binding_are_refused(service, tmp_path):
+    item = service.create({"title": "Bound"})
+    path = service.workspace / item["folder"] / "bound.chat"
+    original = tmp_path / "other.chat"
+    original.write_text("original")
+    path.symlink_to(original)
+    with pytest.raises(ValueError, match="symbolic link"):
+        service.open_chat(item["folder"])
+    assert original.read_text() == "original"
+    path.unlink()
+    service.open_chat(item["folder"])
+    history = json.loads(path.read_text())
+    history["metadata"]["spectrochempy_study_id"] = "another-study"
+    path.write_text(json.dumps(history))
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="another study"):
+        service.open_chat(item["folder"])
+    assert path.read_bytes() == before
+
+
+def test_simultaneous_chat_open_creates_one_history(service):
+    from concurrent.futures import ThreadPoolExecutor
+
+    item = service.create({"title": "Parallel"})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        result = list(pool.map(service.open_chat, [item["folder"], item["folder"]]))
+    assert sorted(item["created"] for item in result) == [False, True]
+    assert result[0]["path"] == result[1]["path"]
+
+
+def test_ai_preference_survives_new_service_without_account_details(service):
+    assert service.preferred_ai() == {'persona_id':None, 'name':None}
+    choice = {'persona_id':'jupyter-ai-personas::example_connector::ExamplePersona', 'name':'Example'}
+    assert service.remember_ai(choice) == choice
+    assert StudyService(service.workspace).preferred_ai() == choice
+    replacement = {'persona_id':'jupyter-ai-personas::other::OtherPersona', 'name':'Other'}
+    assert service.remember_ai(replacement) == replacement
+    assert service.preferred_ai() == replacement
+
+
+@pytest.mark.parametrize('values', [None, {}, {'persona_id':'Codex','name':'Codex'}, {'persona_id':'jupyter-ai-personas::x::X','name':'x','api_key':'secret'}, {'persona_id':'../outside','name':'x'}])
+def test_invalid_ai_preference_never_writes(service, values):
+    with pytest.raises(ValueError):
+        service.remember_ai(values)
+    assert not (service.workspace.parent/'config/assistant-ai.json').exists()
+
+
+def test_linked_ai_preference_is_not_overwritten(service, tmp_path):
+    outside = tmp_path/'outside.json'; outside.write_text('unique data')
+    config = service.workspace.parent/'config';config.mkdir()
+    (config/'assistant-ai.json').symlink_to(outside)
+    with pytest.raises(ValueError, match='symbolic link'):
+        service.remember_ai({'persona_id':'jupyter-ai-personas::x::X','name':'x'})
+    assert outside.read_text() == 'unique data'

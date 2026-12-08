@@ -13,7 +13,7 @@ from scpy_installer.core import MARKER
 from scpy_installer.core import read_installation
 
 KIND = "spectrochempy-software-snapshot-v1"
-COMPONENTS = ("env", "connectors", "config/jupyter/jupyter_server_config.py", "config/jupyter/labconfig", "start.py", "requirements-installed.txt", MARKER)
+COMPONENTS = ("env", "connectors", "config/jupyter/jupyter_server_config.py", "config/jupyter/labconfig", "start.py", "requirements-installed.txt", "local-ai/config.json", MARKER)
 
 
 def _store(root):

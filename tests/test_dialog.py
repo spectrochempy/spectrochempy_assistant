@@ -3,6 +3,7 @@
 import gc
 import os
 import sys
+import time
 import tkinter as tk
 from tkinter import font
 
@@ -312,8 +313,16 @@ def test_restart_choice_dialog_escape_is_cancel(window):
     calls = []
     dialog = restart_choice_dialog(window, calls.append)
     dialog.focus_force()
-    window.update()
-    dialog.event_generate("<Escape>")
+    deadline = time.monotonic() + 5
+    focused = None
+    while time.monotonic() < deadline:
+        window.update()
+        focused = dialog.focus_get()
+        if focused is not None and focused.winfo_toplevel() == dialog:
+            break
+        time.sleep(.01)
+    assert focused is not None and focused.winfo_toplevel() == dialog, 'The test display did not grant keyboard focus'
+    dialog.event_generate("<Escape>", when="tail")
     window.update()
     assert calls == [None]
 
@@ -329,4 +338,28 @@ def test_restart_choice_dialog_buttons_and_message_are_not_clipped(window, width
             assert widget.winfo_height() >= widget.winfo_reqheight()
             assert widget.winfo_rootx() >= dialog.winfo_rootx()
             assert widget.winfo_rootx() + widget.winfo_width() <= dialog.winfo_rootx() + dialog.winfo_width()
+    dialog.destroy()
+
+
+@pytest.mark.parametrize('password',[False,True])
+def test_jupyter_connection_dialog_copies_token_link_or_plain_password_link(window,tmp_path,monkeypatch,password):
+    from scpy_installer.jupyter_connection import jupyter_connection_dialog
+    copied = []
+    monkeypatch.setattr(window,'clipboard_clear',lambda:None)
+    monkeypatch.setattr(window,'clipboard_append',copied.append)
+    token = '' if password else 'demo-token-for-copy'
+    dialog = jupyter_connection_dialog(window,tmp_path,[{'port':8890,'token':token,'password':password}])
+    entry = next(w for w in descendants(dialog) if w.winfo_name() == 'jupyter_connection_link')
+    expected = 'http://127.0.0.1:8890/lab' + ('' if password else '?token='+token)
+    assert entry.get() == expected
+    button = next(w for w in descendants(dialog) if w.winfo_class() == 'TButton' and w.cget('text') == 'Copy connection link')
+    button.invoke()
+    assert copied == [expected]
+    for width,height in [(760,310),(680,290)]:
+        dialog.geometry(f'{width}x{height}')
+        window.update()
+        for widget in descendants(dialog):
+            if widget.winfo_class() in {'TButton','TEntry','TLabel'}:
+                assert widget.winfo_viewable()
+                assert widget.winfo_rootx()+widget.winfo_width() <= dialog.winfo_rootx()+dialog.winfo_width()
     dialog.destroy()

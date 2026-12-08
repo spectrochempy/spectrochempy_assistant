@@ -22,10 +22,13 @@ def wait_for_jupyter(root, process, started, *, timeout=120):
                     continue
                 if info.get("hostname") not in {"127.0.0.1", "localhost"} or not isinstance(info.get("port"), int):
                     continue
-                url = f"http://127.0.0.1:{info['port']}/api/status"
+                password_only = info.get("password") and not info.get("token")
+                url = f"http://127.0.0.1:{info['port']}/api" + ("" if password_only else "/status")
                 request = urllib.request.Request(url, headers={"Authorization": "token " + info.get("token", "")})  # noqa: S310
                 with urllib.request.urlopen(request, timeout=1) as response:  # noqa: S310
                     if response.status == 200:
+                        if password_only and not isinstance(json.load(response).get("version"), str):
+                            continue
                         return f"http://127.0.0.1:{info['port']}/lab"
             except (OSError, ValueError, urllib.error.URLError):
                 continue

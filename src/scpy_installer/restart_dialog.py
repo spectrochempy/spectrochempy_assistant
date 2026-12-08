@@ -14,12 +14,12 @@ def restart_choice_dialog(window, on_choice):
     frame.pack(fill="both", expand=True)
     heading = ttk.Label(frame, text="Before restarting JupyterLab", style="Title.TLabel", wraplength=700)
     heading.pack(anchor="w")
-    description = ttk.Label(frame, text="JupyterLab and its kernels will stop while the configuration is changed.\n"
+    description = ttk.Label(frame, text="JupyterLab and its kernels will restart. Your browser tabs reopen automatically.\n"
               "Choose how to handle your open documents before continuing.\n\n"
-              "Save and continue: request saving and wait for confirmation.\n"
-              "I have saved - continue: trust your confirmation, without requesting a save.\n"
-              "Any remaining unsaved edits may be lost. In-memory kernel variables are lost\n"
-              "in both cases. Cancel lets you return to JupyterLab to save your work.",
+              "Save and continue: save changed documents and wait for confirmation.\n"
+              "I have saved - continue: check documents without requesting a save.\n"
+              "Unsent chat drafts are restored. Finish or stop running AI replies first.\n"
+              "Python variables are lost in both cases. Cancel returns to your work.",
               wraplength=700)
     description.pack(anchor="w", pady=12)
     frame.bind("<Configure>", lambda event: [label.configure(wraplength=max(200, event.width - 48)) for label in (heading, description)])

@@ -304,6 +304,15 @@ class Installer(CommandRunner):
 def launch(root, *, no_browser=False, port=None):
     root = Path(root).resolve()
     ensure_save_bridge(root)
+    launcher = root / "start.py"
+    if launcher.is_file() and not launcher.is_symlink():
+        previous = launcher.read_text(encoding="utf-8")
+        retired_default = "--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona"
+        if previous.startswith('"""Installed launcher, executed with the workspace\'s private Python.') and retired_default in previous:
+            backup = root / "start.py.before-local-model-removal"
+            if not backup.exists() and not backup.is_symlink():
+                shutil.copyfile(launcher, backup)
+            launcher.write_text(previous.replace(retired_default, "--PersonaManager.default_persona_id="), encoding="utf-8")
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
         return subprocess.Popen(
             [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else [])],
@@ -344,7 +353,7 @@ def uninstall(root):
     if sys.platform not in ("win32", "darwin") and manifest.get("menu_shortcut"):
         linux_menu_path(identity).unlink(missing_ok=True)
     remove_private_git(root)
-    for name in ("env", "python", "bin", "cache", "config", "connectors"):
+    for name in ("env", "python", "bin", "cache", "config", "connectors", "local-ai"):
         path = root / name
         if path.is_symlink():
             path.unlink()

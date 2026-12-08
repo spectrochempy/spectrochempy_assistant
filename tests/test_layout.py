@@ -32,10 +32,15 @@ def descendants(widget):
         yield from descendants(child)
 
 
-def inspect_when(root, condition, inspect, timeout=8):
-    deadline = time.monotonic() + timeout
+def inspect_when(root, condition, inspect, timeout=30):
+    # GUI/font construction can be slow on a busy display. Start the timeout
+    # when the event loop begins, so it cannot expire before queued clicks run.
+    deadline = None
 
     def poll():
+        nonlocal deadline
+        if deadline is None:
+            deadline = time.monotonic() + timeout
         if condition() or time.monotonic() >= deadline:
             inspect()
         else:
@@ -118,7 +123,8 @@ def test_gui_routes_restart_confirmation_before_extension_change(tmp_path, monke
             root.destroy()
 
     root.after(100, click)
-    root.after(900, inspect)
+    inspect_when(root, lambda: ("restarted" if choice else "cancelled") in root.getvar(
+        next(w for w in descendants(root) if w.winfo_name() == "progress_status").cget("textvariable")), inspect)
     graphical()
     if failures:
         raise failures[0]

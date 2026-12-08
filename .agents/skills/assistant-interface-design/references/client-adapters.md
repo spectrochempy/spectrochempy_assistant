@@ -55,6 +55,43 @@ chat entry point or preferred-agent behavior, check the installed Jupyter AI/cha
 API and separate persona selection from a provider's default model. Do not invent
 a connection state or claim tool execution from a chat response alone.
 
+The study chat entry point creates or reopens one native .chat document in that
+study on explicit request. Preserve its identity/history and never copy ACP
+session metadata to another study. Opening or copying context must not submit
+a message. Resolve context document names through study metadata. Keep provider selection separate from chat storage; an installed executable
+alone does not prove a ready AI connection. On startup,
+replace a visible restored general-chat sidebar with the Assistant panel once.
+Open each study chat as a native document in the right sidebar, keeping the
+notebook in the main area and the Assistant on the left. Keep DocumentWidget title labels
+as filenames: assigning title.label can rename the backing file. Use a separate
+caption/header for a friendly display name. Preserve document/input
+models when changing studies instead of disposing and recreating them. Keep restored study chats visible; hiding the general chat must
+not hide the study conversation.
+Keep its history and manual access; do not close study chat tabs or force another
+sidebar open when the user left it collapsed or on a different panel.
+
+For managed configuration restarts, preserve the explicit save/manual/cancel
+choice and require a compatible handshake from every connected Lab page. Wait
+for both its neutral-page receipt and old socket disconnection before shutdown;
+an overlay alone leaves Yjs documents alive and can duplicate chat history after
+reconnection. Wait for a new server generation before returning to Lab. Preserve
+unsent inputs through private, user-scoped runtime receipts, remove them after
+restoration, and never serialize histories or ACP session metadata into them.
+Do not silently deduplicate messages, submit drafts, or kill an active AI reply.
+Test consecutive managed restarts with browser tabs left open, distinct drafts,
+and message-ID/body plus model-call comparisons after all tabs have reconnected.
+Validate the ticket again at the actual server stop, without yielding between
+that check and closing the listener. A late browser cancels the ticket. Check
+native persona processing, not just writers, for thinking/tool-wait phases.
+Keep checkpoint ownership tied to retained chat/input models, not toolbar
+mounting. The native general-chat picker unmounts views while keeping models.
+Carry forward recovery inputs that have not yet been reopened, and check the
+server's persona processing state even when no corresponding view is mounted.
+Persist each restored input acknowledgement before discarding its receipt entry.
+Retire a superseded receipt only after the new durable receipt reaches recovery;
+page reload and consecutive handovers must preserve unopened inputs without
+resurrecting consumed drafts.
+
 Rebuild tracked frontend assets from the npm lockfile after source changes.
 Use an isolated JupyterLab/browser session when exercising the panel. Check a
 fresh server/browser if the change affects extension loading; closing a tab does
