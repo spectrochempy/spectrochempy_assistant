@@ -49,7 +49,8 @@ def study_workspace(tmp_path):
     return tmp_path
 
 
-def test_study_picker_opens_selected_recognized_study(window, study_workspace):
+@pytest.mark.parametrize("action", ["click", "tree_return", "button_return"])
+def test_study_picker_opens_selected_recognized_study(window, study_workspace, action):
     from scpy_installer.study_files import create_study_files
 
     first = create_study_files(study_workspace / "workspace", "First study", [])
@@ -63,9 +64,35 @@ def test_study_picker_opens_selected_recognized_study(window, study_workspace):
     tree.selection_set("1")
     window.update()
     assert button.instate(["!disabled"])
-    button.invoke()
+    if action == "click":
+        button.invoke()
+    else:
+        target = tree if action == "tree_return" else button
+        target.focus_force()
+        window.update()
+        target.event_generate("<Return>")
+        window.update()
     assert calls == [second]
     assert (first / "first-study.ipynb").is_file()
+    assert not dialog.winfo_exists()
+
+
+@pytest.mark.parametrize("button_name,expected", [("Cancel", []), ("New study...", ["create"])])
+def test_study_picker_return_respects_focused_button(window, study_workspace, button_name, expected):
+    from scpy_installer.study_files import create_study_files
+
+    create_study_files(study_workspace / "workspace", "Selected", [])
+    calls = []
+    dialog = study_picker(window, study_workspace, lambda folder: calls.append("open"), lambda: calls.append("create"))
+    tree = next(widget for widget in descendants(dialog) if widget.winfo_class() == "Treeview")
+    tree.selection_set("0")
+    button = next(widget for widget in descendants(dialog) if widget.winfo_class() == "TButton" and widget.cget("text") == button_name)
+    button.focus_force()
+    window.update()
+    assert dialog.focus_get() == button
+    button.event_generate("<Return>")
+    window.update()
+    assert calls == expected
     assert not dialog.winfo_exists()
 
 

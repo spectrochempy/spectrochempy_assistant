@@ -54,14 +54,15 @@ def study_picker(parent, root, on_open, on_create):
     def accept(event=None):
         selected = tree.selection()
         if not selected:
-            return
+            return "break"
         try:
             folder = read_study(root, choices[int(selected[0])]["folder"])
         except (OSError, ValueError) as exc:
             messagebox.showerror("Open study", f"This study is no longer available. Reopen the list to refresh it.\n\n{exc}", parent=dialog)
-            return
+            return "break"
         dialog.destroy()
         on_open(folder)
+        return "break"
 
     def create():
         dialog.destroy()
@@ -69,11 +70,20 @@ def study_picker(parent, root, on_open, on_create):
 
     open_button = ttk.Button(actions, text="Open study", style="Action.TButton", command=accept, state="disabled")
     open_button.pack(side="right")
-    ttk.Button(actions, text="Cancel", command=dialog.destroy).pack(side="right", padx=10)
-    ttk.Button(actions, text="New study...", command=create).pack(side="left")
+    cancel_button = ttk.Button(actions, text="Cancel", command=dialog.destroy)
+    cancel_button.pack(side="right", padx=10)
+    create_button = ttk.Button(actions, text="New study...", command=create)
+    create_button.pack(side="left")
+
+    def activate_button(event):
+        event.widget.invoke()
+        return "break"
+
+    for button in (open_button, cancel_button, create_button):
+        button.bind("<Return>", activate_button)
     tree.bind("<<TreeviewSelect>>", lambda event: open_button.configure(state="normal" if tree.selection() else "disabled"))
     tree.bind("<Double-1>", lambda event: accept() if tree.identify_row(event.y) else None)
-    dialog.bind("<Return>", accept)
+    tree.bind("<Return>", accept)
     dialog.bind("<Escape>", lambda event: dialog.destroy())
     dialog.wait_visibility()
     dialog.grab_set()
