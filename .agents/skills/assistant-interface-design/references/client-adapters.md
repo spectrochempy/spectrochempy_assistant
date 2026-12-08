@@ -83,6 +83,10 @@ and message-ID/body plus model-call comparisons after all tabs have reconnected.
 Validate the ticket again at the actual server stop, without yielding between
 that check and closing the listener. A late browser cancels the ticket. Check
 native persona processing, not just writers, for thinking/tool-wait phases.
+Keep checkpoint ownership tied to retained chat/input models, not toolbar
+mounting. The native general-chat picker unmounts views while keeping models.
+Carry forward recovery inputs that have not yet been reopened, and check the
+server's persona processing state even when no corresponding view is mounted.
 
 Rebuild tracked frontend assets from the npm lockfile after source changes.
 Use an isolated JupyterLab/browser session when exercising the panel. Check a

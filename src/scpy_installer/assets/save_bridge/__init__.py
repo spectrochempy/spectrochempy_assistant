@@ -55,8 +55,14 @@ class RestartStore:
         return record
 
 
+def ensure_ai_idle(settings):
+    managers = settings.get("jupyter-ai", {}).get("persona-managers", {})
+    if any(persona.processing for manager in managers.values() for persona in manager.personas.values()):
+        raise RuntimeError("An AI reply is still running. Wait for it to finish or stop it before restarting.")
+
+
 class SaveCoordinator:
-    def __init__(self, store=None):
+    def __init__(self, store=None, ensure_idle=lambda: None):
         self.clients = set()
         self.job = None
         self.lease = None
@@ -64,6 +70,7 @@ class SaveCoordinator:
         self.browser_ids = {}
         self.protocols = {}
         self.store = store
+        self.ensure_idle = ensure_idle
 
     def broadcast(self, value):
         for client in tuple(self.clients):
@@ -86,7 +93,7 @@ class SaveCoordinator:
         if self.job:
             self.cancel("A browser connected during saving; retry when all tabs are ready")
         self.clients.add(client)
-        client.write_message({"type": "hello", "protocol": 5})
+        client.write_message({"type": "hello", "protocol": 6})
 
     def leave(self, client):
         self.clients.discard(client)
@@ -132,8 +139,9 @@ class SaveCoordinator:
             raise RuntimeError("Another save request is already in progress")
         if not self.clients and save:
             raise RuntimeError("No JupyterLab browser can confirm saving. Open JupyterLab and retry, or save and close it manually.")
-        if any(self.protocols.get(client) != 5 for client in self.clients):
+        if any(self.protocols.get(client) != 6 for client in self.clients):
             raise RuntimeError("A browser is using an older Assistant extension. Save your documents and reload every JupyterLab browser tab, then retry.")
+        self.ensure_idle()
         job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "parked": set(), "failure": None, "event": asyncio.Event()}
         self.job = job
         try:
@@ -174,6 +182,7 @@ class SaveCoordinator:
         job = self.job
         if not job or job["id"] != ticket or job["phase"] != "saved" or job["failure"] or job["expected"] != self.clients:
             raise RuntimeError("The confirmed browser state changed; retry saving before restarting")
+        self.ensure_idle()
         if self.lease:
             self.lease.cancel()
             self.lease = None
@@ -216,6 +225,7 @@ class SaveCoordinator:
         job = self.job
         if not job or job["id"] != ticket or job["phase"] != "committed" or job["failure"] or self.clients:
             raise RuntimeError("The confirmed browser state changed; retry before restarting")
+        self.ensure_idle()
         job["phase"] = "stopping"
         stop_server()
 
@@ -248,7 +258,7 @@ class SaveHandler(APIHandler):
         coordinator = self.settings["scpy_save_coordinator"]
         try:
             if action == "capabilities":
-                result = {"protocol": 5, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
+                result = {"protocol": 6, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
             elif action == "save":
                 result = await coordinator.save()
             elif action == "prepare-manual":
@@ -338,7 +348,7 @@ def _load_jupyter_server_extension(serverapp):
     from .guide_service import GuideService
 
     application = serverapp.web_app
-    application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"))
+    application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"), lambda: ensure_ai_idle(application.settings))
     application.settings["scpy_stop_server"] = serverapp.stop
     prefix = url_path_join(application.settings["base_url"], "scpy-installer-save")
     application.add_handlers(".*$", [(prefix + r"/ws", SaveSocket), (prefix + r"/(save|prepare-manual|commit|checkpoint|park|stop|cancel|capabilities)", SaveHandler),

@@ -106,7 +106,7 @@ def save_before_restart(servers, *, emit=print, save=True):
             if server.get("password") and not server.get("token"):
                 raise RuntimeError("JupyterLab uses password authentication. Save your work and shut it down manually before changing configuration.")
             capabilities = _bridge_request(server, "capabilities")
-            if capabilities.get("protocol", 0) < 5 or not capabilities.get("guarded_stop") or not capabilities.get("browser_detach") or not capabilities.get("dirty_only") or not capabilities.get("protect_study_data"):
+            if capabilities.get("protocol", 0) < 6 or not capabilities.get("guarded_stop") or not capabilities.get("browser_detach") or not capabilities.get("dirty_only") or not capabilities.get("protect_study_data"):
                 raise RuntimeError("Save and reopen JupyterLab with the updated installer once to protect linked study data and reconnect chats safely")
             with urllib.request.urlopen(urllib.request.Request(  # noqa: S310
                 f"http://127.0.0.1:{server['port']}/api/kernels", headers={"Authorization": "token " + server["token"]}

@@ -87,7 +87,7 @@ def test_all_servers_confirm_saving_before_any_commit(monkeypatch):
 
     def bridge(server, action, body=None):
         calls.append((server["port"], action))
-        return {"saved": True, "ticket": "test-ticket", "protocol": 5, "browser_detach": True, "guarded_stop": True, "dirty_only": True, "protect_study_data": True}
+        return {"saved": True, "ticket": "test-ticket", "protocol": 6, "browser_detach": True, "guarded_stop": True, "dirty_only": True, "protect_study_data": True}
 
     monkeypatch.setattr(restart, "_bridge_request", bridge)
     restart.save_before_restart([{"port": 8915, "token": "test"}, {"port": 8916, "token": "test"}], emit=lambda text: None)
@@ -97,7 +97,7 @@ def test_all_servers_confirm_saving_before_any_commit(monkeypatch):
 def test_busy_kernel_prevents_save_and_cancels_pending_jobs(monkeypatch):
     calls = []
     monkeypatch.setattr(restart.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(b'[{"execution_state":"busy"}]'))
-    monkeypatch.setattr(restart, "_bridge_request", lambda server, action: calls.append(action) or {"protocol": 5, "browser_detach": True, "guarded_stop": True, "dirty_only": True, "protect_study_data": True})
+    monkeypatch.setattr(restart, "_bridge_request", lambda server, action: calls.append(action) or {"protocol": 6, "browser_detach": True, "guarded_stop": True, "dirty_only": True, "protect_study_data": True})
     with pytest.raises(RuntimeError, match="still executing"):
         restart.save_before_restart([{"port": 8915, "token": "test"}])
     assert calls == ["capabilities", "cancel"]

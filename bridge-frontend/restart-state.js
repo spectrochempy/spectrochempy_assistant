@@ -1,17 +1,17 @@
 import {ServerConnection} from '@jupyterlab/services';
+import {ChatCheckpointRegistry} from './chat-checkpoint';
 
 // Only unsent inputs and the user's picker settings cross the restart.
 // Never serialize the chat history, Yjs state or ACP session metadata.
-const checkpoints = new Set();
+const checkpoints = new ChatCheckpointRegistry();
 const receipt = new URL(window.location.href).searchParams.get('scpy-restart');
 let recovered;
 let finished;
-export function registerCheckpoint(checkpoint) {
-  checkpoints.add(checkpoint);
-  return () => checkpoints.delete(checkpoint);
+export function registerChatCheckpoint(...args) {
+  checkpoints.register(...args);
 }
-export function checkpointInputs() {
-  return Object.fromEntries([...checkpoints].map(checkpoint => checkpoint()));
+export async function checkpointInputs(settings) {
+  return checkpoints.snapshot(await loadRestartInputs(settings));
 }
 const endpoint = settings => settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save/checkpoint/' + encodeURIComponent(receipt);
 async function finish(settings) {

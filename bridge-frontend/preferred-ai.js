@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {ServerConnection} from '@jupyterlab/services';
-import {registerCheckpoint, restoreInput} from './restart-state';
-import {snapshotChatInput} from './chat-checkpoint';
+import {registerChatCheckpoint, restoreInput} from './restart-state';
 
 // Keep the native chat, send/stop controls, model protocol and persona-specific
 // controls. Replace only the picker that otherwise forgets its initial choice.
@@ -47,19 +46,20 @@ export const preferredAIPlugin = {
       useEffect(() => {
         let alive = true;
         chatModel?.ready.then(async id => {
-          if (!alive) return;
-          setChatId(id || chatModel.id);
+          if (model.isDisposed || chatModel.isDisposed) return;
+          if (alive) setChatId(id || chatModel.id);
           if (model === chatModel.input) {
             try {
               await restoreInput(settings, id || chatModel.id, saved => {
-                if (!alive || model.isDisposed) return false;
+                if (model.isDisposed) return false;
                 model.value = saved.value;
                 for (const attachment of saved.attachments || []) model.addAttachment?.(attachment);
                 for (const mention of saved.mentions || []) model.addMention?.(mention);
-                if (saved.choice) {choices.set(model,saved.choice); setChoice(saved.choice);}
+                if (saved.choice) {choices.set(model,saved.choice); if (alive) setChoice(saved.choice);}
               });
             } catch (exc) {setError('Could not restore the unsent draft: ' + exc.message);}
           }
+          registerChatCheckpoint(id || chatModel.id, model, chatModel, () => sessions.get(id || chatModel.id), () => choices.get(model));
         });
         if (!choices.has(model)) {
           model.updateMetadata({to_persona:null});
@@ -69,10 +69,6 @@ export const preferredAIPlugin = {
         }
         return () => {alive = false;};
       }, [model, chatModel]);
-      useEffect(() => {
-        if (!chatId || !chatModel) return;
-        return registerCheckpoint(() => [chatId, snapshotChatInput(model, chatModel, sessions.get(chatId), choices.get(model))]);
-      }, [model, chatModel, chatId]);
       const session = chatId ? sessions.get(chatId) : null;
       useEffect(() => {
         if (!session) return;

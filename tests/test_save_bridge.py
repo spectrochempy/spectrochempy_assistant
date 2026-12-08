@@ -27,7 +27,7 @@ class Browser:
     def write_message(self, message):
         self.messages.append(message)
         if message['type'] == 'hello':
-            self.coordinator.receive(self, {'type':'hello', 'protocol':5})
+            self.coordinator.receive(self, {'type':'hello', 'protocol':6})
             return
         if not self.reply:
             return
@@ -276,4 +276,31 @@ def test_guarded_shutdown_stops_accepting_connections_without_an_await_gap():
         states = []
         coordinator.stop(result['ticket'], lambda: states.append((coordinator.job['phase'], set(coordinator.clients))))
         assert states == [('stopping', set())]
+    asyncio.run(scenario())
+
+
+def test_server_processing_guard_covers_unmounted_or_closed_chat_at_every_boundary():
+    from types import SimpleNamespace
+    async def scenario():
+        persona=SimpleNamespace(processing=True)
+        settings={'jupyter-ai':{'persona-managers':{'hidden-chat':SimpleNamespace(personas={'agent':persona})}}}
+        coordinator=backend.SaveCoordinator(ensure_idle=lambda:backend.ensure_ai_idle(settings))
+        with pytest.raises(RuntimeError,match='still running'):
+            await coordinator.save(save=False)
+        assert coordinator.job is None
+        persona.processing=False
+        prepared=await coordinator.save(save=False)
+        persona.processing=True
+        with pytest.raises(RuntimeError,match='still running'):
+            await coordinator.commit(prepared['ticket'])
+        persona.processing=False
+        await coordinator.commit(prepared['ticket'])
+        persona.processing=True
+        stopped=[]
+        with pytest.raises(RuntimeError,match='still running'):
+            coordinator.stop(prepared['ticket'],lambda:stopped.append(True))
+        assert not stopped
+        persona.processing=False
+        coordinator.stop(prepared['ticket'],lambda:stopped.append(True))
+        assert stopped==[True]
     asyncio.run(scenario())

@@ -312,7 +312,7 @@ def launch(root, *, no_browser=False, port=None):
             backup = root / "start.py.before-local-model-removal"
             if not backup.exists() and not backup.is_symlink():
                 shutil.copyfile(launcher, backup)
-            shutil.copyfile(Path(__file__).parent / "launcher.py", launcher)
+            launcher.write_text(previous.replace(retired_default, "--PersonaManager.default_persona_id="), encoding="utf-8")
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
         return subprocess.Popen(
             [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else [])],

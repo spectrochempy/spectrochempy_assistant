@@ -223,3 +223,21 @@ def test_launch_retires_managed_local_model_default_with_backup(tmp_path, monkey
     core.launch(tmp_path)
     assert (tmp_path/'start.py.before-local-model-removal').read_text() == previous
     assert 'LocalStudyPersona' not in (tmp_path/'start.py').read_text()
+
+
+def test_local_model_retirement_preserves_custom_launcher_environment_and_options(tmp_path,monkeypatch):
+    from scpy_installer import core
+    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
+    previous='"""Installed launcher, executed with the workspace\'s private Python."""\nimport os\nos.environ["MY_SCIENCE_PROFILE"]="custom"\narguments=["--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona", "--custom-option"]\n'
+    (tmp_path/'start.py').write_text(previous)
+    monkeypatch.setattr(core,'ensure_save_bridge',lambda root:None)
+    monkeypatch.setattr(core.subprocess,'Popen',lambda *args,**kwargs:None)
+    monkeypatch.delenv('MY_SCIENCE_PROFILE',raising=False)
+    core.launch(tmp_path)
+    changed=(tmp_path/'start.py').read_text()
+    assert changed==previous.replace('jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona','')
+    namespace={}
+    exec(compile(changed,str(tmp_path/'start.py'),'exec'),namespace)
+    assert os.environ['MY_SCIENCE_PROFILE']=='custom'
+    assert namespace['arguments']==['--PersonaManager.default_persona_id=','--custom-option']
+    assert (tmp_path/'start.py.before-local-model-removal').read_text()==previous

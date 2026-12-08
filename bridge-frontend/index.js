@@ -75,14 +75,14 @@ const plugin = {
     const tick = () => new Promise(resolve => setTimeout(resolve, 50));
     const message = async event => {
       const value = JSON.parse(event.data);
-      if (value.type === 'hello') {send({type:'hello', protocol:5}); return;}
+      if (value.type === 'hello') {send({type:'hello', protocol:6}); return;}
       if (value.type === 'cancel') { release(); return; }
       if (value.type === 'prepare') {
         job = value.id;
         acknowledged = false;
         freeze(value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
         await app.restored;
-        checkpointInputs();
+        await checkpointInputs(settings);
         await tick();
         await Promise.all([...contexts().values()].map(context => context.ready));
         const documents = [...contexts()].map(([path, context]) => ({path, dirty: context.model.dirty, writable: context.contentsModel?.writable === true}));
@@ -103,7 +103,7 @@ const plugin = {
         freeze('Documents saved. JupyterLab is restarting; editing is temporarily paused.');
       } else if (value.type === 'detach') {
         if ([...contexts().values()].some(context => context.model.dirty)) throw new Error('Save your document changes before restarting.');
-        const inputs = checkpointInputs();
+        const inputs = await checkpointInputs(settings);
         await restorer.save(app.shell.saveLayout());
         const url = new URL(window.location.href); url.searchParams.delete('token');
         url.searchParams.delete('scpy-restart');
