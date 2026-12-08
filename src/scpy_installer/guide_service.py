@@ -16,6 +16,8 @@ from jupyter_server.auth.decorator import authorized
 from jupyter_server.base.handlers import APIHandler
 from tornado import web
 
+from .study_files import study_documents
+
 BASE = Path(__file__).parent
 ASSETS = BASE / "workflow_guides" if (BASE / "workflow_guides").is_dir() else BASE / "assets/workflow_guides"
 
@@ -128,7 +130,8 @@ class GuideService:
             folder = self._study(study)
             _, copy = self._copy_path(folder, identifier)
             language = json.loads((folder / "study.json").read_text(encoding="utf-8")).get("language", "en")
-            context = f"Work in study `{study}`. Read its AGENTS.md and STUDY.md. Use {'French' if language == 'fr' else 'English'} for notebook explanations, unless I request another language.\n\n"
+            notes_name = study_documents(folder)["notes"]
+            context = f"Work in study `{study}`. Read its AGENTS.md and `{notes_name}`. Use {'French' if language == 'fr' else 'English'} for notebook explanations, unless I request another language.\n\n"
         else:
             context = "Ask which study or output location to use before creating files.\n\n"
         context += "Paths are relative to the Jupyter workspace root. Workspace prerequisite snapshot: " + check["reason"] + " Recheck before analysis.\n\n"
@@ -137,6 +140,8 @@ class GuideService:
             prompt = context + f"Read my adapted guide `{relative}` and its adjacent COMMON.md. My edits are the starting point; check their scientific assumptions and prerequisites.\n\n" + guide["prompt"]
         else:
             prompt = context + guide["prompt"] + "\n\nUse the following guide and shared guidance as context; they are source-checked, not executed or scientifically qualified for my data:\n\n" + view
+        if study:
+            prompt = prompt.replace("STUDY.md", notes_name)
         return {"id": identifier, "title": guide["title"], "markdown": view, "prompt": prompt,
                 "study_copy": copy.relative_to(self.studies.workspace).as_posix() if copy else None,
                 "content_version": catalog["content_version"], "prerequisites": check,

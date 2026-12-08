@@ -12,6 +12,7 @@ from tornado import web
 
 from .study_files import KIND
 from .study_files import create_study_files
+from .study_files import study_documents
 
 
 class StudyService:
@@ -35,16 +36,13 @@ class StudyService:
         if folder.is_symlink() or folder.resolve().parent != (self.workspace / "studies").resolve():
             raise ValueError("Study folder must stay inside this workspace")
         record = json.loads((folder / "study.json").read_text(encoding="utf-8"))
-        if not isinstance(record, dict) or record.get("kind") != KIND or record.get("notebook") != "analysis.ipynb" or not isinstance(record.get("title"), str):
+        if not isinstance(record, dict) or record.get("kind") != KIND or not isinstance(record.get("title"), str):
             raise ValueError("Study metadata is not recognized")
-        for name in ("study.json", "analysis.ipynb", "STUDY.md"):
-            path = folder / name
-            if path.is_symlink() or not path.is_file():
-                raise ValueError("Study document is missing or linked outside its folder")
+        documents = study_documents(folder, record)
         prefix = folder.relative_to(self.workspace).as_posix()
         mode = record.get("data_mode")
         return {"folder": prefix, "title": record["title"], "language": record.get("language", "en"),
-                "notebook": prefix + "/analysis.ipynb", "notes": prefix + "/STUDY.md",
+                "notebook": prefix + "/" + documents["notebook"], "notes": prefix + "/" + documents["notes"],
                 "data": prefix + "/data" if mode != "external-path" else None,
                 "data_mode": mode, "data_available": (folder / "data").is_dir() if mode != "external-path" else None}
 
@@ -79,6 +77,39 @@ class StudyService:
         folder = create_study_files(self.workspace, values["title"], packages, language=values.get("language", "en"),
                                     data_dir=values.get("data_dir") or None, link_data=values.get("link_data", True))
         return self._item(folder)
+
+    def directories(self, values):
+        """Browse server-side directories only; never read measurement files."""
+        self._root()
+        if not isinstance(values, dict) or set(values) - {"path"} or not isinstance(values.get("path", ""), str):
+            raise ValueError("Provide a directory path on the Jupyter server")
+        requested = Path(values.get("path") or str(Path.home())).expanduser()
+        if not requested.is_absolute():
+            raise ValueError("Use an absolute directory path on the Jupyter server")
+        path = requested.resolve(strict=True)
+        if not path.is_dir():
+            raise ValueError("Choose a directory, not a file")
+        folders = []
+        for child in path.iterdir():
+            try:
+                if child.is_dir():
+                    folders.append({"name": child.name, "path": str(child)})
+            except OSError:
+                continue
+        folders.sort(key=lambda item: item["name"].casefold())
+        return {"path": str(path), "parent": str(path.parent), "home": str(Path.home()),
+                "folders": folders[:1000], "truncated": len(folders) > 1000}
+
+
+class AssistantDirectoriesHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def post(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].directories, self.get_json_body())
+        except (OSError, ValueError):
+            raise web.HTTPError(400, "Cannot browse this folder. Check the server path and read permissions.") from None
+        self.finish(result)
 
 
 class AssistantStudiesHandler(APIHandler):

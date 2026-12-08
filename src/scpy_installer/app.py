@@ -35,6 +35,7 @@ from scpy_installer.startup import wait_for_jupyter
 from scpy_installer.studies import create_study
 from scpy_installer.studies import open_study
 from scpy_installer.study_dialog import study_dialog
+from scpy_installer.study_picker import study_picker
 
 
 def uninstall_candidate(installed, destination):
@@ -372,9 +373,10 @@ def graphical(smoke_test=False):
     def choose_study():
         folder = uninstall_candidate(None, destination.get())
         if folder:
-            selected = filedialog.askdirectory(title="Choose a study folder", initialdir=str(folder / "workspace/studies"), parent=window)
-            if selected:
-                launch_study(folder, Path(selected))
+            try:
+                study_picker(window, folder, lambda selected: launch_study(folder, selected), start_study)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("Open study", str(exc), parent=window)
 
     def launch_study(folder, selected):
         set_running(True)

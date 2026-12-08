@@ -39,7 +39,7 @@ def main():
         run([binary, "--new-study", root, "--study-title", "CI study", "--study-language", "fr", "--data-dir", source])
         run([python, "-c", "from pathlib import Path; import sys; from scpy_installer_save_bridge.assistant_service import StudyService; from scpy_installer_save_bridge.guide_service import GuideService; service=GuideService(StudyService(Path(sys.argv[1])/'workspace')); assert len(service.list()['guides']) == 24; result=service.adapt('general-import','studies/ci-study'); assert result['created']; print('Installed bridge and guides OK')", root])
         study = root / "workspace/studies/ci-study"
-        expected = {name: (study / name).read_bytes() for name in ("analysis.ipynb", "STUDY.md", "guides/general-import/guide.md")}
+        expected = {name: (study / name).read_bytes() for name in (study.name + ".ipynb", study.name + "-study.md", "guides/general-import/guide.md")}
         run([binary, "--uninstall", root, "--yes"])
         if original.read_bytes() != b"unique scientific input\n":
             raise RuntimeError("External input changed")

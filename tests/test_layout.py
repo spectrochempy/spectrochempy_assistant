@@ -235,3 +235,49 @@ def test_new_study_action_creates_and_opens_without_extension_restart(tmp_path, 
     graphical()
     if failures:
         raise failures[0]
+
+
+def test_open_study_action_selects_valid_study_and_reuses_jupyter(tmp_path, monkeypatch):
+    from scpy_installer import studies
+    from scpy_installer.study_files import create_study_files
+
+    root = tk.Tk()
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
+    monkeypatch.setattr(app, "default_root", lambda: tmp_path)
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / MARKER).write_text(json.dumps({"kind": KIND, "root": str(tmp_path), "id": "a" * 32, "status": "ready"}))
+    folder = create_study_files(tmp_path / "workspace", "Open me", [])
+    original = (folder / f"{folder.name}.ipynb").read_bytes()
+    monkeypatch.setattr(app, "inspect_extensions", lambda *args, **kwargs: {"packages": [], "plugins": [], "connectors": []})
+    server = [{"port": 8915, "token": "test-secret"}]
+    monkeypatch.setattr(app, "running_servers", lambda root: server)
+    monkeypatch.setattr("scpy_installer.restart.running_servers", lambda root: server)
+    monkeypatch.setattr("scpy_installer.core.launch", lambda *args, **kwargs: pytest.fail("Reuse the existing server"))
+    monkeypatch.setattr(app, "apply_change", lambda *args, **kwargs: pytest.fail("Opening a study must not restart JupyterLab"))
+    calls = []
+    monkeypatch.setattr(studies.webbrowser, "open", calls.append)
+    failures = []
+
+    def click():
+        next(w for w in descendants(root) if w.winfo_class() == "TButton" and w.cget("text") == "Open study...").invoke()
+        tree = next(w for w in descendants(root) if w.winfo_name() == "study_choices")
+        tree.selection_set("0")
+        root.update()
+        next(w for w in descendants(tree.winfo_toplevel()) if w.winfo_class() == "TButton" and w.cget("text") == "Open study").invoke()
+
+    def inspect():
+        try:
+            assert calls == ["http://127.0.0.1:8915/lab/tree/studies/open-me/open-me.ipynb?token=test-secret"]
+            assert (folder / f"{folder.name}.ipynb").read_bytes() == original
+            status = next(w for w in descendants(root) if w.winfo_name() == "progress_status")
+            assert "ready" in root.getvar(status.cget("textvariable"))
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            root.destroy()
+
+    root.after(200, click)
+    inspect_when(root, lambda: bool(calls) and "ready" in root.getvar(next(w for w in descendants(root) if w.winfo_name() == "progress_status").cget("textvariable")), inspect)
+    graphical()
+    if failures:
+        raise failures[0]

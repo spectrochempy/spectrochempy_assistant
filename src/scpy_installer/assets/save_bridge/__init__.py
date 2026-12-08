@@ -173,6 +173,7 @@ def _jupyter_server_extension_points():
 
 
 def _load_jupyter_server_extension(serverapp):
+    from .assistant_service import AssistantDirectoriesHandler
     from .assistant_service import AssistantStudiesHandler
     from .assistant_service import StudyService
     from .guide_service import AssistantGuidesHandler
@@ -185,6 +186,8 @@ def _load_jupyter_server_extension(serverapp):
     application.settings["scpy_study_service"] = StudyService(serverapp.root_dir)
     assistant_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "studies")
     application.add_handlers(".*$", [(assistant_prefix, AssistantStudiesHandler)])
+    directory_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "directories")
+    application.add_handlers(".*$", [(directory_prefix, AssistantDirectoriesHandler)])
     application.settings["scpy_guide_service"] = GuideService(application.settings["scpy_study_service"])
     guide_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "guides")
     application.add_handlers(".*$", [(guide_prefix + r"(?:/([a-z][a-z0-9-]*))?", AssistantGuidesHandler)])

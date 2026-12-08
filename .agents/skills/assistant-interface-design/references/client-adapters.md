@@ -5,7 +5,7 @@ points, not a requirement to change all clients together.
 
 ## Shared behavior and scientific ownership
 
-Reuse study_files.py, study metadata, STUDY.md, environment provenance and the
+Reuse study_files.py, study metadata, study notes, environment provenance and the
 bundled guide catalogue. Keep original data and adapted guides intact. Scientific
 processing remains in SpectroChemPy/plugins, using their public APIs; a host UI
 should not introduce a second implementation of an analysis.
@@ -42,8 +42,11 @@ Markdown untrusted. File-changing server requests retain authentication and
 workspace/study path validation.
 
 Fit the narrow sidebar rather than copying the desktop configurator into it.
-Study selection and the active notebook can diverge: make the target of an
-adapt/open/copy action clear. Open reference guides read-only; edit the study
+Selecting a study opens or reveals its notebook; changing the active study
+document updates the selector without reopening another document. Keep other
+tabs and unsaved edits intact. Resolve notebook and notes names from study.json
+(new studies use their slug; legacy analysis.ipynb and STUDY.md remain valid).
+Make the target of an adapt/open/copy action clear. Open reference guides read-only; edit the study
 copy. Copying an adapted request uses saved content and explains dirty-file
 blocking. Clipboard failure needs a usable fallback.
 

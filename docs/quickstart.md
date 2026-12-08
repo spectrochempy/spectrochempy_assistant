@@ -46,6 +46,13 @@ prompts may appear. Only run binaries from a source you trust.
 5. Click **Open SpectroChemPy Assistant**. A starting message remains visible while
    JupyterLab starts. The browser then opens the workspace.
 
+In the management screen, **Open study...** lists recognized studies belonging
+to the selected workspace. Choose the study, then click **Open study** (or
+double-click its row) to open its notebook. The dialog shows the workspace path;
+to use an existing study in another workspace, select that workspace first.
+If the list is empty, **New study...** creates one. Other folders and original
+data folders are not studies and are omitted from this list.
+
 The default profile is Python 3.13, SpectroChemPy 1.4.0 and JupyterLab 4.6.7.
 To try 1.5 development, select **Development (GitHub)** and the intended revision;
 inspect the resulting version and `SOURCE.json`. Development is not equivalent

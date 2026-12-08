@@ -9,12 +9,12 @@ from urllib.parse import urlencode
 
 from scpy_installer.core import read_installation
 from scpy_installer.management import inspect_extensions
-from scpy_installer.study_files import KIND
+from scpy_installer.study_files import study_documents
 from scpy_installer.study_files import create_study_files
 from scpy_installer.study_files import link_directory
 from scpy_installer.study_files import study_slug
 
-__all__ = ["create_study", "link_directory", "open_study", "read_study", "study_slug"]
+__all__ = ["create_study", "link_directory", "list_studies", "open_study", "read_study", "study_slug"]
 
 
 def _study_root(root):
@@ -39,10 +39,28 @@ def read_study(root, folder):
     folder = Path(folder).expanduser().resolve(strict=True)
     if folder.parent != studies.resolve():
         raise ValueError("Choose a study directly inside this workspace's studies folder")
-    metadata = json.loads((folder / "study.json").read_text(encoding="utf-8"))
-    if metadata.get("kind") != KIND or metadata.get("notebook") != "analysis.ipynb" or not (folder / "analysis.ipynb").is_file():
-        raise ValueError("This folder is not a recognized study")
+    study_documents(folder)
     return folder
+
+
+def list_studies(root):
+    """List recognized studies without following data links or editing files."""
+    _, directory = _study_root(root)
+    choices = []
+    skipped = 0
+    for candidate in sorted(directory.glob("*")):
+        if not candidate.is_dir():
+            continue
+        try:
+            if candidate.is_symlink():
+                raise ValueError("Linked study folder")
+            folder = read_study(root, candidate)
+            metadata = json.loads((folder / "study.json").read_text(encoding="utf-8"))
+            title = metadata.get("title")
+            choices.append({"folder": folder, "title": title if isinstance(title, str) and title.strip() else folder.name})
+        except (OSError, ValueError):
+            skipped += 1
+    return {"studies": choices, "skipped": skipped}
 
 
 def open_study(root, folder, *, no_browser=False, emit=print):
@@ -62,7 +80,7 @@ def open_study(root, folder, *, no_browser=False, emit=print):
     if not servers:
         raise RuntimeError("JupyterLab started but its local connection could not be found")
     server = servers[0]
-    path = (folder / "analysis.ipynb").relative_to(root / "workspace").as_posix()
+    path = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix()
     url = f"http://127.0.0.1:{server['port']}/lab/tree/" + quote(path, safe="/")
     if not no_browser:
         webbrowser.open(url + "?" + urlencode({"token": server["token"]}))
