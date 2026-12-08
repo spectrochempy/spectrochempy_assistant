@@ -20,7 +20,10 @@ It prepares these checks on Ubuntu 24.04, Windows 2022 and macOS 15:
    artifacts for inspection, not as a release.
 
 Separate jobs build Sphinx HTML with warnings treated as errors and rebuild the
-frontend from its npm lockfile. The manual **Full scientific profile** option
+frontend from its npm lockfile. An additional Linux job installs the optional AI
+profile from the bundled manifest and checks native MCP discovery, browser
+routing and configuration precedence without signing in or calling a model.
+The manual **Full scientific profile** option
 runs a native installer end-to-end on all three systems: private Python and
 scientific packages, starter execution in a fresh kernel, creation of a study
 with external data, guide availability, then uninstall with preservation checks.

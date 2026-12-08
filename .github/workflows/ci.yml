@@ -93,6 +93,34 @@ jobs:
           overwrite: true
           name: assistant-documentation
           path: docs/_build/html
+  ai-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install the optional AI profile for MCP contract tests
+        run: |
+          python - <<'PYTHON'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+          profile = json.loads(Path("src/scpy_installer/assets/profile.json").read_text())
+          subprocess.check_call([sys.executable, "-m", "pip", "install", ".[test]", *profile["ai"]])
+          PYTHON
+      - name: Require native AI routing dependencies
+        run: python -c "import jupyter_ai_persona_manager, jupyter_server_mcp, jupyterlab_commands_toolkit"
+      - name: Native MCP discovery and browser routing contracts (no model calls)
+        run: python -m pytest tests/test_mcp_connection.py tests/test_mcp_routing.py -q --junitxml=build/ai-contracts.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assistant-ai-contracts
+          path: build/ai-contracts.xml
+          if-no-files-found: warn
   frontend:
     runs-on: ubuntu-24.04
     steps:
