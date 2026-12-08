@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from scpy_installer.app import uninstall_candidate
+from scpy_installer.core import ASSETS
 from scpy_installer.core import KIND
 from scpy_installer.core import MARKER
 from scpy_installer.core import Installer
@@ -125,6 +126,9 @@ def test_linux_launcher_handles_spaces_quotes_and_percent(tmp_path, monkeypatch)
     desktop = (root / "Launch SpectroChemPy Assistant.desktop").read_text()
     assert "100%%" in desktop
     assert "Terminal=false" in desktop
+    icon_value = str(root / "bin/scpy.png").replace("\\", "\\\\")
+    assert f"Icon={icon_value}" in desktop
+    assert (root / "bin/scpy.png").read_bytes() == (ASSETS / "scpy.png").read_bytes()
 
 
 @pytest.mark.parametrize("system,filename", [

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
   workflow_dispatch:
     inputs:
       full-profile:
@@ -51,15 +52,14 @@ jobs:
           python scripts/check_installed.py dist build/wheel-env
       - name: Build native artifact
         run: python scripts/build.py --work-dir build/native --output dist
-      - name: Native GUI smoke (Linux)
+      - name: Package versioned release assets
+        run: python scripts/release.py package --dist dist --output release-assets --source-sha "$GITHUB_SHA"
+      - name: Shipped native GUI smoke (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a ./dist/SpectroChemPy-Assistant-linux-*.run --gui-smoke-test
-      - name: Native GUI smoke (Windows)
-        if: runner.os == 'Windows'
-        run: python scripts/run_native.py --gui-smoke-test
-      - name: Native GUI smoke (macOS)
-        if: runner.os == 'macOS'
-        run: python scripts/run_native.py --gui-smoke-test
+        run: xvfb-run -a python scripts/release.py smoke --input release-assets
+      - name: Shipped native GUI smoke (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: python scripts/release.py smoke --input release-assets
       - name: Full scientific profile (manual opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.full-profile
         run: python scripts/run_native.py --full-profile
@@ -67,10 +67,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: assistant-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            dist/
-            build/tests.xml
+          overwrite: true
+          name: assistant-build-${{ runner.os }}-${{ runner.arch }}
+          path: release-assets/
+          if-no-files-found: warn
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: assistant-tests-${{ runner.os }}-${{ runner.arch }}
+          path: build/tests.xml
           if-no-files-found: warn
   docs:
     runs-on: ubuntu-24.04
@@ -83,6 +90,7 @@ jobs:
       - run: python -m sphinx -W --keep-going -b html docs docs/_build/html
       - uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: assistant-documentation
           path: docs/_build/html
   frontend:

@@ -98,11 +98,18 @@ def write_launchers(root, installation_id, menu_shortcut):
         path.write_text("#!/bin/sh\nexec " + shlex.join(command) + "\n", encoding="utf-8")
         path.chmod(0o755)
     else:
+        icon = root / "bin/scpy.png"
+        if icon.parent.is_symlink() or icon.is_symlink():
+            raise ValueError("The launcher icon must remain in the managed workspace")
+        icon.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ASSETS / "scpy.png", icon)
+        icon_value = str(icon).replace("\\", "\\\\")
         content = (
             "[Desktop Entry]\nType=Application\nName=SpectroChemPy Assistant\n"
             "Comment=SpectroChemPy notebooks and optional AI assistance\n"
             f"Exec={desktop_exec(command)}\n"
-            "Icon=applications-science\nTerminal=false\nCategories=Science;\n"
+            f"Icon={icon_value}\nStartupWMClass=Spectrochempyassistant\n"
+            "Terminal=false\nCategories=Science;\n"
         )
         path = root / "Launch SpectroChemPy Assistant.desktop"
         path.write_text(content, encoding="utf-8")

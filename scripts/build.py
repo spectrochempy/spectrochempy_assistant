@@ -38,6 +38,10 @@ def main():
         "--add-data", f"{package / 'validation.py'}{os.pathsep}scpy_installer",
         str(root / "scripts" / "entrypoint.py"),
     ]
+    if sys.platform in {"win32", "darwin"}:
+        command.extend(["--icon", str(package / "assets/scpy.png")])
+    if sys.platform == "darwin":
+        command.extend(["--osx-bundle-identifier", "org.spectrochempy.assistant"])
     subprocess.run(command, cwd=root, check=True)
     if sys.platform.startswith("linux"):
         built = args.output / "SpectroChemPy-Assistant"

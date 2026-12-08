@@ -71,3 +71,9 @@ For manual commands, replace `<root>` by the installed workspace folder:
 Prefer the generated launcher or **Open SpectroChemPy Assistant** over a global `jupyter
 lab` command: the launcher supplies the private configuration and bundled panel.
 The configurator's own Python may differ from this scientific Python.
+
+The application window and generated Linux menu shortcut use the SpectroChemPy
+logo. Native Windows and macOS builds include the icon. Linux file managers may
+still show a generic executable icon for the .run file itself; this does not
+change the application or menu icon. Recreate an older pinned shortcut after
+installing this version if the desktop continues to show its cached old icon.

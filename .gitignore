@@ -11,3 +11,5 @@ bridge-frontend/node_modules/
 .local-state/
 .ruff_cache/
 docs/_build/
+
+release-assets/

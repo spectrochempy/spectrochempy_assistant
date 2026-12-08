@@ -53,7 +53,7 @@ def test_progress_log_and_actions_remain_visible(tmp_path, monkeypatch, width, h
     monkeypatch.setattr(app, "inspect_extensions", lambda *args, **kwargs: {"packages": [], "plugins": [], "connectors": []})
     monkeypatch.setattr(app, "running_servers", lambda root: [])
     root = tk.Tk()
-    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
     failures = []
 
     def inspect():
@@ -85,7 +85,7 @@ def test_progress_log_and_actions_remain_visible(tmp_path, monkeypatch, width, h
 @pytest.mark.parametrize("choice", ["save", "manual", None])
 def test_gui_routes_restart_confirmation_before_extension_change(tmp_path, monkeypatch, choice):
     root = tk.Tk()
-    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
     (tmp_path / MARKER).write_text(json.dumps({"kind": KIND, "root": str(tmp_path), "id": "a" * 32, "status": "ready"}))
     monkeypatch.setattr(app, "default_root", lambda: tmp_path)
     calls = []
@@ -126,7 +126,7 @@ def test_gui_routes_restart_confirmation_before_extension_change(tmp_path, monke
 
 def test_modes_show_only_their_own_actions(tmp_path, monkeypatch):
     root = tk.Tk()
-    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
     monkeypatch.setattr(app, "default_root", lambda: tmp_path)
     failures = []
 
@@ -161,7 +161,7 @@ def test_modes_show_only_their_own_actions(tmp_path, monkeypatch):
 
 def test_successful_creation_opens_management_dashboard(tmp_path, monkeypatch):
     root = tk.Tk()
-    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
     monkeypatch.setattr(app, "default_root", lambda: tmp_path)
     monkeypatch.setattr(app, "inspect_extensions", lambda *args, **kwargs: {"packages": [{"name": "SpectroChemPy", "version": "1.4.0"}, {"name": "jupyterlab", "version": "4.6.7"}], "plugins": [], "connectors": []})
     monkeypatch.setattr(app, "running_servers", lambda root: [])
@@ -204,7 +204,7 @@ def test_successful_creation_opens_management_dashboard(tmp_path, monkeypatch):
 
 def test_new_study_action_creates_and_opens_without_extension_restart(tmp_path, monkeypatch):
     root = tk.Tk()
-    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
     monkeypatch.setattr(app, "default_root", lambda: tmp_path)
     (tmp_path / MARKER).write_text(json.dumps({"kind": KIND, "root": str(tmp_path), "id": "a" * 32, "status": "ready"}))
     monkeypatch.setattr(app, "inspect_extensions", lambda *args, **kwargs: {"packages": [], "plugins": [], "connectors": []})

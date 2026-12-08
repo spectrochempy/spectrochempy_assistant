@@ -1,0 +1,61 @@
+name: Prepare private release draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag matching pyproject.toml (for example v0.1.0-alpha.1)
+        type: string
+        required: true
+        default: v0.1.0-alpha.1
+permissions:
+  contents: read
+concurrency:
+  group: assistant-private-release-draft
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate private repository, source and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python scripts/release.py validate --tag "$RELEASE_TAG" --source-sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+  validate:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+  draft:
+    needs: [guard, validate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: assistant-build-*
+          path: ${{ runner.temp }}/assistant-builds
+          merge-multiple: true
+      - name: Assemble and verify matching builds
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python scripts/release.py collect --tag "$RELEASE_TAG" --source-sha "$GITHUB_SHA" --input "$RUNNER_TEMP/assistant-builds" --output "$RUNNER_TEMP/assistant-release"
+      - name: Prepare draft and verify downloaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python scripts/release.py draft --tag "$RELEASE_TAG" --source-sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --input "$RUNNER_TEMP/assistant-release"

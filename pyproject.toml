@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spectrochempy-assistant"
-version = "0.1.0.dev0"
+version = "0.1.0a1"
 description = "Local SpectroChemPy configurator, JupyterLab Assistant and scientific guides"
 requires-python = ">=3.11"
 dependencies = ["uv==0.13.13"]
 
 [project.optional-dependencies]
-build = ["pyinstaller==6.22.0", "uv==0.13.13"]
+build = ["pyinstaller==6.22.0", "uv==0.13.13", "pillow==12.3.0"]
 docs = ["sphinx>=8,<9", "myst-parser>=4,<5", "pydata-sphinx-theme>=0.16,<0.17"]
 frontend = ["jupyterlab==4.6.7"]
 test = ["pytest>=8", "jupyter-server>=2.13,<3"]
