@@ -206,10 +206,14 @@ def prepare_draft(repo, directory, notes, version, tag, sha):
     names = {path.name for path in directory.iterdir()}
     if existing is not None and {item["name"] for item in existing["assets"]} - names:
         raise ValueError("The existing draft contains other assets; review it manually")
-    target = gh_json(["api", f"repos/{repo}/commits/{tag}"], missing=True)
-    if target is not None and target["sha"] != sha:
-        raise ValueError("The existing tag points to another commit; it will not be moved")
-    if target is None:
+    reference = gh_json(["api", f"repos/{repo}/git/ref/tags/{tag}"], missing=True)
+    if reference is not None:
+        # Resolve annotated tags through the commits API only after proving the
+        # ref exists; that API returns 422, rather than 404, for absent tags.
+        target = gh_json(["api", f"repos/{repo}/commits/{tag}"])
+        if target["sha"] != sha:
+            raise ValueError("The existing tag points to another commit; it will not be moved")
+    else:
         gh_json(["api", "--method", "POST", f"repos/{repo}/git/refs"], payload={"ref": "refs/tags/" + tag, "sha": sha})
     if existing is None:
         subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--draft", f"--prerelease={str(prerelease).lower()}",

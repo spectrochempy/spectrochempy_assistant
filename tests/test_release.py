@@ -134,6 +134,8 @@ def draft_backend(monkeypatch, bundle, *, private=True, existing=None, commit=No
             return views.pop(0)
         if arguments[-1] == f"repos/{REPO}":
             return {"full_name": REPO, "private": private, "archived": False}
+        if "/git/ref/tags/" in arguments[-1]:
+            return None if commit is None else {"object": {"type": "tag", "sha": "c" * 40}}
         if "/commits/" in arguments[-1]:
             return commit
         return {"ref": "refs/tags/" + TAG}
@@ -160,6 +162,20 @@ def test_only_private_draft_is_created_and_downloaded_assets_are_verified(bundle
     assert any(args[:3] == ["gh", "release", "download"] for args, _ in calls)
     payload = next(payload for _, payload in calls if payload is not None)
     assert payload == {"ref": "refs/tags/" + TAG, "sha": SHA}
+    assert any("/git/ref/tags/" in args[-1] for args, _ in calls)
+    assert not any("/commits/" in args[-1] for args, _ in calls)
+
+
+def test_existing_annotated_tag_resolves_commit_without_recreating_ref(bundle, monkeypatch):
+    calls, notes = draft_backend(monkeypatch, bundle, commit={"sha": SHA})
+    release.prepare_draft(REPO, bundle, notes, VERSION, TAG, SHA)
+    assert any("/commits/" in args[-1] for args, _ in calls)
+    assert not any(payload is not None for _, payload in calls)
+
+
+def test_absent_ref_is_recognized_from_real_api_status(monkeypatch):
+    monkeypatch.setattr(release.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"))
+    assert release.gh_json(["api", f"repos/{REPO}/git/ref/tags/{TAG}"], missing=True) is None
 
 
 def test_public_repository_is_refused_before_any_mutation(bundle, monkeypatch):
