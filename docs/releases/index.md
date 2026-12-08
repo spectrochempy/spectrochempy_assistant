@@ -5,6 +5,8 @@ Drafts are visible only to repository collaborators with the required access.
 
 ## Unreleased
 
+MCP connection repair: [PR #6](https://github.com/spectrochempy/spectrochempy_assistant/pull/6).
+
 - Discover the actual local Jupyter MCP port for each server process while
   retaining native chat/persona/browser routing. Preserve explicit AI settings
   and later command-line overrides; update managed configurations with a backup.
