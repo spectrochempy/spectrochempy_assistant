@@ -14,13 +14,33 @@ Configuration changes may require restarting JupyterLab. The dialog offers:
   confirmation. A busy kernel, save conflict, missing browser or failed save
   prevents the restart. Dirty raw-data documents are not saved automatically.
 - **I have saved - continue**: you take responsibility for saving; the
-  configurator continues without asking the browser to save.
+  configurator checks that open documents are clean, without asking the browser
+  to save. If something still needs saving, the change is refused.
 - **Cancel**: leave the configuration and server unchanged.
 
 The choice is made for each operation. JupyterLab's ordinary periodic autosave
-is independent. Before upgrading the configurator's bundled panel on an older
-workspace, save your work, use JupyterLab **File > Shut Down**, then reopen via
-**Open SpectroChemPy Assistant**. Closing a browser tab alone does not stop the server.
+is independent. Browser tabs can stay open: they briefly display a restart page,
+then return to the same JupyterLab workspaces with their notebook and chat tabs.
+The configurator waits until every connected Lab page has unloaded its old
+collaborative documents before stopping the server. It does not merge or
+deduplicate chat history. Unsent drafts, attachments and connector choices are
+restored without sending a message. A running AI reply or an unfinished chat
+message edit must be finished or cancelled first. Kernels restart; their Python
+variables are lost and cells are not rerun automatically.
+
+Draft recovery uses temporary files under the workspace's private
+`config/runtime/scpy-restart/` directory, scoped to the Jupyter user. They contain
+unsent inputs and picker choices, not chat histories, ACP session metadata or
+account credentials. Successfully restored receipts are removed. Interrupted
+recovery leaves its receipt available locally; keep runtime logs and recovery
+files private.
+
+Before upgrading the configurator's bundled panel on an older
+workspace, save your work, use JupyterLab **File > Shut Down**, close its browser
+tabs, then reopen via **Open SpectroChemPy Assistant**. The older bridge
+cannot perform the new handover, so this initial upgrade requires a manual
+shutdown. Later configuration restarts use the automatic handover. Closing a
+browser tab alone does not stop the server.
 
 ## Return to an earlier software state
 
@@ -51,7 +71,8 @@ not an in-place core upgrade.
 - **Wrong scientific version**: check sys.executable in the notebook and select
   the workspace's SpectroChemPy kernel.
 - **Save and continue blocked**: reopen the browser, finish/cancel running cells,
-  resolve file conflicts, save explicitly, then retry or cancel.
+  finish/stop AI replies, resolve file conflicts, save explicitly, then retry
+  or cancel. An older cached Assistant extension requires reloading every Lab tab.
 - **External data missing**: check mount permissions and config.local.json;
   the installer does not copy external measurements.
 - **AI executable works but chat fails**: inspect provider authentication and

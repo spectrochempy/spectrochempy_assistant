@@ -3,6 +3,9 @@
 import asyncio
 import json
 import secrets
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from jupyter_core.utils import ensure_async
 from jupyter_server.auth.decorator import authorized
@@ -15,11 +18,52 @@ from tornado import web
 from tornado.websocket import WebSocketHandler
 
 
+class RestartStore:
+    """Private, authenticated recovery of unsent inputs across server restarts."""
+    def __init__(self, directory):
+        self.directory = Path(directory)
+
+    def path(self, key):
+        if not isinstance(key, str) or len(key) != 32 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in key):
+            raise RuntimeError("Invalid restart receipt")
+        if self.directory.is_symlink():
+            raise RuntimeError("The restart recovery folder must not be a symbolic link")
+        path = self.directory / (key + ".json")
+        if path.is_symlink():
+            raise RuntimeError("Invalid restart recovery file")
+        return path
+
+    def save(self, record):
+        content = json.dumps(record, ensure_ascii=False).encode("utf-8")
+        if len(content) > 10 * 1024 * 1024:
+            raise RuntimeError("Unsent chat attachments are too large to preserve for restart; send or remove them first")
+        key = secrets.token_urlsafe(24)
+        path = self.path(key)
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(content)
+        return key
+
+    def load(self, key, owner):
+        try:
+            record = json.loads(self.path(key).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise RuntimeError("Restart receipt unavailable; reopen JupyterLab from the configurator") from None
+        if record.get("owner") != owner:
+            raise RuntimeError("This restart receipt belongs to a different Jupyter user")
+        return record
+
+
 class SaveCoordinator:
-    def __init__(self):
+    def __init__(self, store=None):
         self.clients = set()
         self.job = None
         self.lease = None
+        self.generation = secrets.token_urlsafe(24)
+        self.browser_ids = {}
+        self.protocols = {}
+        self.store = store
 
     def broadcast(self, value):
         for client in tuple(self.clients):
@@ -37,21 +81,28 @@ class SaveCoordinator:
             self.job = None
 
     def join(self, client):
+        self.browser_ids[client] = secrets.token_urlsafe(24)
+        self.protocols[client] = 0
         if self.job and self.job["phase"] == "committed":
-            client.close(1013, "JupyterLab is restarting")
+            client.write_message({"type": "detach", "id": self.job["id"], "browser": self.browser_ids[client]})
             return
         if self.job:
             self.cancel("A browser connected during saving; retry when all tabs are ready")
         self.clients.add(client)
-        client.write_message({"type": "hello", "protocol": 1})
+        client.write_message({"type": "hello", "protocol": 4})
 
     def leave(self, client):
         self.clients.discard(client)
-        if self.job and self.job["phase"] != "committed" and client in self.job["expected"]:
+        if self.job:
+            self.job["event"].set()
+        if self.job and self.job["phase"] not in {"detaching", "committed"} and client in self.job["expected"]:
             self.job["failure"] = "A browser disconnected before its saved state could be confirmed"
             self.job["event"].set()
 
     def receive(self, client, message):
+        if message.get("type") == "hello":
+            self.protocols[client] = message.get("protocol", 0)
+            return
         job = self.job
         if not job or message.get("id") != job["id"] or client not in job["expected"]:
             return
@@ -79,15 +130,17 @@ class SaveCoordinator:
                 raise RuntimeError(job["failure"])
         await asyncio.wait_for(ready(), timeout)
 
-    async def save(self, timeout=30):
+    async def save(self, timeout=30, *, save=True):
         if self.job:
             raise RuntimeError("Another save request is already in progress")
-        if not self.clients:
+        if not self.clients and save:
             raise RuntimeError("No JupyterLab browser can confirm saving. Open JupyterLab and retry, or save and close it manually.")
-        job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "failure": None, "event": asyncio.Event()}
+        if any(self.protocols.get(client) != 4 for client in self.clients):
+            raise RuntimeError("A browser is using an older Assistant extension. Save your documents and reload every JupyterLab browser tab, then retry.")
+        job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "parked": set(), "failure": None, "event": asyncio.Event()}
         self.job = job
         try:
-            self.broadcast({"type": "prepare", "id": job["id"]})
+            self.broadcast({"type": "prepare", "id": job["id"], "save": save})
             await self.wait(job, lambda: len(job["plans"]) == len(job["expected"]), timeout)
             paths = {}
             for client, documents in job["plans"].items():
@@ -97,6 +150,8 @@ class SaveCoordinator:
                         raise RuntimeError("A raw study data file has unsaved edits. Save or discard those edits manually before restarting.")
                     if document.get("dirty") and not document.get("writable"):
                         raise RuntimeError("An unsaved document is read-only; save it manually before restarting")
+                    if document.get("dirty") and not save:
+                        raise RuntimeError("A document still has unsaved changes. Save it or choose Save and continue.")
                     if document.get("writable"):
                         paths.setdefault(document["path"], []).append((client, bool(document.get("dirty"))))
             owners = {client: [] for client in job["expected"]}
@@ -118,12 +173,47 @@ class SaveCoordinator:
             self.cancel("Saving was not confirmed. No restart was performed.")
             raise
 
-    def commit(self, ticket):
+    async def commit(self, ticket, timeout=30):
         job = self.job
         if not job or job["id"] != ticket or job["phase"] != "saved" or job["failure"] or job["expected"] != self.clients:
             raise RuntimeError("The confirmed browser state changed; retry saving before restarting")
-        job["phase"] = "committed"
-        self.broadcast({"type": "committed", "id": job["id"]})
+        if self.lease:
+            self.lease.cancel()
+            self.lease = None
+        job["phase"] = "detaching"
+        try:
+            for client in job["expected"]:
+                client.write_message({"type": "detach", "id": job["id"], "browser": self.browser_ids[client]})
+            # Acknowledging a websocket message is not enough: the old Lab page
+            # must be unloaded, including its Yjs documents and RTC connections.
+            await self.wait(job, lambda: job["parked"] == job["expected"] and not (self.clients & job["expected"]), timeout)
+            job["phase"] = "committed"
+        except BaseException:
+            self.cancel("Browser detachment was not confirmed. No restart was performed.")
+            raise
+
+    def park(self, ticket, browser):
+        job = self.job
+        if not job or job["id"] != ticket or job["phase"] not in {"detaching", "committed"}:
+            raise RuntimeError("This restart was cancelled; return to JupyterLab")
+        matches = [client for client, identity in self.browser_ids.items() if identity == browser]
+        if not matches:
+            raise RuntimeError("Unknown browser restart receipt")
+        for client in matches:
+            if client in job["expected"]:
+                job["parked"].add(client)
+        job["event"].set()
+
+    def checkpoint(self, ticket, browser, record, owner, base):
+        job = self.job
+        if not self.store or not job or job["phase"] != "detaching" or job["id"] != ticket or browser not in self.browser_ids.values():
+            raise RuntimeError("This restart was cancelled; retry from the configurator")
+        if not isinstance(record, dict) or set(record) != {"url", "inputs"} or not isinstance(record["url"], str) or not isinstance(record["inputs"], dict):
+            raise RuntimeError("Invalid browser recovery record")
+        target = urlsplit(record["url"])
+        if target.scheme or target.netloc or not (target.path == base + "/lab" or target.path.startswith(base + "/lab/")):
+            raise RuntimeError("The restart return location must be inside this JupyterLab")
+        return self.store.save({**record, "owner": owner, "generation": self.generation, "ticket": ticket, "browser": browser})
 
 
 class SaveSocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
@@ -154,12 +244,22 @@ class SaveHandler(APIHandler):
         coordinator = self.settings["scpy_save_coordinator"]
         try:
             if action == "capabilities":
-                result = {"protocol": 2, "dirty_only": True, "protect_study_data": True}
+                result = {"protocol": 4, "dirty_only": True, "protect_study_data": True, "browser_detach": True}
             elif action == "save":
                 result = await coordinator.save()
+            elif action == "prepare-manual":
+                result = await coordinator.save(save=False)
             elif action == "commit":
-                coordinator.commit(self.get_json_body().get("ticket"))
+                await coordinator.commit(self.get_json_body().get("ticket"))
                 result = {"committed": True}
+            elif action == "park":
+                body = self.get_json_body()
+                coordinator.park(body.get("ticket"), body.get("browser"))
+                result = {"parked": True}
+            elif action == "checkpoint":
+                body = self.get_json_body()
+                key = coordinator.checkpoint(body.get("ticket"), body.get("browser"), body.get("record"), self.current_user.username, self.settings["base_url"].rstrip("/"))
+                result = {"checkpoint": key}
             else:
                 coordinator.cancel()
                 result = {"cancelled": True}
@@ -168,26 +268,83 @@ class SaveHandler(APIHandler):
         self.finish(result)
 
 
+class RestartStateHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    def get(self):
+        coordinator = self.settings["scpy_save_coordinator"]
+        self.set_header("Cache-Control", "no-store")
+        self.finish({"generation": coordinator.generation, "phase": coordinator.job["phase"] if coordinator.job else "idle"})
+
+
+class RestartPageHandler(JupyterHandler):
+    @web.authenticated
+    def get(self):
+        nonce = secrets.token_urlsafe(24)
+        base = url_path_join(self.settings["base_url"], "scpy-installer-save")
+        key = self.get_argument("checkpoint")
+        try:
+            record = self.settings["scpy_save_coordinator"].store.load(key, self.current_user.username)
+        except RuntimeError as exc:
+            raise web.HTTPError(409, str(exc)) from exc
+        config = {"base": base, "generation": record["generation"], "ticket": record["ticket"], "browser": record["browser"],
+                  "url": record["url"], "checkpoint": key}
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.set_header("Cache-Control", "no-store")
+        self.set_header("Content-Security-Policy", f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'")
+        page = Path(__file__).with_name("restart.html").read_text(encoding="utf-8")
+        self.finish(page.replace("__NONCE__", nonce).replace("__CONFIG__", json.dumps(config).replace("<", "\\u003c")))
+
+
+class RestartCheckpointHandler(APIHandler):
+    def record(self, key):
+        try:
+            return self.settings["scpy_save_coordinator"].store.load(key, self.current_user.username)
+        except RuntimeError as exc:
+            raise web.HTTPError(409, str(exc)) from exc
+
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    def get(self, key):
+        self.set_header("Cache-Control", "no-store")
+        self.finish({"inputs": self.record(key)["inputs"]})
+
+    @web.authenticated
+    @authorized(action="write", resource="contents")
+    def post(self, key):
+        self.record(key)
+        self.settings["scpy_save_coordinator"].store.path(key).unlink(missing_ok=True)
+        self.finish({"restored": True})
+
+
 def _jupyter_server_extension_points():
     return [{"module": "scpy_installer_save_bridge"}]
 
 
 def _load_jupyter_server_extension(serverapp):
+    from .assistant_service import AssistantAIPreferenceHandler
     from .assistant_service import AssistantDirectoriesHandler
     from .assistant_service import AssistantStudiesHandler
+    from .assistant_service import AssistantStudyChatHandler
     from .assistant_service import StudyService
     from .guide_service import AssistantGuidesHandler
     from .guide_service import GuideService
 
     application = serverapp.web_app
-    application.settings["scpy_save_coordinator"] = SaveCoordinator()
+    application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"))
     prefix = url_path_join(application.settings["base_url"], "scpy-installer-save")
-    application.add_handlers(".*$", [(prefix + r"/ws", SaveSocket), (prefix + r"/(save|commit|cancel|capabilities)", SaveHandler)])
+    application.add_handlers(".*$", [(prefix + r"/ws", SaveSocket), (prefix + r"/(save|prepare-manual|commit|checkpoint|park|cancel|capabilities)", SaveHandler),
+                                     (prefix + r"/restarting", RestartPageHandler), (prefix + r"/checkpoint/([A-Za-z0-9_-]{32})", RestartCheckpointHandler),
+                                     (prefix + r"/state", RestartStateHandler)])
     application.settings["scpy_study_service"] = StudyService(serverapp.root_dir)
     assistant_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "studies")
     application.add_handlers(".*$", [(assistant_prefix, AssistantStudiesHandler)])
+    chat_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "study-chat")
+    application.add_handlers(".*$", [(chat_prefix, AssistantStudyChatHandler)])
     directory_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "directories")
     application.add_handlers(".*$", [(directory_prefix, AssistantDirectoriesHandler)])
     application.settings["scpy_guide_service"] = GuideService(application.settings["scpy_study_service"])
     guide_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "guides")
     application.add_handlers(".*$", [(guide_prefix + r"(?:/([a-z][a-z0-9-]*))?", AssistantGuidesHandler)])
+    preference_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "ai-preference")
+    application.add_handlers(".*$", [(preference_prefix, AssistantAIPreferenceHandler)])

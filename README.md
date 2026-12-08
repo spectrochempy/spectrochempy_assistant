@@ -20,10 +20,8 @@ checks; guide availability does not establish scientific validity.
 
 - **Next:** install development versions of official plugins from a pinned GitHub
   revision or local sources, with dependency checks and rollback.
-- **Next:** remember the preferred AI agent/model and select it when opening chat;
-  make connection readiness and failures visible.
-- **Explore:** an optional local LLM for guide navigation, explanations and simple
-  requests, with opt-in startup and selected-guide context.
+- **Continue:** qualify preferred-connector persistence with real agent sessions
+  and improve connection readiness and failure guidance.
 - **Continue:** qualify scientific guides with executed examples and real agent
   trials; validate native installers on Windows and macOS.
 - **Later:** a VS Code study workflow, followed by a dedicated panel if useful;
@@ -31,7 +29,7 @@ checks; guide availability does not establish scientific validity.
 
 This roadmap is provisional, without release dates or promises. See the
 [detailed roadmap and acceptance checks](docs/roadmap.md). Development plugin
-installation, automatic chat selection and the local LLM are not implemented yet.
+installation is not implemented yet.
 
 ## Try it locally
 

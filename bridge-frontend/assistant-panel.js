@@ -162,7 +162,10 @@ export const assistantPlugin = {
     const open = element('button', 'scpy-assistant-primary', 'Open notebook');
     const notes = element('button', '', 'Open study notes');
     const data = element('button', '', 'Open data folder');
-    for (const button of [open, notes, data]) { button.type = 'button'; card.appendChild(button); }
+    const chat = element('button', '', 'Open study chat');
+    const copyContext = element('button', '', 'Copy study context');
+    for (const button of [open, notes, data, chat, copyContext]) { button.type = 'button'; card.appendChild(button); }
+    const chatHelp = element('p', 'scpy-assistant-muted'); card.appendChild(chatHelp);
     const studyBody = element('div', 'scpy-assistant-study-body');
     studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use the study notes for context, decisions and construction history.'));
     const tabs = element('div', 'scpy-assistant-tabs'); tabs.setAttribute('role', 'tablist');
@@ -239,6 +242,11 @@ export const assistantPlugin = {
           item.data_available ? (item.data_mode === 'local' ? 'Local data folder' : 'Linked original data') : 'Data folder unavailable: check the disk or link'}` : 'Create your first study or select one from the list.';
       open.disabled = notes.disabled = !item || busy;
       data.disabled = !item || !item.data || !item.data_available || busy;
+      const chatAvailable = app.commands.hasCommand('jupyterlab-chat:open');
+      chat.disabled = !item || !chatAvailable || busy;
+      copyContext.disabled = !item || busy;
+      chatHelp.textContent = chatAvailable ? 'One saved conversation per study, beside the notebook. Opening it does not send a message. Copy the study context when needed.' :
+        'Install the optional AI interface to enable study chats. You can still copy context for another AI client.';
       create.disabled = refresh.disabled = select.disabled = busy;
       renderGuide();
     };
@@ -298,6 +306,35 @@ export const assistantPlugin = {
     data.addEventListener('click', () => run(async () => {
       const item = selected(); if (item?.data) await app.commands.execute('filebrowser:go-to-path', {path: item.data});
       status.textContent = summary;
+    }));
+    const chatEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/study-chat';
+    chat.addEventListener('click', () => run(async () => {
+      const item = selected(); if (!item) return;
+      const result = await request('POST', {study:item.folder}, chatEndpoint);
+      await app.commands.execute('docmanager:open', {path:item.notebook});
+      const widget = manager.openOrReveal(result.path);
+      if (!widget) throw new Error('The study chat could not be opened.');
+      await widget.revealed;
+      widget.addClass('scpy-study-chat');
+      widget.fit();
+      if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
+      app.shell.activateById(widget.id);
+      app.shell.fit();
+      status.textContent = result.created ? 'Study chat created. Check the selected agent before sending a message.' : 'Study chat reopened. Its history was kept.';
+    }));
+    copyContext.addEventListener('click', () => run(async () => {
+      const item = selected(); if (!item) return;
+      const result = await request('GET', undefined, chatEndpoint + '?study=' + encodeURIComponent(item.folder));
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(result.context);
+        status.textContent = 'Study context copied. Paste it into the study chat; nothing was sent automatically.';
+      } catch (_) {
+        const body = new Widget({node:element('div')});
+        const text = document.createElement('textarea'); text.value = result.context; text.readOnly = true;
+        text.style.cssText = 'width:600px;max-width:70vw;height:260px;'; body.node.appendChild(text);
+        await showDialog({title:'Copy study context', body, buttons:[Dialog.okButton({label:'Close'})], focusNodeSelector:'textarea'});
+      }
     }));
     create.addEventListener('click', () => run(async () => {
       const directoryEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/directories';
@@ -362,11 +399,37 @@ export const assistantPlugin = {
       const item = context && inventory.find(item => context.path.startsWith(item.folder + '/'));
       if (item) {select.value = item.folder; render();}
     });
+    // currentChanged follows the main area only. A right-sidebar chat tab can
+    // change independently; sync once per visible chat, without reopening files.
+    let visibleStudyChat = null;
+    app.shell.layoutModified.connect(() => {
+      const widget = [...app.shell.widgets('right')].find(item => item.isVisible && item.hasClass('scpy-study-chat'));
+      const id = widget?.id || null;
+      if (id === visibleStudyChat) return;
+      visibleStudyChat = id;
+      const context = widget && manager.contextForWidget(widget);
+      const item = context && inventory.find(item => context.path.startsWith(item.folder + '/'));
+      if (item) {activeDocumentPath = context.path; select.value = item.folder; render();}
+    });
     app.shell.add(panel, 'left', {rank: 600});
     const command = 'scpy-assistant:show';
     app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(() => load());}});
     palette.addItem({command, category: 'SpectroChemPy'});
-    app.restored.then(() => run(() => load()));
+    app.restored.then(async () => {
+      await run(() => load());
+      // Restore existing study chat documents into the right sidebar without
+      // disposing them. Each document keeps its own input model and draft.
+      for (const widget of [...app.shell.widgets('main'), ...app.shell.widgets('right')]) {
+        const context = manager.contextForWidget(widget);
+        const item = context && inventory.find(item => context.path.startsWith(item.folder + '/') && context.path.endsWith('.chat'));
+        if (item) {
+          widget.addClass('scpy-study-chat'); widget.fit();
+          if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
+        }
+      }
+      const generalChat = [...app.shell.widgets('left')].find(widget => widget.id === 'JupyterlabChat:sidepanel');
+      if (generalChat?.isVisible) app.shell.activateById(panel.id);
+    });
     render();
   }
 };

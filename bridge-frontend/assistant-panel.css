@@ -52,3 +52,12 @@
 .scpy-assistant-muted[data-state="missing"], .scpy-assistant-muted[data-state="unchecked"] { color: var(--jp-warn-color0); }
 .scpy-reference-guide { padding: 24px 36px; overflow: auto; }
 .scpy-reference-guide > * { max-width: 1000px; }
+
+.scpy-ai-picker {display:flex;flex-wrap:wrap;gap:6px;max-width:100%;font-size:var(--jp-ui-font-size1);color:var(--jp-ui-font-color1);}
+.scpy-ai-picker select {max-width:100%;background:var(--jp-layout-color1);color:var(--jp-ui-font-color1);border:1px solid var(--jp-border-color1);border-radius:3px;padding:3px;}
+.scpy-ai-picker details {flex-basis:100%;}
+.scpy-ai-picker details label {display:block;margin:4px 0;}
+.scpy-ai-picker [role="status"] {flex-basis:100%;font-size:var(--jp-ui-font-size0);}
+
+/* Document layouts also set inline minimums: keep the chat readable. */
+.scpy-study-chat {min-width:320px !important;}

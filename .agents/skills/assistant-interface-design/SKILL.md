@@ -55,11 +55,11 @@ Do not label a queued launch as ready.
 
 For AI, distinguish installed executable, provider authentication, selected
 agent/model and a successful message. A --version check proves only local command
-availability. Remembering the preferred AI and offering a local LLM are roadmap
-items until implemented and tested. A future local-model flow should make the
-model/download and startup preference explicit, expose readiness and failure,
-and preserve the choice of a local or external backend. Do not silently switch
-to an external provider. Guide context does not train a model, and opening chat
+availability. The small local-model experiment was withdrawn after user trials;
+do not offer model downloads or revive it without an explicit new request.
+Remember an explicitly selected connector for later chats, show unavailability
+and preserve explicit choices in already-open chats. Never silently switch to
+another provider after failure. Guide context does not train a model, and opening chat
 does not execute a notebook.
 
 Preserve explicit save/restart choices: Save and continue, I have saved -

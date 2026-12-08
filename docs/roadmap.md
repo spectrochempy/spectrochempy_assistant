@@ -23,43 +23,14 @@ studies/data. External Git sources can follow after the official-plugin path.
 
 ## Next: choose AI once
 
-Remember a workspace's preferred installed agent/persona and model, then select
-it in new chats without a repeated manual choice. Distinguish executable
-availability, provider login and a successful model request. Preserve explicit
-user choices in existing chats. If the selected backend is unavailable, show
-that state and offer alternatives; do not silently send data to another provider.
-Verify behavior after restart and in a new browser session.
+The small local-model experiment has been withdrawn after user trials. Use the
+existing AI connectors instead; no local model is offered or downloaded.
 
-A Jupyternaut default model and a chat's selected ACP persona are different
-settings. The installed Jupyternaut exposes initial_language_model, but that
-alone does not select Codex/Claude/Mistral/OpenCode in every chat. Qualify against
-the pinned Jupyter AI/chat versions before choosing the implementation.
-
-## Explore: an optional local LLM
-
-Start with a small local model for finding a guide, explaining a step and
-helping phrase a request. Notebook editing/execution via tools is a separate
-capability to test, not an assumed property of a small conversational model.
-
-Candidate runtimes include an existing Ollama service or a private local
-OpenAI-compatible server. No runtime/model choice is finalized. Evaluate model
-licence, CPU/RAM/GPU support, download size, response time, context capacity and
-French/English quality before selecting a default. Installing the Assistant
-must not download a model automatically.
-
-The desired startup behavior is opt-in: start the configured local service,
-check readiness and open the preferred chat. Make common scientific guidance
-and a compact guide index available; add the selected guide and study adaptation
-when relevant. This supplies context, not model training. Loading all 24 full
-guides into every request is not a requirement. No notebook cells run on startup.
-
-Acceptance needs a named model/version and hardware, repeatable FR/EN trials,
-visible missing-model/startup errors, an option to disable autostart, and a
-check that a local-only session sends no requests to external model services.
-There is no local-model benchmark or authenticated model trial yet.
-
-References: [Jupyternaut configuration and Ollama](https://jupyter-ai.readthedocs.io/en/v3.0/users/jupyternaut/),
-[Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling).
+The native-chat adapter now remembers the last explicitly chosen persona for
+later chats and reloads, retaining each open chat's choice and exposing a missing
+persona without fallback. Model and contributed agent controls stay available.
+This is selection persistence, not a provider authentication check. Qualify real
+Codex/Claude/Mistral/OpenCode sessions separately from the offline UI fixtures.
 
 ## Continue: scientific and platform qualification
 

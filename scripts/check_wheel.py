@@ -20,6 +20,7 @@ def main():
             "scpy_installer/study_files.py", "scpy_installer/assistant_service.py",
             "scpy_installer/guide_service.py", base + "profile.json",
             base + "save_bridge/__init__.py",
+            base + "save_bridge/restart.html",
             base + "save_bridge/labextension/package.json",
             base + "workflow_guides/catalog.json", base + "workflow_guides/COMMON.md",
         }

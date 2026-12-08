@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Restarting SpectroChemPy Assistant</title>
+<style nonce="__NONCE__">
+body{background:#f6f7fa;color:#15364e;font:17px system-ui,sans-serif;max-width:620px;margin:15vh auto;padding:24px;line-height:1.6}h1{font-size:28px}button{font:inherit;padding:8px 16px;cursor:pointer}
+</style>
+<h1>Restarting JupyterLab</h1>
+<p>Your tabs will reopen here when the configuration change finishes.</p>
+<p id="status" role="status">Preparing a fresh connection…</p>
+<button id="retry">Check again</button>
+<script nonce="__NONCE__">
+const config=__CONFIG__;
+const status=document.getElementById('status');
+let busy=false;
+async function poll(){
+ if(busy)return;busy=true;
+ try{
+  const response=await fetch(config.base+'/state',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)throw new Error('Waiting for server authentication.');
+  const state=await response.json();
+  if(state.generation!==config.generation || state.phase==='idle'){
+   const target=new URL(config.url,location.origin);
+   target.searchParams.set('scpy-restart',config.checkpoint);
+   const base=config.base.slice(0,-'/scpy-installer-save'.length);
+   if(target.origin!==location.origin || !target.pathname.startsWith(base+'/lab'))throw new Error('Invalid saved tab location.');
+   location.replace(target.pathname+target.search+target.hash);return;
+  }
+  status.textContent='Configuration is being updated. Waiting for JupyterLab…';
+ }catch(error){status.textContent='Waiting for JupyterLab: '+error.message+' If this persists, check the configurator and its log.';}
+ finally{busy=false;}
+}
+async function park(){
+ try{
+  const xsrf=document.cookie.split('; ').find(value=>value.startsWith('_xsrf='));
+  await fetch(config.base+'/park',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-XSRFToken':xsrf?decodeURIComponent(xsrf.slice(6)):''},body:JSON.stringify({ticket:config.ticket,browser:config.browser})});
+ }catch(error){}
+ await poll();
+}
+document.getElementById('retry').onclick=poll;
+window.addEventListener('pageshow',park,{once:true});
+setInterval(poll,1000);
+</script></html>

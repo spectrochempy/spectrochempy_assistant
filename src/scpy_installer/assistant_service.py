@@ -3,6 +3,9 @@
 import asyncio
 import json
 import os
+import re
+import threading
+import uuid
 from importlib import metadata
 from pathlib import Path
 
@@ -19,6 +22,7 @@ class StudyService:
     def __init__(self, workspace):
         self.workspace = Path(workspace).resolve()
         self.creating = False
+        self.chat_lock = threading.Lock()
 
     def _root(self):
         root = self.workspace.parent
@@ -78,6 +82,42 @@ class StudyService:
                                     data_dir=values.get("data_dir") or None, link_data=values.get("link_data", True))
         return self._item(folder)
 
+    def preferred_ai(self, values=None):
+        self._root()
+        path = self.workspace.parent / "config" / "assistant-ai.json"
+        if not path.parent.resolve().is_relative_to(self.workspace.parent):
+            raise ValueError("AI preferences must stay inside this workspace")
+        if path.is_symlink():
+            raise ValueError("The AI preference file must not be a symbolic link")
+        if values is None:
+            if not path.exists():
+                return {"persona_id": None, "name": None}
+            values = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(values, dict) or set(values) != {"persona_id", "name"}
+                or not isinstance(values.get("persona_id"), str)
+                or len(values["persona_id"]) > 250
+                or not re.fullmatch(r"jupyter-ai-personas::[A-Za-z0-9_-]+::[A-Za-z0-9_]+", values["persona_id"])
+                or not isinstance(values.get("name"), str) or not 1 <= len(values["name"]) <= 100):
+            raise ValueError("Choose an installed AI persona; no account details are stored")
+        return {"persona_id": values["persona_id"], "name": values["name"]}
+
+    def remember_ai(self, values):
+        if values is None:
+            raise ValueError("Choose an installed AI persona")
+        with self.chat_lock:
+            result = self.preferred_ai(values)
+            path = self.workspace.parent / "config" / "assistant-ai.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.parent.resolve().is_relative_to(self.workspace.parent):
+                raise ValueError("AI preferences must stay inside this workspace")
+            temporary = path.with_name("assistant-ai-" + uuid.uuid4().hex + ".new")
+            try:
+                temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+            return result
+
     def directories(self, values):
         """Browse server-side directories only; never read measurement files."""
         self._root()
@@ -99,6 +139,97 @@ class StudyService:
         folders.sort(key=lambda item: item["name"].casefold())
         return {"path": str(path), "parent": str(path.parent), "home": str(Path.home()),
                 "folders": folders[:1000], "truncated": len(folders) > 1000}
+
+    def chat_context(self, study):
+        self._root()
+        if not isinstance(study, str) or "\\" in study:
+            raise ValueError("Choose an existing study from this workspace")
+        parts = study.split("/")
+        if len(parts) != 2 or parts[0] != "studies" or parts[1] in {"", ".", ".."}:
+            raise ValueError("Choose an existing study from this workspace")
+        folder = self.workspace / study
+        item = self._item(folder)
+        record = json.loads((folder / "study.json").read_text(encoding="utf-8"))
+        language = "French" if item["language"] == "fr" else "English"
+        context = (
+            f"Work in study `{study}` (relative to the Jupyter workspace root). "
+            f"Inside that study, read `AGENTS.md`, `study.json`, `{Path(item['notes']).name}` "
+            f"and `{Path(item['notebook']).name}` before making changes. "
+            f"For Jupyter tools, the full notebook path is `{item['notebook']}` and notes path is `{item['notes']}`. "
+            "If your working directory is already the study folder, use the document names without the study prefix.\n\n"
+            f"Use {language} for notebook explanations unless I request another language. "
+            "Keep raw measurements unchanged and preserve existing notebook content. "
+            "Use the study notes for decisions and construction history. "
+            "Check formats, units and scientific assumptions before choosing processing steps. "
+            "Keep this conversation focused on this study."
+        )
+        return {"path": study + "/" + folder.name + ".chat", "study": study,
+                "study_id": record["id"] if isinstance(record.get("id"), str) and record["id"] else study, "context": context}
+
+    def open_chat(self, study):
+        """Create one native chat on explicit request; never rewrite a history."""
+        with self.chat_lock:
+            result = self.chat_context(study)
+            path = self.workspace / result["path"]
+            if path.is_symlink():
+                raise ValueError("The study chat must not be a symbolic link")
+            created = False
+            try:
+                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                if not path.is_file() or path.is_symlink():
+                    raise ValueError("The chat path is not a regular file; nothing was overwritten") from None
+                try:
+                    history = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise ValueError("The existing chat is not recognized; nothing was overwritten") from None
+                if (not isinstance(history, dict) or not isinstance(history.get("messages"), list)
+                        or not all(isinstance(history.get(key), dict) for key in ("users", "attachments", "metadata"))):
+                    raise ValueError("The existing chat is not recognized; nothing was overwritten")
+                if (not all(isinstance(message, dict) and all(isinstance(message.get(key), str) for key in ("body", "id", "sender"))
+                            and isinstance(message.get("time"), (int, float)) for message in history["messages"])
+                        or not all(isinstance(user, dict) for user in history["users"].values())
+                        or ("id" in history["metadata"] and not isinstance(history["metadata"]["id"], str))):
+                    raise ValueError("The existing chat is not recognized; nothing was overwritten")
+                associated = history["metadata"].get("spectrochempy_study_id")
+                if associated is not None and associated != result["study_id"]:
+                    raise ValueError("This chat belongs to another study; nothing was changed")
+            else:
+                with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                    json.dump({"messages": [], "users": {}, "attachments": {},
+                               "metadata": {"id": uuid.uuid4().hex, "spectrochempy_study_id": result["study_id"]}},
+                              handle, indent=2)
+                    handle.write("\n")
+                created = True
+            return {**result, "created": created}
+
+
+class AssistantStudyChatHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def get(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].chat_context, self.get_argument("study", ""))
+        except (OSError, ValueError) as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        self.finish(result)
+
+    @web.authenticated
+    @authorized(action="write", resource="contents")
+    async def post(self):
+        if self.settings.get("chat_manager") is None:
+            raise web.HTTPError(409, "Jupyter Chat is not enabled. Install the AI interface and restart JupyterLab.")
+        values = self.get_json_body()
+        if not isinstance(values, dict) or set(values) != {"study"}:
+            raise web.HTTPError(400, "Choose one study to open its chat")
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].open_chat, values["study"])
+        except PermissionError as exc:
+            raise web.HTTPError(403, "The server cannot write this study chat") from exc
+        except (OSError, ValueError) as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        self.set_status(201 if result["created"] else 200)
+        self.finish(result)
 
 
 class AssistantDirectoriesHandler(APIHandler):
@@ -139,4 +270,24 @@ class AssistantStudiesHandler(APIHandler):
         finally:
             service.creating = False
         self.set_status(201)
+        self.finish(result)
+
+
+class AssistantAIPreferenceHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def get(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].preferred_ai)
+        except (OSError, ValueError) as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        self.finish(result)
+
+    @web.authenticated
+    @authorized(action="write", resource="contents")
+    async def post(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].remember_ai, self.get_json_body())
+        except (OSError, ValueError) as exc:
+            raise web.HTTPError(400, str(exc)) from exc
         self.finish(result)

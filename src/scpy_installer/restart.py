@@ -80,51 +80,54 @@ def _bridge_request(server, action, body=None):
         raise
 
 
-def save_before_restart(servers, *, emit=print):
+def save_before_restart(servers, *, emit=print, save=True):
     receipts = []
     try:
         for server in servers:
             capabilities = _bridge_request(server, "capabilities")
-            if capabilities.get("protocol", 0) < 2 or not capabilities.get("dirty_only") or not capabilities.get("protect_study_data"):
-                raise RuntimeError("Reopen JupyterLab with the updated installer once to protect linked study data")
+            if capabilities.get("protocol", 0) < 4 or not capabilities.get("browser_detach") or not capabilities.get("dirty_only") or not capabilities.get("protect_study_data"):
+                raise RuntimeError("Save and reopen JupyterLab with the updated installer once to protect linked study data and reconnect chats safely")
             with urllib.request.urlopen(urllib.request.Request(  # noqa: S310
                 f"http://127.0.0.1:{server['port']}/api/kernels", headers={"Authorization": "token " + server["token"]}
             ), timeout=2) as response:  # noqa: S310
                 if any(kernel.get("execution_state") == "busy" for kernel in json.load(response)):
                     raise RuntimeError("A notebook is still executing. Wait for it to finish before restarting.")
-            emit("Saving all open documents in JupyterLab...")
-            result = _bridge_request(server, "save")
+            emit("Saving all open documents in JupyterLab..." if save else "Checking saved documents without requesting a save...")
+            result = _bridge_request(server, "save" if save else "prepare-manual")
             if not result.get("saved") or not result.get("ticket"):
                 raise RuntimeError("JupyterLab did not confirm that all documents were saved")
-            receipts.append((server, result["ticket"]))
-        for server, ticket in receipts:
+            receipts.append((server, result["ticket"], result.get("clients", 0)))
+        for server, ticket, _ in receipts:
+            emit("Preparing browser tabs to reconnect without reusing old chat state...")
             _bridge_request(server, "commit", {"ticket": ticket})
+        return {server["port"]: count for server, _, count in receipts}
     except Exception as exc:
         for server in servers:
             with suppress(Exception):
                 _bridge_request(server, "cancel")
         raise RuntimeError(
-            f"Automatic saving was not confirmed: {exc}. JupyterLab and extensions were left unchanged. "
+            f"Safe restart preparation was not confirmed: {exc}. JupyterLab and extensions were left unchanged. "
             "If this workspace predates the save bridge, save and close JupyterLab once, "
             "then reopen it from the updated installer. Otherwise resolve any save dialog and retry."
         ) from exc
 
 
 def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, save_mode=None):
+    parked = {}
     if servers:
         if save_mode not in {"save", "manual"}:
             raise ValueError("Choose whether to save documents or confirm that you already saved them")
         if save_mode == "save":
-            save_before_restart(servers, emit=emit)
+            parked = save_before_restart(servers, emit=emit) or {}
         else:
             emit("You confirmed your work is saved. No document save was requested.")
+            parked = save_before_restart(servers, emit=emit, save=False) or {}
         try:
             stop_servers(root, servers, emit=emit)
         except Exception:
-            if save_mode == "save":
-                for server in servers:
-                    with suppress(Exception):
-                        _bridge_request(server, "cancel")
+            for server in servers:
+                with suppress(Exception):
+                    _bridge_request(server, "cancel")
             raise
     emit("Applying extension changes...")
     failure = None
@@ -136,10 +139,11 @@ def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, s
     if servers:
         emit("Starting JupyterLab after the extension changes...")
         try:
-            started = time.time()
-            process = launch(root, no_browser=no_browser, port=servers[0]["port"])
-            wait_for_jupyter(root, process, started)
-            emit("JupyterLab has restarted. Reopen your saved notebooks.")
+            for server in servers:
+                started = time.time()
+                process = launch(root, no_browser=no_browser or bool(parked.get(server["port"])), port=server["port"])
+                wait_for_jupyter(root, process, started)
+            emit("JupyterLab has restarted. Your open browser tabs will reconnect automatically.")
         except Exception as restart_error:
             if failure:
                 raise RuntimeError(f"Extension change failed: {failure}\nJupyterLab restart also failed: {restart_error}") from restart_error

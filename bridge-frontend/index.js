@@ -1,13 +1,20 @@
+import { preferredAIPlugin } from './preferred-ai';
 import { assistantPlugin } from './assistant-panel';
+import { showErrorMessage } from '@jupyterlab/apputils';
+import { ServerConnection } from '@jupyterlab/services';
 import { IDocumentManager } from '@jupyterlab/docmanager';
+import { ILayoutRestorer } from '@jupyterlab/application';
+import { checkpointInputs, loadRestartInputs } from './restart-state';
 
 const plugin = {
   id: 'scpy-installer-save-bridge:plugin',
   autoStart: true,
-  requires: [IDocumentManager],
-  activate: (app, manager) => {
+  requires: [IDocumentManager, ILayoutRestorer],
+  activate: (app, manager, restorer) => {
     const settings = app.serviceManager.serverSettings;
     const socketURL = settings.wsUrl.replace(/\/$/, '') + '/scpy-installer-save/ws';
+    const restartBase = settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save';
+    void loadRestartInputs(settings).catch(error => showErrorMessage('Restore unsent drafts',error));
     let socket;
     let job = null;
     let overlay = null;
@@ -18,7 +25,7 @@ const plugin = {
     const observed = new Set();
     const contexts = () => {
       const found = new Map();
-      for (const widget of app.shell.widgets('main')) {
+      for (const widget of ['main', 'left', 'right'].flatMap(area => [...app.shell.widgets(area)])) {
         const context = manager.contextForWidget(widget);
         if (context && !found.has(context.path)) {
           found.set(context.path, context);
@@ -68,13 +75,14 @@ const plugin = {
     const tick = () => new Promise(resolve => setTimeout(resolve, 50));
     const message = async event => {
       const value = JSON.parse(event.data);
-      if (value.type === 'hello') return;
+      if (value.type === 'hello') {send({type:'hello', protocol:4}); return;}
       if (value.type === 'cancel') { release(); return; }
       if (value.type === 'prepare') {
         job = value.id;
         acknowledged = false;
-        freeze('Saving open documents before restarting JupyterLab...');
+        freeze(value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
         await app.restored;
+        checkpointInputs();
         await tick();
         await Promise.all([...contexts().values()].map(context => context.ready));
         const documents = [...contexts()].map(([path, context]) => ({path, dirty: context.model.dirty, writable: context.contentsModel?.writable === true}));
@@ -93,27 +101,27 @@ const plugin = {
         acknowledged = true;
         send({type: 'saved', id: job});
         freeze('Documents saved. JupyterLab is restarting; editing is temporarily paused.');
-      } else if (value.type === 'committed' && job === value.id) {
+      } else if (value.type === 'detach') {
+        if ([...contexts().values()].some(context => context.model.dirty)) throw new Error('Save your document changes before restarting.');
+        const inputs = checkpointInputs();
+        await restorer.save(app.shell.saveLayout());
+        const url = new URL(window.location.href); url.searchParams.delete('token');
+        url.searchParams.delete('scpy-restart');
+        const response = await ServerConnection.makeRequest(restartBase+'/checkpoint', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ticket:value.id, browser:value.browser, record:{url:url.pathname+url.search+url.hash, inputs}})}, settings);
+        const receipt = await response.json();
+        if (!response.ok) throw new Error(receipt.message || 'The unsent drafts could not be preserved.');
         committed = true;
-        freeze('Documents saved. JupyterLab is restarting...');
+        // A neutral page unloads the old Yjs documents. Keeping the Lab app alive
+        // across the restart can merge stale RTC state into the new server.
+        window.location.replace(restartBase + '/restarting?checkpoint=' + encodeURIComponent(receipt.checkpoint));
       }
     };
     const connect = () => {
       socket = new WebSocket(socketURL);
       socket.onmessage = event => message(event).catch(error => send({type: 'error', id: job, message: error.message}));
       socket.onclose = event => {
-        if (event.code === 1013) { job = 'restarting'; committed = true; }
-        if (committed) {
-          freeze('Documents saved. Waiting for JupyterLab to restart...');
-          const poll = async () => {
-            try {
-              const response = await fetch(settings.baseUrl + 'api/status', {credentials:'same-origin'});
-              if (response.ok) { window.location.reload(); return; }
-            } catch (_) { }
-            reconnect = setTimeout(poll, 1000);
-          };
-          reconnect = setTimeout(poll, 1000);
-        } else {
+        if (!committed) {
           release();
           reconnect = setTimeout(connect, 2000);
         }
@@ -123,4 +131,4 @@ const plugin = {
     connect();
   }
 };
-export default [plugin, assistantPlugin];
+export default [plugin, preferredAIPlugin, assistantPlugin];

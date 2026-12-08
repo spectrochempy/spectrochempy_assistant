@@ -5,6 +5,18 @@ Drafts are visible only to repository collaborators with the required access.
 
 ## Unreleased
 
+- Confirm browser detachment before configuration restarts, then restore the
+  same tabs and unsent chat drafts without replaying messages. Upgrading an
+  older save bridge requires one manual shutdown first.
+
+- Study chats open beside their notebook in the sidebar. The general chat is
+  hidden at startup, with manual access preserved.
+- Remember the last selected AI connector for later chats and reloads. The small
+  local-model experiment has been withdrawn.
+
+- Open a persistent native conversation for each study and copy its context
+  without sending an automatic message. Existing conversations remain intact.
+
 Study workflow improvements: [PR #4](https://github.com/spectrochempy/spectrochempy_assistant/pull/4).
 
 - Choose recognized studies in the configurator instead of browsing arbitrary

@@ -211,3 +211,15 @@ def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name)
     command += ' ""%SCP_TEST_LAUNCHER%""'
     subprocess.run(command, env=env, check=True, timeout=30, capture_output=True)
     assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"
+
+
+def test_launch_retires_managed_local_model_default_with_backup(tmp_path, monkeypatch):
+    from scpy_installer import core
+    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
+    previous = '\"\"\"Installed launcher, executed with the workspace\'s private Python.\"\"\"\n' + '--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona\n'
+    (tmp_path/'start.py').write_text(previous)
+    monkeypatch.setattr(core, 'ensure_save_bridge', lambda root: None)
+    monkeypatch.setattr(core.subprocess, 'Popen', lambda *args, **kwargs: None)
+    core.launch(tmp_path)
+    assert (tmp_path/'start.py.before-local-model-removal').read_text() == previous
+    assert 'LocalStudyPersona' not in (tmp_path/'start.py').read_text()

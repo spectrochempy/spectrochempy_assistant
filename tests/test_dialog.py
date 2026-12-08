@@ -3,6 +3,7 @@
 import gc
 import os
 import sys
+import time
 import tkinter as tk
 from tkinter import font
 
@@ -312,8 +313,16 @@ def test_restart_choice_dialog_escape_is_cancel(window):
     calls = []
     dialog = restart_choice_dialog(window, calls.append)
     dialog.focus_force()
-    window.update()
-    dialog.event_generate("<Escape>")
+    deadline = time.monotonic() + 5
+    focused = None
+    while time.monotonic() < deadline:
+        window.update()
+        focused = dialog.focus_get()
+        if focused is not None and focused.winfo_toplevel() == dialog:
+            break
+        time.sleep(.01)
+    assert focused is not None and focused.winfo_toplevel() == dialog, 'The test display did not grant keyboard focus'
+    dialog.event_generate("<Escape>", when="tail")
     window.update()
     assert calls == [None]
 
