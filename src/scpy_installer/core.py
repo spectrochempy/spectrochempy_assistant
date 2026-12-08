@@ -304,6 +304,9 @@ class Installer(CommandRunner):
 def launch(root, *, no_browser=False, port=None):
     root = Path(root).resolve()
     ensure_save_bridge(root)
+    from scpy_installer.mcp_connection import ensure_workspace_config
+
+    ensure_workspace_config(root)
     launcher = root / "start.py"
     if launcher.is_file() and not launcher.is_symlink():
         previous = launcher.read_text(encoding="utf-8")

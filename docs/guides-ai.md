@@ -50,3 +50,22 @@ interface. Requests need not match a fixed sentence. Guides are editable startin
 points, not a restriction to a closed list of scenarios. A coding agent needs
 appropriate Jupyter editing/execution tools to actually build and execute cells;
 copying a request alone performs no notebook processing.
+
+## If the chat cannot see the open notebook
+
+The notebook displayed in JupyterLab may contain unsaved changes that a generic
+filesystem read cannot see. Use the Jupyter notebook tools to inspect its live
+content. A starter notebook found on disk does not prove that the open notebook
+is empty. Saving remains your choice; the Assistant does not silently save it.
+
+The managed configuration discovers the actual MCP port for that Jupyter
+process, including when several servers share one workspace. The native HTTP
+connection retains chat/persona identity so commands target the originating
+browser tab. Opening a guide does not establish this connection. Explicit custom
+`PersonaManager.builtin_mcp_servers` and persona-manager class settings are preserved.
+
+After updating the Assistant, close and reopen JupyterLab through the configurator
+to apply the connection configuration. Already running agent sessions retain
+their original tools; refresh the agent session after reopening. If tools remain
+unavailable, inspect `logs/jupyter.log` for MCP startup/connection errors rather
+than changing the notebook or repeating a scientific treatment.
