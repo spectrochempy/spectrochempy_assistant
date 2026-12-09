@@ -182,6 +182,17 @@ class ActiveContextService:
                     "id": identifier,
                     "title": guide["title"],
                     "guide": text,
+                    "adaptation": {
+                        "guide_path": adapted.relative_to(self.guides.studies.workspace).as_posix(),
+                        "common_path": (adapted.parent / "COMMON.md")
+                        .relative_to(self.guides.studies.workspace)
+                        .as_posix(),
+                        "shared_guidance": (adapted.parent / "COMMON.md").read_text(
+                            encoding="utf-8"
+                        ),
+                    }
+                    if adapted
+                    else None,
                     "steps": clean,
                     "workflow": guide.get("workflow"),
                     "requirements": guide["requirements"],

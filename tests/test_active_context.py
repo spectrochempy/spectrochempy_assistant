@@ -261,3 +261,27 @@ def test_ambiguous_live_datasets_are_context_not_a_forced_selection(context):
     result = service.assemble("studies/nmr", snapshot)
     assert result["dataset_variable"] is None
     assert result["dataset_selection"] == {"status": "ambiguous", "candidates": ["fid", "spectrum"]}
+
+
+def test_multiple_adaptations_keep_their_distinct_shared_guidance(context):
+    service, snapshot = context
+    study = "studies/nmr"
+    for index, identifier in enumerate(["nmr-open", "nmr-fid1d"]):
+        service.guides.adapt(identifier, study)
+        _, adapted = service.guides._copy_path(service.guides._study(study), identifier)
+        (adapted.parent / "COMMON.md").write_text(f"Unique acquisition calibration {index}")
+    _, bundled, bundled_path = service.guides._guide("general-import")
+    snapshot["guides"].append(
+        {
+            "id": "general-import",
+            "steps": [{"text": text, "enabled": True} for text in bundled["steps"]],
+        }
+    )
+    result = service.assemble(study, snapshot)
+    for index, guide in enumerate(result["guides"][:2]):
+        assert guide["adaptation"]["shared_guidance"] == f"Unique acquisition calibration {index}"
+        assert guide["adaptation"]["common_path"].endswith(f"/{guide['id']}/COMMON.md")
+        assert guide["adaptation"]["guide_path"].endswith(f"/{guide['id']}/guide.md")
+    assert result["shared_guidance"] == (service.guides.assets / "COMMON.md").read_text()
+    assert result["guides"][2]["adaptation"] is None
+    assert result["guides"][2]["guide"] == bundled_path.read_text()

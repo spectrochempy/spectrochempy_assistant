@@ -173,3 +173,42 @@ def test_automatic_preference_can_be_saved_without_touching_packages(workspace):
     updates.save_automatic_updates(workspace, False)
     assert json.loads((workspace / core.MARKER).read_text())["auto_update_latest"] is False
     assert (workspace / "workspace/analysis.ipynb").read_bytes() == before
+
+
+def test_unchanged_selected_latest_core_is_not_re_resolved_from_index(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    marker = json.loads((workspace / core.MARKER).read_text())
+    marker["scientific_channels"] = {
+        "spectrochempy": {"channel": "latest", "revision": "a" * 40, "version": "1.0.0"}
+    }
+    (workspace / core.MARKER).write_text(json.dumps(marker))
+    monkeypatch.setattr(
+        updates, "master_revision", lambda repo: "a" * 40 if repo == updates.CORE_REPO else "b" * 40
+    )
+    built = []
+
+    def build(root, name, revision, *args):
+        built.append(name)
+        return root / "new-nmr.whl", {"channel": "latest", "revision": revision, "version": "0.2.0"}
+
+    monkeypatch.setattr(updates, "_build", build)
+    updates.update_scientific(
+        workspace,
+        {"spectrochempy": {"channel": "latest"}, "spectrochempy-nmr": {"channel": "latest"}},
+        uv="uv",
+        emit=lambda text: None,
+    )
+    assert built == ["spectrochempy-nmr"]
+    assert "spectrochempy==1.0.0" in (workspace / "checks/scientific-constraints.txt").read_text()
+    install = next(call for call in calls if "install" in call and "--dry-run" not in call)
+    upgrades = [
+        install[index + 1] for index, value in enumerate(install) if value == "--upgrade-package"
+    ]
+    reinstalls = [
+        install[index + 1] for index, value in enumerate(install) if value == "--reinstall-package"
+    ]
+    assert upgrades == reinstalls == ["spectrochempy-nmr"]
+    record = json.loads((workspace / core.MARKER).read_text())["scientific_channels"][
+        "spectrochempy"
+    ]
+    assert record["revision"] == "a" * 40 and record["version"] == "1.0.0"

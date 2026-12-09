@@ -12,7 +12,6 @@ from email.parser import Parser
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from packaging.version import InvalidVersion, Version
 
 from scpy_installer.core import MARKER, CommandRunner, read_installation, uv_binary
 from scpy_installer.launcher import python_path, workspace_environment
@@ -52,6 +51,8 @@ def _json(url):
 
 
 def published_version(package, channel):
+    from packaging.version import InvalidVersion, Version
+
     data = _json(f"https://pypi.org/pypi/{package}/json")
     candidates = []
     for value, files in data["releases"].items():
@@ -96,6 +97,8 @@ def policies(manifest):
 
 
 def check_updates(root, selections=None, *, inventory=None, emit=lambda text: None):
+    from packaging.version import Version
+
     root, manifest = read_installation(root)
     inventory = inventory or inspect_extensions(root, emit=emit)
     installed = {normalize(item["name"]): item["version"] for item in inventory["packages"]}
@@ -346,6 +349,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emi
                 raise ValueError("; ".join(row["title"] + ": " + row["error"] for row in failures))
             records = policies(manifest)
             requests, downloaded = [], {}
+            changed_names = {row["package"] for row in status["components"] if row["needs_update"]}
             for row in status["components"]:
                 name = row["package"]
                 if not row["needs_update"]:
@@ -380,7 +384,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emi
                     "".join(
                         f"{item['name']}=={item['version']}\n"
                         for item in inventory["packages"]
-                        if normalize(item["name"]) in protected - set(selections)
+                        if normalize(item["name"]) in protected - changed_names
                     ),
                     encoding="utf-8",
                 )
@@ -394,7 +398,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emi
                     "--constraint",
                     constraints,
                 ]
-                for name in selections:
+                for name in changed_names:
                     command.extend(["--upgrade-package", name, "--reinstall-package", name])
                 command.extend(requests)
                 runner.run_command([*command, "--dry-run"], env)
