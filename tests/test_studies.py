@@ -25,7 +25,7 @@ def workspace(tmp_path, monkeypatch):
 def test_study_has_notebook_context_versions_and_separate_results(workspace, language, heading):
     folder = studies.create_study(workspace, "Étude polymères", language=language)
     assert folder.name == "etude-polymeres"
-    notebook = json.loads((folder / f"{folder.name}.ipynb").read_text())
+    notebook = json.loads((folder / f"{folder.name}.ipynb").read_text(encoding="utf-8"))
     assert notebook["metadata"]["kernelspec"]["name"] == "spectrochempy"
     assert [cell["cell_type"] for cell in notebook["cells"]] == ["markdown", "code"]
     assert notebook["cells"][0]["source"] == "# Étude polymères\n"

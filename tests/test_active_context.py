@@ -282,6 +282,6 @@ def test_multiple_adaptations_keep_their_distinct_shared_guidance(context):
         assert guide["adaptation"]["shared_guidance"] == f"Unique acquisition calibration {index}"
         assert guide["adaptation"]["common_path"].endswith(f"/{guide['id']}/COMMON.md")
         assert guide["adaptation"]["guide_path"].endswith(f"/{guide['id']}/guide.md")
-    assert result["shared_guidance"] == (service.guides.assets / "COMMON.md").read_text()
+    assert result["shared_guidance"] == (service.guides.assets / "COMMON.md").read_text(encoding="utf-8")
     assert result["guides"][2]["adaptation"] is None
-    assert result["guides"][2]["guide"] == bundled_path.read_text()
+    assert result["guides"][2]["guide"] == bundled_path.read_text(encoding="utf-8")
