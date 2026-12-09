@@ -379,6 +379,7 @@ def _load_jupyter_server_extension(serverapp):
     from .assistant_service import StudyService
     from .guide_service import AssistantGuidesHandler
     from .guide_service import GuideService
+    from .active_context import ActiveContextService, AssistantContextHandler
 
     application = serverapp.web_app
     application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"), lambda: ensure_ai_idle(application.settings))
@@ -396,6 +397,8 @@ def _load_jupyter_server_extension(serverapp):
     application.add_handlers(".*$", [(directory_prefix, AssistantDirectoriesHandler)])
     application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "selected-data"), AssistantSelectedDataHandler)])
     application.settings["scpy_guide_service"] = GuideService(application.settings["scpy_study_service"])
+    application.settings["scpy_active_context"] = ActiveContextService(application.settings["scpy_guide_service"])
+    application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "active-context"), AssistantContextHandler)])
     guide_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "guides")
     application.add_handlers(".*$", [(guide_prefix + r"(?:/([a-z][a-z0-9-]*))?", AssistantGuidesHandler)])
     preference_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "ai-preference")

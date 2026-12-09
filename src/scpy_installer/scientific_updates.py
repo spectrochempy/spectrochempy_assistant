@@ -1,0 +1,498 @@
+"""Traceable scientific channels, startup checks and reversible batch updates."""
+
+import hashlib
+import json
+import os
+import re
+import uuid
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
+from email.parser import Parser
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from packaging.version import InvalidVersion, Version
+
+from scpy_installer.core import MARKER, CommandRunner, read_installation, uv_binary
+from scpy_installer.launcher import python_path, workspace_environment
+from scpy_installer.management import _environment, inspect_extensions, normalize
+from scpy_installer.plugins import OFFICIAL
+from scpy_installer.private_git import ensure_git
+
+CORE_REPO = "https://github.com/spectrochempy/spectrochempy.git"
+SOURCES = {
+    "spectrochempy": {
+        "title": "SpectroChemPy",
+        "repository": CORE_REPO,
+        "subdirectory": "",
+        "namespace": None,
+    },
+    **{
+        info["package"]: {
+            "title": info["title"],
+            "repository": "https://github.com/spectrochempy/spectrochempy_nmr.git"
+            if name == "nmr"
+            else CORE_REPO,
+            "subdirectory": "" if name == "nmr" else "plugins/" + info["package"],
+            "namespace": name,
+        }
+        for name, info in OFFICIAL.items()
+    },
+}
+CHANNELS = ("stable", "rc", "latest", "pinned")
+
+
+def _json(url):
+    request = Request(
+        url, headers={"User-Agent": "SpectroChemPy-Assistant", "Accept": "application/json"}
+    )
+    with urlopen(request, timeout=12) as response:
+        return json.load(response)
+
+
+def published_version(package, channel):
+    data = _json(f"https://pypi.org/pypi/{package}/json")
+    candidates = []
+    for value, files in data["releases"].items():
+        try:
+            version = Version(value)
+        except InvalidVersion:
+            continue
+        if not any(not file.get("yanked", False) for file in files):
+            continue
+        if channel == "stable" and not version.is_prerelease and not version.is_devrelease:
+            candidates.append(version)
+        if channel == "rc" and version.pre and version.pre[0] == "rc" and not version.is_devrelease:
+            candidates.append(version)
+    if not candidates:
+        raise ValueError(f"No {channel.upper()} release is published for {package}")
+    return str(max(candidates))
+
+
+def master_revision(repository):
+    slug = repository.removeprefix("https://github.com/").removesuffix(".git")
+    revision = _json(f"https://api.github.com/repos/{slug}/commits/master")["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("The official master branch did not resolve to a commit")
+    return revision
+
+
+def policies(manifest):
+    saved = manifest.get("scientific_channels", {})
+    result = {name: dict(value) for name, value in saved.items() if name in SOURCES}
+    source = manifest.get("spectrochempy_source", {})
+    if (
+        "spectrochempy" not in result
+        and source.get("kind") == "github"
+        and source.get("requested_ref") == "master"
+    ):
+        result["spectrochempy"] = {
+            "channel": "latest",
+            "revision": source.get("resolved_revision"),
+            "version": source.get("version"),
+        }
+    return result
+
+
+def check_updates(root, selections=None, *, inventory=None, emit=lambda text: None):
+    root, manifest = read_installation(root)
+    inventory = inventory or inspect_extensions(root, emit=emit)
+    installed = {normalize(item["name"]): item["version"] for item in inventory["packages"]}
+    saved = policies(manifest)
+    non_pypi = {
+        normalize(item["id"]) for item in inventory["plugins"] if item.get("source") != "PyPI"
+    }
+    if manifest.get("spectrochempy_source", {}).get("kind") in {"github", "development"}:
+        non_pypi.add("spectrochempy")
+    choices = (
+        selections
+        if selections is not None
+        else {name: saved.get(name, {"channel": "stable"}) for name in SOURCES if name in installed}
+    )
+    unknown = set(choices) - set(SOURCES)
+    if unknown:
+        raise ValueError("Choose official scientific components")
+    revisions = {}
+    revision_lock = Lock()
+
+    def lookup(name):
+        selection = choices[name]
+        channel = selection.get("channel")
+        if channel not in CHANNELS:
+            raise ValueError("Choose stable, rc, latest or pinned")
+        row = {
+            "package": name,
+            "title": SOURCES[name]["title"],
+            "installed": installed.get(name),
+            "channel": channel,
+            "installed_revision": saved.get(name, {}).get("revision"),
+        }
+        try:
+            if channel == "latest":
+                repository = SOURCES[name]["repository"]
+                with revision_lock:
+                    if repository not in revisions:
+                        try:
+                            revisions[repository] = master_revision(repository)
+                        except Exception as exc:
+                            revisions[repository] = exc
+                if isinstance(revisions[repository], Exception):
+                    raise revisions[repository]
+                row["revision"] = revisions[repository]
+                row["available"] = "master @ " + row["revision"][:10]
+                row["needs_update"] = row["installed_revision"] != row["revision"]
+            else:
+                value = (
+                    selection.get("version")
+                    if channel == "pinned"
+                    else published_version(name, channel)
+                )
+                if not value:
+                    raise ValueError("Enter an exact pinned version")
+                Version(value)
+                row["version"] = value
+                row["available"] = value
+                row["needs_update"] = (
+                    not row["installed"]
+                    or Version(row["installed"]) != Version(value)
+                    or name in non_pypi
+                )
+            row["status"] = "Update available" if row["needs_update"] else "Up to date"
+        except Exception as exc:
+            row.update(status=f"Check unavailable: {exc}", needs_update=False, error=str(exc))
+        return row
+
+    # Keep one lookup per repository and avoid unbounded startup work.
+    for name in choices:
+        emit(f"Checking {name} ({choices[name].get('channel')})...")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        result = list(pool.map(lookup, choices))
+    return {
+        "components": result,
+        "requested": selections or {},
+        "auto_update_latest": manifest.get("auto_update_latest", True),
+    }
+
+
+def startup_selection(status):
+    if not status.get("auto_update_latest", True):
+        return {}
+    return {
+        row["package"]: {"channel": "latest"}
+        for row in status["components"]
+        if row["channel"] == "latest" and row.get("needs_update") and not row.get("error")
+    }
+
+
+def workspace_summary(inventory, server, status=None):
+    packages = {normalize(item["name"]): item["version"] for item in inventory["packages"]}
+    rows = {row["package"]: row for row in (status or {}).get("components", [])}
+
+    def describe(name, title):
+        text = f"{title} {packages.get(name, '?')}"
+        row = rows.get(name)
+        if row:
+            text += f" [{row['channel']}]"
+            if row.get("installed_revision"):
+                text += " @ " + row["installed_revision"][:10]
+            if row.get("error"):
+                text += " — update check unavailable"
+            elif row.get("needs_update"):
+                text += " → " + row["available"]
+        return text
+
+    lines = [
+        describe("spectrochempy", "SpectroChemPy")
+        + f" | JupyterLab {packages.get('jupyterlab', '?')}"
+    ]
+    lines.extend(describe(normalize(item["id"]), item["name"]) for item in inventory["plugins"])
+    lines.append(f"{len(inventory['connectors'])} AI connector(s) | JupyterLab {server}")
+    return "\n".join(lines)
+
+
+def _managed_paths(root):
+    for name in (
+        "env",
+        "cache",
+        "checks",
+        "logs",
+        MARKER,
+        MARKER + ".update",
+        "SOURCE.json",
+        "requirements-installed.txt",
+    ):
+        path = root / name
+        if path.is_symlink() or not path.resolve().is_relative_to(root):
+            raise ValueError("Scientific software paths must stay inside the managed workspace")
+
+
+def _build(root, name, revision, uv, runner, env, downloaded):
+    info = SOURCES[name]
+    repository = info["repository"]
+    git = ensure_git(root, env, runner)
+    if repository not in downloaded:
+        key = hashlib.sha256(repository.encode()).hexdigest()[:12]
+        directory = root / "cache" / "scientific-sources" / key
+        if directory.is_symlink() or not directory.resolve().is_relative_to(root):
+            raise ValueError("Scientific source cache must stay inside this workspace")
+        if (directory / ".git").exists() and (
+            (directory / ".git").is_symlink() or not (directory / ".git").is_dir()
+        ):
+            raise ValueError("Scientific source cache is not a managed checkout")
+        directory.parent.mkdir(parents=True, exist_ok=True)
+        git_env = dict(env, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
+        if not (directory / ".git").exists():
+            runner.run_command([git, "init", "--quiet", directory], git_env)
+            runner.run_command(
+                [git, "-C", directory, "remote", "add", "origin", repository], git_env
+            )
+        runner.run_command(
+            [
+                git,
+                "-C",
+                directory,
+                "fetch",
+                "--filter=blob:none",
+                "--tags",
+                "--no-recurse-submodules",
+                "origin",
+                revision,
+            ],
+            git_env,
+        )
+        runner.run_command([git, "-C", directory, "checkout", "--detach", revision], git_env)
+        actual = runner.run_command(
+            [git, "-C", directory, "rev-parse", "HEAD"], git_env, capture=True
+        ).strip()
+        if actual != revision:
+            raise RuntimeError("The scientific source revision changed before building")
+        downloaded[repository] = directory
+    source = downloaded[repository] / info["subdirectory"]
+    if not source.resolve().is_relative_to(downloaded[repository].resolve()):
+        raise ValueError("Scientific source directory is outside its checkout")
+    output = root / "checks" / "scientific-wheels" / uuid.uuid4().hex
+    output.mkdir(parents=True)
+    runner.run_command(
+        [
+            uv,
+            "--no-config",
+            "build",
+            "--wheel",
+            "--python",
+            python_path(root),
+            "--out-dir",
+            output,
+            source,
+        ],
+        env,
+    )
+    wheels = list(output.glob("*.whl"))
+    if len(wheels) != 1:
+        raise RuntimeError("Expected one scientific wheel")
+    wheel = wheels[0]
+    with zipfile.ZipFile(wheel) as archive:
+        entries = [path for path in archive.namelist() if path.endswith(".dist-info/METADATA")]
+        if len(entries) != 1:
+            raise RuntimeError("Invalid scientific wheel")
+        metadata = Parser().parsestr(archive.read(entries[0]).decode("utf-8"))
+        if normalize(metadata["Name"]) != name:
+            raise RuntimeError("Scientific wheel has an unexpected package name")
+    return wheel, {
+        "channel": "latest",
+        "revision": revision,
+        "repository": repository,
+        "subdirectory": info["subdirectory"],
+        "version": metadata["Version"],
+        "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+    }
+
+
+def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emit=print):
+    from scpy_installer.recovery import create_snapshot, restore_snapshot
+    from scpy_installer.restart import running_servers
+
+    root, manifest = read_installation(root)
+    _managed_paths(root)
+    if manifest.get("status") != "ready":
+        raise ValueError("Choose a ready workspace")
+    if running_servers(root):
+        raise ValueError("Close JupyterLab before updating scientific software")
+    if not selections or set(selections) - set(SOURCES):
+        raise ValueError("Select official scientific components")
+    lock = root / ".connectors-install.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError("Another workspace operation is running") from None
+    snapshot = None
+    lock_owned = True
+    mutated = False
+    metadata_started = False
+    metadata_before = {}
+    try:
+        metadata_before = {
+            name: (root / name).read_bytes() if (root / name).exists() else None
+            for name in (MARKER, "SOURCE.json", "requirements-installed.txt")
+        }
+        executable = Path(uv) if uv else uv_binary()
+        env = _environment(root)
+        with (root / "logs" / "scientific-updates.log").open("a", encoding="utf-8") as log:
+            runner = CommandRunner(root, emit=emit, log=log)
+            inventory = inspect_extensions(root, emit=emit)
+            status = check_updates(root, selections, inventory=inventory, emit=emit)
+            failures = [row for row in status["components"] if row.get("error")]
+            if failures:
+                raise ValueError("; ".join(row["title"] + ": " + row["error"] for row in failures))
+            records = policies(manifest)
+            requests, downloaded = [], {}
+            for row in status["components"]:
+                name = row["package"]
+                if not row["needs_update"]:
+                    records[name] = {
+                        **(records.get(name, {}) if row["channel"] == "latest" else {}),
+                        "channel": row["channel"],
+                        "version": row.get("version") or row["installed"],
+                    }
+                    continue
+                if row["channel"] == "latest":
+                    wheel, record = _build(
+                        root, name, row["revision"], executable, runner, env, downloaded
+                    )
+                    requests.append(str(wheel))
+                    records[name] = record
+                else:
+                    requests.append(name + "==" + row["version"])
+                    records[name] = {"channel": row["channel"], "version": row["version"]}
+            if requests:
+                # Explicitly selected scientific packages may move together. Never upgrade
+                # the core or another plugin merely to satisfy a plugin-only request.
+                protected = {normalize(item["id"]) for item in inventory["plugins"]} | {
+                    "spectrochempy",
+                    "jupyterlab",
+                    "ipykernel",
+                    "nbformat",
+                    "nbclient",
+                    "jupyter-ai",
+                }
+                constraints = root / "checks" / "scientific-constraints.txt"
+                constraints.write_text(
+                    "".join(
+                        f"{item['name']}=={item['version']}\n"
+                        for item in inventory["packages"]
+                        if normalize(item["name"]) in protected - set(selections)
+                    ),
+                    encoding="utf-8",
+                )
+                command = [
+                    executable,
+                    "--no-config",
+                    "pip",
+                    "install",
+                    "--python",
+                    python_path(root),
+                    "--constraint",
+                    constraints,
+                ]
+                for name in selections:
+                    command.extend(["--upgrade-package", name, "--reinstall-package", name])
+                command.extend(requests)
+                runner.run_command([*command, "--dry-run"], env)
+                snapshot = create_snapshot(root, "Before scientific channel update", emit=emit)
+                mutated = True
+                runner.run_command(command, env)
+                runner.run_command(
+                    [executable, "--no-config", "pip", "check", "--python", python_path(root)], env
+                )
+                installed_plugins = {normalize(item["id"]) for item in inventory["plugins"]}
+                namespaces = [
+                    SOURCES[name]["namespace"]
+                    for name in set(selections) | installed_plugins
+                    if name in SOURCES and SOURCES[name]["namespace"]
+                ]
+                runner.run_command(
+                    [
+                        python_path(root),
+                        "-c",
+                        "import spectrochempy as scp; "
+                        + "; ".join(f"getattr(scp, {value!r})" for value in namespaces),
+                    ],
+                    workspace_environment(root, base=env),
+                )
+            actual = inspect_extensions(root, emit=emit)
+            plugin_names = {normalize(item["id"]) for item in actual["plugins"]}
+            if any(name != "spectrochempy" and name not in plugin_names for name in selections):
+                raise RuntimeError("An updated package no longer declares a scientific plugin")
+            versions = {normalize(item["name"]): item["version"] for item in actual["packages"]}
+            for name in selections:
+                if name not in versions:
+                    raise RuntimeError(f"Updated component is missing: {name}")
+                records[name]["version"] = versions[name]
+            freeze = runner.run_command(
+                [
+                    executable,
+                    "--no-config",
+                    "--quiet",
+                    "pip",
+                    "freeze",
+                    "--python",
+                    python_path(root),
+                ],
+                env,
+                capture=True,
+            )
+            metadata_started = True
+            manifest["scientific_channels"] = records
+            manifest["auto_update_latest"] = bool(auto_update_latest)
+            manifest["scientific_plugins"] = [
+                {"package": item["id"], **item} for item in actual["plugins"]
+            ]
+            if "spectrochempy" in selections:
+                record = records["spectrochempy"]
+                manifest["spectrochempy_source"] = {
+                    "kind": "github" if record["channel"] == "latest" else "published",
+                    **record,
+                }
+                (root / "SOURCE.json").write_text(
+                    json.dumps(manifest["spectrochempy_source"], indent=2) + "\n", encoding="utf-8"
+                )
+            temporary = root / (MARKER + ".update")
+            temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            os.replace(temporary, root / MARKER)
+            (root / "requirements-installed.txt").write_text(freeze, encoding="utf-8")
+        return actual
+    except Exception:
+        # Release the installer lock before the recovery code takes it.
+        if mutated and snapshot:
+            lock.rmdir()
+            lock_owned = False
+            restore_snapshot(root, snapshot, emit=emit)
+        elif metadata_started:
+            for name, value in metadata_before.items():
+                path = root / name
+                if value is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(value)
+        raise
+    finally:
+        (root / (MARKER + ".update")).unlink(missing_ok=True)
+        if lock_owned:
+            lock.rmdir()
+
+
+def save_automatic_updates(root, enabled):
+    root, manifest = read_installation(root)
+    _managed_paths(root)
+    lock = root / ".connectors-install.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError("Another workspace operation is running") from None
+    try:
+        manifest["auto_update_latest"] = bool(enabled)
+        temporary = root / (MARKER + ".update")
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, root / MARKER)
+    finally:
+        lock.rmdir()

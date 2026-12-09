@@ -1,4 +1,4 @@
-# Open raw or processed NMR data
+# Open and display an NMR FID or processed spectrum
 
 Identify the data domain and obtain a faithful display.
 
@@ -26,10 +26,9 @@ Also read [the shared guidance](../COMMON.md).
 
 ## Steps
 
-1. Choose scp.nmr.read and keep the complete experiment folder.
-2. Inspect domain, dimensions, complex components, and metadata.
-3. Check axis units and referencing.
-4. Display without Fourier-transforming an already processed spectrum.
+1. Inspect the selected acquisition path and the live kernel. Reuse an existing raw dataset only when source, domain, coordinates and import options match; otherwise choose the supported reader and load once.
+2. For a FID, inspect the time axis and show the untransformed signal. For processed data, display the spectrum without applying another Fourier transform.
+3. Keep the raw variable unchanged and record its source, import options and kernel identity for the following guide.
 
 ## Checks and limitations
 
@@ -40,7 +39,7 @@ Also read [the shared guidance](../COMMON.md).
 ## Ready-to-use agent request
 
 ```text
-Read AGENTS.md and the catalogue’s shared guidance. Help me open my NMR data and determine whether they are raw, processed, or a series before computing anything. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.
+Read AGENTS.md and the catalogue’s shared guidance. Help me open my NMR data and determine whether they are raw, processed, or a series before computing anything. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.
 ```
 
 ## Documentation and examples

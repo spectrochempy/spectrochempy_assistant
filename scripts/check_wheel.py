@@ -18,7 +18,7 @@ def main():
         base = "scpy_installer/assets/"
         required = {
             "scpy_installer/study_files.py", "scpy_installer/assistant_service.py",
-            "scpy_installer/guide_service.py", "scpy_installer/mcp_connection.py", "scpy_installer/mcp_persona_manager.py", base + "profile.json",
+            "scpy_installer/guide_service.py", "scpy_installer/active_context.py", "scpy_installer/mcp_connection.py", "scpy_installer/mcp_persona_manager.py", base + "profile.json",
             base + "save_bridge/__init__.py",
             base + "save_bridge/restart.html",
             base + "save_bridge/labextension/package.json",
@@ -27,12 +27,13 @@ def main():
         if required - names:
             raise RuntimeError(f"Missing wheel files: {required - names}")
         guides = [name for name in names if name.startswith(base + "workflow_guides/guides/") and name.endswith(".md")]
-        if len(guides) != 24:
-            raise RuntimeError(f"Expected 24 guides, found {len(guides)}")
+        catalog = json.loads(wheel.read(base + "workflow_guides/catalog.json"))
+        expected_guides = {base + "workflow_guides/" + guide["path"] for guide in catalog["guides"]}
+        if set(guides) != expected_guides:
+            raise RuntimeError(f"Wheel guides differ from catalogue: {set(guides) ^ expected_guides}")
         if not any(name.startswith(base + "save_bridge/labextension/static/") and name.endswith(".js") for name in names):
             raise RuntimeError("Prebuilt JupyterLab JavaScript missing")
-        catalog = json.loads(wheel.read(base + "workflow_guides/catalog.json"))
-        print(f"Wheel OK: {wheels[0].name}; 24 guides; catalogue {catalog['content_version']}")
+        print(f"Wheel OK: {wheels[0].name}; {len(guides)} guides; catalogue {catalog['content_version']}")
 
 
 if __name__ == "__main__":

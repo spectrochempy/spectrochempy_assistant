@@ -24,6 +24,8 @@ from scpy_installer.management import manage_extension
 from scpy_installer.management_dialog import management_dialog
 from scpy_installer.management_dialog import startup_dialog
 from scpy_installer.plugin_dialog import plugin_dialog
+from scpy_installer.scientific_dialog import scientific_dialog as scientific_software_dialog
+from scpy_installer.scientific_updates import check_updates, policies, save_automatic_updates, startup_selection, update_scientific, workspace_summary
 from scpy_installer.plugins import OFFICIAL
 from scpy_installer.plugins import install_plugins
 from scpy_installer.recovery import list_snapshots
@@ -227,7 +229,7 @@ def graphical(smoke_test=False):
     version_row.pack(fill="x", pady=(0, 4))
     ttk.Label(version_row, text="SpectroChemPy version").pack(side="left", padx=(0, 12))
     channel = tk.StringVar(value="Published release")
-    channel_picker = ttk.Combobox(version_row, textvariable=channel, values=("Published release", "Development (GitHub)", "Development sources"), state="readonly", width=22)
+    channel_picker = ttk.Combobox(version_row, textvariable=channel, values=("Published release", "Release candidate", "Latest (master)", "Development (GitHub)", "Development sources"), state="readonly", width=22)
     channel_picker.pack(side="left")
     release = tk.StringVar(value=json.loads((Path(__file__).parent / "assets" / "profile.json").read_text())["base"][0].split("==")[1])
     source_path = tk.StringVar()
@@ -246,8 +248,13 @@ def graphical(smoke_test=False):
 
     def select_channel(event=None):
         development = channel.get() == "Development sources"
+        choice.configure(state="disabled" if channel.get() in {"Latest (master)", "Release candidate"} else "normal")
         choice.configure(textvariable=source_path if development else (github_ref if channel.get() == "Development (GitHub)" else release))
         version_hint.set("Official GitHub: branch, tag or commit. Git is provided automatically if needed." if channel.get() == "Development (GitHub)" else ("Select a local SpectroChemPy source checkout." if development else "Enter an exact published version, for example 1.5.0."))
+        if channel.get() == "Latest (master)":
+            version_hint.set("Track the current official master commit. Latest updates are checked at configurator startup.")
+        elif channel.get() == "Release candidate":
+            version_hint.set("Install the latest published SpectroChemPy release candidate (RC).")
         source_button.configure(state="normal" if development else "disabled")
 
     channel_picker.bind("<<ComboboxSelected>>", select_channel)
@@ -315,9 +322,10 @@ def graphical(smoke_test=False):
             installer = Installer(
                 destination.get(), ai=False, shortcut=shortcut.get(),
                 emit=lambda line: events.put(("log", line)),
+                scp_channel="latest" if channel.get() == "Latest (master)" else "rc" if channel.get() == "Release candidate" else None,
                 scp_version=release.get().strip() if channel.get() == "Published release" else None,
                 scp_source=source_path.get().strip() if channel.get() == "Development sources" else None,
-                scp_github=github_ref.get().strip() if channel.get() == "Development (GitHub)" else None,
+                scp_github="master" if channel.get() == "Latest (master)" else github_ref.get().strip() if channel.get() == "Development (GitHub)" else None,
             )
         except Exception as exc:
             messagebox.showerror("Installation", str(exc), parent=window)
@@ -437,6 +445,35 @@ def graphical(smoke_test=False):
 
     def install_agents(folder, names):
         begin_change(folder, lambda: configure_existing(folder, names, emit=lambda line: events.put(("log", line))), "connectors-ready")
+
+    def scientific_software(selections=None, automatic=None):
+        folder = uninstall_candidate(None, destination.get())
+        if not folder:
+            return
+        set_running(True)
+        status.set("Checking scientific versions…")
+        def worker():
+            try:
+                root, manifest = read_installation(folder)
+                inventory = inspect_extensions(root)
+                checked = check_updates(root, selections, inventory=inventory, emit=lambda text: events.put(("log", text)))
+                if automatic is not None:
+                    manifest = {**manifest, "auto_update_latest": automatic}
+                events.put(("scientific", (root, manifest, inventory, checked)))
+            except Exception as exc:
+                events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def apply_scientific(root, selections, automatic):
+        if selections:
+            begin_change(root, lambda: update_scientific(root, selections, auto_update_latest=automatic,
+                         emit=lambda text: events.put(("log", text))), "plugins-ready")
+        else:
+            try:
+                save_automatic_updates(root, automatic)
+                status.set("Automatic Latest update preference saved. No software or open kernel changed.")
+            except Exception as exc:
+                messagebox.showerror("Scientific software", str(exc), parent=window)
 
     def add_plugins():
         folder = uninstall_candidate(None, destination.get())
@@ -570,7 +607,7 @@ def graphical(smoke_test=False):
     remove_button.pack(side="left")
     connectors_button = ttk.Button(maintenance, text="Install AI connectors...", command=add_connectors)
     connectors_button.pack(side="left", padx=10)
-    plugins_button = ttk.Button(maintenance, text="Install scientific plugins...", command=add_plugins)
+    plugins_button = ttk.Button(maintenance, text="Scientific software…", command=scientific_software)
     plugins_button.pack(side="left")
 
     guidance = ttk.Frame(actions)
@@ -632,16 +669,27 @@ def graphical(smoke_test=False):
         elif mode.get() == "manage" and state.get("dashboard_root") != str(root):
             state["dashboard_root"] = str(root)
             dashboard.set("Reading installed versions and JupyterLab status...")
+            state["dashboard_pending"] = str(root)
+            for widget in (launch_button, new_study_button, open_study_button):
+                widget.configure(state="disabled")
 
             def inspect_dashboard():
                 try:
                     inventory = inspect_extensions(root, emit=lambda text: None)
-                    packages = {item["name"].lower(): item["version"] for item in inventory["packages"]}
                     server = "running" if running_servers(root) else "closed"
-                    text = f"SpectroChemPy {packages.get('spectrochempy', '?')} | JupyterLab {packages.get('jupyterlab', '?')}\n{len(inventory['plugins'])} scientific plugin(s) | {len(inventory['connectors'])} AI connector(s) | JupyterLab {server}"
+                    text = workspace_summary(inventory, server)
+                    events.put(("dashboard", (str(root), text)))
+                    checked = check_updates(root, inventory=inventory, emit=lambda line: events.put(("log", line)))
+                    text = workspace_summary(inventory, server, checked)
+                    attempted = state.setdefault("automatic_checked", set())
+                    if str(root) not in attempted:
+                        attempted.add(str(root))
+                        selected_latest = startup_selection(checked)
+                        if selected_latest:
+                            events.put(("automatic-latest", (root, selected_latest)))
                 except Exception:
                     text = "Workspace found. Unable to read its software; see Manage installed... or restore previous software."
-                events.put(("dashboard", (str(root), text)))
+                events.put(("dashboard-ready", (str(root), text)))
             threading.Thread(target=inspect_dashboard, daemon=True).start()
 
     mode.trace_add("write", show_mode)
@@ -652,10 +700,25 @@ def graphical(smoke_test=False):
         try:
             while True:
                 kind, payload = events.get_nowait()
-                if kind == "dashboard":
+                if kind == "automatic-latest":
+                    root, selections = payload
+                    if str(root) == destination.get():
+                        state["pending_latest"] = (root, selections)
+                elif kind == "scientific":
+                    set_running(False)
+                    root, manifest, inventory, checked = payload
+                    state["scientific_dialog"] = scientific_software_dialog(window, root, manifest, inventory, checked,
+                        lambda selections, automatic, managed_root=root: apply_scientific(managed_root, selections, automatic),
+                        scientific_software, add_plugins)
+                elif kind in {"dashboard", "dashboard-ready"}:
                     root_name, text = payload
                     if root_name == destination.get():
                         dashboard.set(text)
+                        if kind == "dashboard-ready":
+                            state["dashboard_pending"] = None
+                            if not state["running"]:
+                                for widget in (launch_button, new_study_button, open_study_button):
+                                    widget.configure(state="normal")
                 elif kind == "jupyter-connection":
                     folder, servers = payload
                     set_running(False)
@@ -730,6 +793,17 @@ def graphical(smoke_test=False):
                     messagebox.showerror("Operation stopped", payload, parent=window)
         except queue.Empty:
             pass
+        popup = state.get("scientific_dialog")
+        if not state["running"] and state.get("pending_latest") and not (popup and popup.winfo_exists()):
+            root, selections = state.pop("pending_latest")
+            try:
+                _, current = read_installation(root)
+            except ValueError:
+                current = {}
+            selections = {name: value for name, value in selections.items() if policies(current).get(name, {}).get("channel") == "latest"}
+            if str(root) == destination.get() and current.get("auto_update_latest", True) and selections:
+                begin_change(root, lambda root=root, selections=selections: update_scientific(root, selections,
+                    emit=lambda line: events.put(("log", line))), "plugins-ready")
         window.after(100, drain)
 
     def close():
@@ -751,6 +825,9 @@ def graphical(smoke_test=False):
                 dialog = plugin_dialog(window, Path.cwd(), {}, lambda official, external: None)
                 window.after(100, dialog.destroy)
                 def other_dialogs():
+                    versions_dialog = scientific_software_dialog(window, Path.cwd(), {}, {"packages": [], "plugins": [], "connectors": []},
+                        {"components": []}, lambda *args: None, lambda *args: None, lambda: None)
+                    window.after(100, versions_dialog.destroy)
                     manager = management_dialog(window, Path.cwd(), {"plugins": [], "connectors": []}, lambda *args: None)
                     window.after(100, manager.destroy)
 

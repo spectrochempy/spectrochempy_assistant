@@ -9,6 +9,10 @@ CONFIG_HOOK = "from scpy_installer_save_bridge.mcp_connection import configure_m
 
 
 def configure_mcp(config):
+    tools = list(config.MCPExtensionApp.get("mcp_tools", []))
+    tool = "scpy_installer_save_bridge.active_context:get_active_study_context"
+    if tool not in tools:
+        config.MCPExtensionApp.mcp_tools = [*tools, tool]
     if "persona_manager_class" in config.PersonaManagerExtension:
         return
     config.PersonaManagerExtension.persona_manager_class = "scpy_installer_save_bridge.mcp_persona_manager.PersonaManager"

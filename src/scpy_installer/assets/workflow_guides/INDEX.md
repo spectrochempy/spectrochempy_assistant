@@ -21,7 +21,7 @@ Read [the shared guidance](COMMON.md) before starting.
 
 | Workflow | Goal |
 |---|---|
-| [Open raw or processed NMR data](guides/nmr-open.md) | Identify the data domain and obtain a faithful display. |
+| [Open and display an NMR FID or processed spectrum](guides/nmr-open.md) | Identify the data domain and obtain a faithful display. |
 | [Turn a FID into a 1D NMR spectrum](guides/nmr-fid1d.md) | Build traceable 1D processing and inspect phase. |
 | [NMR baseline correction and integration](guides/nmr-quantify.md) | Measure resonances after checking phase and background. |
 | [Process and explore a 2D NMR acquisition](guides/nmr-2d.md) | Transform a qualified acquisition and inspect its components. |

@@ -1,0 +1,127 @@
+// Read live kernel summaries without assigning variables or adding notebook cells.
+export const DATASET_EXPRESSION = `__import__('IPython.display', fromlist=['JSON']).JSON({'objects': [{'name': name, 'identity': str(id(value)), 'shape': list(value.shape), 'dims': list(value.dims), 'units': str(value.units), 'axis_units': str(getattr(getattr(value, 'x', None), 'units', None)), 'filename': str(getattr(value, 'meta', {}).get('pathname') or getattr(value, 'filename', '') or '')} for name, value in list(globals().items()) if not name.startswith('_') and type(value).__name__ == 'NDDataset']})`;
+
+// Resolve both sides in the kernel: this also handles study links to external data.
+export function datasetExpression(source) {
+  if (!source) return DATASET_EXPRESSION;
+  const path = JSON.stringify(source);
+  return `(__import__('IPython.display', fromlist=['JSON']).JSON((lambda payload, source: dict(payload, matches=[item['name'] for item in payload['objects'] if item['filename'] and (lambda origin: origin == source or (source.is_dir() and source in origin.parents) or (source.name in ('fid', 'ser') and origin == source.parent))(__import__('pathlib').Path(item['filename']).resolve())]))((${DATASET_EXPRESSION}).data, __import__('pathlib').Path(${path}).resolve())))`;
+}
+
+// A manual choice is valid only for this source and this exact live object.
+export async function resolveDataset(state, kernel, source) {
+  if (kernel.status !== 'idle') {
+    state.datasetVariable = null;
+    state.datasetChoice = null;
+    state.datasetCandidates = [];
+    state.datasetCandidateSource = source;
+    return;
+  }
+  const candidates = kernel.objects.filter(item => (kernel.matches || []).includes(item.name));
+  state.datasetCandidates = candidates.map(item => item.name);
+  state.datasetCandidateSource = source;
+  const prior = state.datasetChoice;
+  const existing = candidates.find(item => item.name === prior?.name && item.identity === prior?.identity);
+  let choice = prior?.source === source && prior?.kernel === kernel.id && existing ? existing : null;
+  if (!choice && candidates.length === 1) choice = candidates[0];
+  // Context collection must not open a dialog or choose arbitrarily among matches.
+  state.datasetVariable = choice?.name || null;
+  state.datasetChoice = choice ? {source, kernel:kernel.id, name:choice.name, identity:choice.identity} : null;
+}
+
+export async function inspectDatasets(widget, source = null) {
+  const kernel = widget?.sessionContext?.session?.kernel;
+  if (!kernel) return {id:null, status:'not_connected', objects:[]};
+  const id = kernel.id;
+  if (kernel.status !== 'idle') return {id, status:kernel.status, objects:[]};
+  const reply = await kernel.requestExecute({code:'', silent:true, store_history:false,
+    user_expressions:{scpy_context:datasetExpression(source)}}).done;
+  // execute_reply can arrive just before the matching IOPub idle notification.
+  if (kernel.status === 'busy' && kernel.statusChanged) await new Promise(resolve => {
+    const finish = () => {clearTimeout(timer); kernel.statusChanged.disconnect(changed); resolve();};
+    const changed = () => {if (kernel.status !== 'busy') finish();};
+    const timer = setTimeout(finish, 1000);
+    kernel.statusChanged.connect(changed);
+    changed();
+  });
+  if (widget.sessionContext.session?.kernel?.id !== id) throw new Error('The kernel changed during inspection. Retry your request.');
+  const result = reply.content.user_expressions?.scpy_context;
+  if (result?.status !== 'ok' || !result.data?.['application/json']) throw new Error('Could not inspect live kernel datasets.');
+  return {id, status:'idle', objects:result.data['application/json'].objects, matches:result.data['application/json'].matches || []};
+}
+
+export class ActiveGuides {
+  constructor(onChange = () => {}) {this.studies = new Map();this.onChange=onChange;}
+  changed(study) {this.onChange(study,this.forStudy(study));}
+  forStudy(study) {
+    if (!this.studies.has(study)) this.studies.set(study, {guides:[], datasetVariable:null});
+    return this.studies.get(study);
+  }
+  add(study, guide) {
+    const state = this.forStudy(study);
+    if (state.guides.some(item => item.id === guide.id)) return;
+    if (state.guides.length >= 8) throw new Error('Activate at most eight guides.');
+    state.guides.push({id:guide.id, title:guide.title, steps:guide.steps.map(text => ({text, enabled:true}))});
+    this.changed(study);
+  }
+  remove(study, id) {const state = this.forStudy(study); state.guides = state.guides.filter(guide => guide.id !== id);this.changed(study);}
+  move(study, id, offset) {
+    const guides = this.forStudy(study).guides;
+    const index = guides.findIndex(guide => guide.id === id), target = index + offset;
+    if (index >= 0 && target >= 0 && target < guides.length) {[guides[index],guides[target]] = [guides[target],guides[index]];this.changed(study);}
+  }
+}
+
+// Persist the desired plan and source, never kernel objects, identities or outputs.
+export function contextSnapshot(state) {
+  return {guides:state.guides.map(({id,steps})=>({id,steps:steps.map(({text,enabled})=>({text,enabled}))})),
+    selected_dataset:state.selectedDataset || null};
+}
+
+export class StudyContextPersistence {
+  constructor(read, write, notify = () => {}) {
+    this.read=read; this.write=write; this.notify=notify;
+    this.writer=globalThis.crypto.randomUUID(); this.entries=new Map();
+  }
+  async load(study, state) {
+    if(this.entries.has(study))return;
+    const entry={revision:0,sequence:0,dirty:false,loaded:false,message:'Loading saved context…'};
+    this.entries.set(study,entry);
+    try {
+      const saved=await this.read(study);
+      state.guides=saved.guides;
+      state.selectedDataset=saved.selected_dataset;
+      state.datasetVariable=null; state.datasetChoice=null; state.datasetCandidates=[];
+      entry.revision=saved.revision;entry.loaded=true;entry.message='Context saved with this study.';
+    } catch(error) {entry.error=error;entry.message=`Context could not be restored: ${error.message}`;}
+    this.notify(study,entry);
+  }
+  changed(study, state) {
+    const entry=this.entries.get(study);
+    if(!entry?.loaded)return;
+    entry.value=contextSnapshot(state);entry.sequence++;entry.dirty=true;
+    entry.message='Saving context…';this.notify(study,entry);
+    clearTimeout(entry.timer);
+    entry.timer=setTimeout(()=>{this.flush(study).catch(()=>{});},150);
+  }
+  async flush(study) {
+    const entry=this.entries.get(study);
+    if(!entry?.loaded)throw entry?.error || Error('Study context has not loaded yet.');
+    clearTimeout(entry.timer);
+    if(!entry.dirty)return;
+    if(entry.pendingSequence===entry.sequence)return entry.pending;
+    const sequence=entry.sequence;
+    entry.pendingSequence=sequence;
+    entry.pending=this.write(study,{...entry.value,revision:entry.revision,writer:this.writer,sequence})
+      .then(saved=>{
+        entry.revision=Math.max(entry.revision,saved.revision);
+        if(sequence===entry.sequence){entry.dirty=false;entry.error=null;entry.message='Context saved with this study.';}
+        this.notify(study,entry);
+      }).catch(error=>{
+        if(sequence===entry.sequence){entry.error=error;entry.message=`Context not saved: ${error.message}`;this.notify(study,entry);}
+        throw error;
+      }).finally(()=>{if(sequence===entry.pendingSequence)entry.pendingSequence=null;});
+    return entry.pending;
+  }
+  flushAll() {return Promise.all([...this.entries.keys()].map(study=>this.flush(study).catch(()=>{})));}
+}

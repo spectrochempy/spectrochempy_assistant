@@ -73,7 +73,7 @@ class StudyService:
             version = metadata.version("spectrochempy")
         except metadata.PackageNotFoundError:
             version = "not installed"
-        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name, "default_data_dir": self.default_data_dir()}
+        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name, "default_data_dir": self.default_data_dir(), "workspace_path": str(self.workspace.resolve())}
 
     def create(self, values):
         self._root()

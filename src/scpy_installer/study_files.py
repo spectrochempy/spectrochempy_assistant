@@ -65,18 +65,7 @@ def study_documents(folder, record=None):
     return names
 
 
-def _notebook(title, language, notes):
-    fr = language == "fr"
-    overview = ("Cette étude commence sans traitement scientifique. Le contexte et l’historique détaillé sont dans [STUDY.md](STUDY.md).\n\nLes données brutes restent à leur emplacement d’origine. Vérifier le fichier à lire et la méthode avant toute analyse."
-                if fr else "This study starts without scientific processing. Context and detailed history are in [STUDY.md](STUDY.md).\n\nRaw data stay at their original location. Check the input file and method before starting an analysis.")
-    overview = overview.replace("STUDY.md", notes)
-    code = ('import json\nimport spectrochempy as scp\n\nwith open("config.local.json", encoding="utf-8") as handle:\n'
-            '    local = json.load(handle)\n\ndata_dir = local["data_dir"]\nprint(f"SpectroChemPy {scp.__version__}")\n')
-    next_step = ("## Prochaine étape\n\nChoisir un fichier dans `data/` (ou dans le dossier externe indiqué par `data_dir`). Vérifier son format et les unités. Exemple à adapter, sans modifier le fichier brut :\n\n"
-                 if fr else "## Next step\n\nChoose a file in `data/` (or in the external folder referenced by `data_dir`). Check its format and units. Adapt this example without changing the raw file:\n\n")
-    next_step += '```python\nraw = scp.read("your-spectrum.spa", directory=data_dir)\nraw\n```\n'
-    next_step += ("\nConserver `raw`, traiter une copie, puis comparer les résultats. Enregistrer les exports dans `results/`."
-                  if fr else "\nKeep `raw`, process a copy, and compare the results. Save exports in `results/`.")
+def _notebook(title):
     def cell(kind, source):
         value = {"id": uuid.uuid4().hex[:12], "cell_type": kind, "metadata": {}, "source": source}
         if kind == "code":
@@ -84,7 +73,7 @@ def _notebook(title, language, notes):
         return value
     return {"nbformat": 4, "nbformat_minor": 5,
             "metadata": {"kernelspec": {"name": "spectrochempy", "display_name": "SpectroChemPy", "language": "python"}, "language_info": {"name": "python"}},
-            "cells": [cell("markdown", f"# {title}\n\n{overview}"), cell("code", code), cell("markdown", next_step)]}
+            "cells": [cell("markdown", f"# {title}\n"), cell("code", "import spectrochempy as scp\n")]}
 
 
 def _context(title, language, created):
@@ -200,10 +189,10 @@ def create_study_files(workspace, title, packages, *, language="en", data_dir=No
         config = folder / "config.local.json"
         config.write_text(json.dumps(local, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         config.chmod(0o600)
-        (folder / notebook_name).write_text(json.dumps(_notebook(title, language, notes_name), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        (folder / notebook_name).write_text(json.dumps(_notebook(title), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         (folder / notes_name).write_text(_context(title, language, created), encoding="utf-8")
         (folder / "environment.txt").write_text("# Version snapshot, not a complete portable lock.\n" + "".join(f"{item['name']}=={item['version']}\n" for item in sorted(packages, key=lambda item: item["name"].lower())), encoding="utf-8")
-        (folder / ".gitignore").write_text("config.local.json\ndata\n.ipynb_checkpoints/\n", encoding="utf-8")
+        (folder / ".gitignore").write_text("config.local.json\nassistant-context.local.json\ndata\n.ipynb_checkpoints/\n", encoding="utf-8")
         (folder / "AGENTS.md").write_text(
             f"# Study context\n\nRead {notes_name} and config.local.json before working. Follow the parent workspace\n../../AGENTS.md and ../../skills/spectrochempy-notebooks/SKILL.md.\nKeep raw measurements unchanged; data/ can reference external originals.\nNever delete, move or recursively clean data/. It is not disposable study output.\nUse the selected language for notebook explanations. Keep essential methods,\nparameters and conclusions in the notebook; append meaningful dated changes,\ndecisions and validation to {notes_name} without transcripts or credentials.\nA linked path does not grant extra MCP/agent permissions. Respect the client's\nallowed roots; request access to the exact data folder when needed.\n", encoding="utf-8")
     except BaseException:

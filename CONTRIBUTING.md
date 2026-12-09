@@ -29,9 +29,31 @@ python scripts/build.py --work-dir build/native --output dist
 
 The frontend build installs the npm lockfile and replaces tracked prebuilt assets.
 Inspect and stage both sources and outputs. Python wheels include the prebuilt
-frontend, so normal users do not need Node. Catalogue snapshots are bundled;
-`python scripts/sync_guides.py --source /path/to/workspace-guides` refreshes them.
-Existing study copies must never be overwritten by a catalogue refresh.
+frontend, so normal users do not need Node.
+
+## Workflow guide sources
+
+The only maintained guide catalogue lives in
+`src/scpy_installer/assets/workflow_guides/` in this repository. Edit
+`catalog.json` for guide content and `COMMON.md` for shared guidance, then run:
+
+```sh
+python scripts/render_guides.py
+python scripts/validate_guides.py
+```
+
+`guides/*.md` and `INDEX.md` are generated views, committed for direct reading
+and packaging; do not edit them separately. When removing a catalogue entry,
+also remove its obsolete generated Markdown file. The validator rejects stale,
+missing, or extra generated files, and CI runs it before packaging. No external
+catalogue directory or synchronization step is needed. The same assets are used
+by the configurator, JupyterLab panel and built distributions. Existing study
+copies must never be overwritten by a catalogue refresh.
+
+The provenance manifest records the original scientific documentation sources.
+Optional `--core-root` and `--nmr-root` arguments to the validator check their
+pinned Git contents, independently of the current documentation in those
+checkouts. This does not execute or scientifically qualify a workflow.
 
 Validate packaging with `python -m build` and `python scripts/check_wheel.py dist`.
 The CI also installs the built wheel in an isolated environment. The manually

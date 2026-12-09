@@ -91,3 +91,54 @@ not an in-place core upgrade.
 
 Logs and diagnostic files may reveal machine paths; inspect them before sharing.
 Do not share server access tokens or account credentials.
+
+
+## Scientific versions and channels
+
+Open **Scientific software…** in the configurator. The first window also lists
+installed SpectroChemPy and each plugin version, the tracked channel and the
+short Git commit when applicable. An arrow shows an available update; an offline
+or failed check is shown as unavailable, rather than claiming the software is
+up to date.
+
+Select the components to change and choose their channels independently:
+
+| Channel | Source | Automatic update |
+| --- | --- | --- |
+| Stable | Newest non-yanked final release on PyPI | Manual |
+| RC | Newest non-yanked published release candidate, excluding alpha/beta/dev | Manual |
+| Latest (master) | Exact current commit of the official master branch | On configurator startup by default |
+| Pinned | An exact published version entered by the user | Manual |
+
+RC reports an error if no candidate is published; it does not silently substitute
+a stable release. Latest refers to Git master, not the newest PyPI release. NMR
+uses its own official repository; other bundled official plugins use their
+subdirectories in the SpectroChemPy repository. The commit and built-wheel digest
+are recorded even if the package's version number stays unchanged.
+
+**Check versions** preserves your pending selections. **Save and apply** changes
+only selected components. You can update SpectroChemPy and plugins together.
+A plugin-only update constrains the installed core and other plugins; an
+incompatible request stops during dependency checking instead of upgrading the
+core implicitly. Necessary shared dependencies can change when compatible;
+JupyterLab and the protected notebook packages remain constrained.
+
+Latest tracking enables **Automatically update Latest components when the
+configurator starts** by default. You can turn it off without changing installed
+packages. Stable, RC, pinned and manually installed local sources are not
+silently moved to master. A legacy core installation explicitly sourced from the
+official master branch is recognized as Latest tracking.
+
+When JupyterLab is closed, available Latest updates apply in the background. If
+it is running, the normal **Save and continue / I have saved - continue / Cancel**
+choice is required before stopping kernels. Cancellation leaves the software
+unchanged. No network access or an unsuccessful compatibility check leaves the
+current software usable and reports the limitation. Each workspace is checked
+once per configurator run; reopening the configurator checks master again.
+
+Before replacing packages, the updater saves a verified software restore point.
+It checks dependencies and plugin loading after installation and restores the
+previous software if those checks fail. Restore points consume disk space and
+remain available through **Restore previous software…**. Studies, notebooks,
+guide context, scientific data and account settings are outside this replacement.
+This verifies package compatibility/loading, not scientific validity of an analysis.

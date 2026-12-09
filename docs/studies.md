@@ -8,10 +8,11 @@ Each study lives below `workspace/studies/<name>/`:
 
 | File or folder | Purpose |
 | --- | --- |
-| `<name>.ipynb` | Editable notebook with a version/setup cell, e.g. `nmr2.ipynb` |
+| `<name>.ipynb` | Minimal notebook with a title and SpectroChemPy import, e.g. `nmr2.ipynb` |
 | `<name>-study.md` | Context, choices, limitations and history, e.g. `nmr2-study.md` |
 | `study.json` | Study identity and language |
 | `config.local.json` | Machine-specific external data location; ignored by Git |
+| `assistant-context.local.json` | Automatically saved active guides, edited steps and selected source |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
 | `AGENTS.md` | Study instructions for coding agents |
 | `data/` | Local data or a link to the external directory |
@@ -21,7 +22,7 @@ Each study lives below `workspace/studies/<name>/`:
 
 Selecting a study in the panel opens or activates its notebook. Other tabs and
 unsaved edits remain available. **Open notebook**, **Open study notes** and
-**Open data folder** are also available. Names use the study folder's safe slug;
+**Browse data** are also available. Names use the study folder's safe slug;
 `study.json` records the actual filenames. Existing `analysis.ipynb`/`STUDY.md`
 studies remain supported and are not renamed automatically.
 The notebook stays concise while the study notes retain the detailed reasoning and
@@ -113,23 +114,29 @@ Other studies' chat tabs disappear, while their conversations, agent identities
 and unsent drafts remain available when you reopen the study chat. Changing study
 does not send a message or delete study files.
 
-## Use selected data in a notebook
+## Select data for the conversation
 
-Select one file or folder in JupyterLab's file browser, then choose **Use selected
-data...** in the Assistant. The dialog identifies the target study and notebook;
-for external data not shown in the explorer, enter an absolute path on the Jupyter
-server instead. Preview the cells, choose a reading option and confirm **Add cells**.
-The default inserts the path only. Recognized single-file spectra and Bruker
-`fid`/`ser` with adjacent `acqus` offer explicit reader templates when the required
-package is installed. A filename match is not a scientific validation of its contents.
+Click **Browse data** and select a file or acquisition folder in JupyterLab's
+file browser. This selection accompanies your next managed study-chat message.
+The panel does not add, run or save notebook cells. Ask the assistant to display
+or process the data; it should inspect the notebook, update an existing loading
+cell when appropriate, and reuse a suitable dataset already in the kernel.
+See [active guide and dataset context](guides-ai.md).
 
-Two cells are appended to the live notebook without running or saving them.
-Existing cells, results and unsaved edits remain intact. Review the path and
-reader parameters, then run and save when ready. Paths within the study's data
-folder use its `config.local.json` mapping, including external data; other paths
-are relative to the study where possible. Run the kernel from the study folder.
-No measurement is copied, modified or processed by the button. Selecting new
-data appends new cells rather than replacing an earlier import or its results.
+A new study notebook contains only its title and `import spectrochempy as scp`.
+Reading cells are created for the selected source and actual format, rather than
+starting with a placeholder reader. Prefer a path relative to the notebook, such
+as `data/cadmium/100/`. The `data/` link can point to external originals. For an
+external folder without a study link, the assistant can inspect the internal
+mapping and use an explicit accessible path. The notebook does not need JSON
+parsing boilerplate. Run its kernel from the study folder.
+
+**Change…** next to the dataset in **Active context** overrides automatic
+selection with an object already loaded in the kernel. It does not load data.
+**Copy study context** is available under **More…** for other AI clients; managed
+study chats receive context automatically. Hover over the desktop controls for
+short explanations. Existing notebooks and their cells are never migrated or
+rewritten by this scaffold change.
 
 New-study data folders are prefilled from the installed environment's
 `scp.preferences.datadir`. Browse or enter another folder to override it, or

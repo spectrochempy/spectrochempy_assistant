@@ -23,7 +23,10 @@ make data read-only or change an agent's permitted filesystem roots.
 Prefer the public SpectroChemPy API for reading, processing, plotting and
 exporting scientific data. Avoid direct imports of NumPy, Matplotlib and
 pathlib in notebook cells when SCP or simple Python expressions cover the
-need. Use relative path strings for simple file paths. Do not extract `.data`
+need. Use relative path strings for simple file paths, including study data/ links.
+Keep config.local.json as internal mapping; do not add JSON setup boilerplate to
+notebooks. Inspect existing reading cells and update or reuse them before adding
+new ones; a source selection alone never adds or executes a cell. Do not extract `.data`
 or convert to arrays to perform operations available on NDDataset or Coord.
 Before using another library, check the installed SCP API and explain the
 missing capability in the notebook. These rules apply to notebook code, not
@@ -45,8 +48,8 @@ preference is unclear, ask a short question before choosing or replacing the
 display. For example, offer curves identified by dates in a legend versus
 curves with a temporal colorbar. Inspect available coordinates and labels first
 so that the options are grounded in the data. A colorbar is not mandatory.
-Also ask whether notebook Markdown should be concise (titles and essentials)
-or detailed (steps, choices and limitations) when this preference is unknown.
+Keep notebook Markdown minimal by default: short headings and essential
+assumptions/units. Provide detailed explanations only when explicitly requested.
 Reuse preferences already given in the conversation; do not ask repeatedly.
 Bundle these questions when both choices are unresolved. Continue independent
 inspection while waiting, but do not implement a dependent choice unanswered.
@@ -69,9 +72,13 @@ For overlays of distinct datasets (e.g. raw versus processed), use
 Use paths relative to the notebook directory. Never modify original measurement
 files. Assign unused plotting return values to `_`.
 
-Execute the cells, inspect results and errors, then verify a full run in a fresh
-kernel before describing the notebook as reproducible. State the scientific
-limitations of the selected treatment.
+For notebook construction or scientific edits, execute affected cells and inspect
+results and errors. A later API/explanation question does not request another
+workflow run or validation. Verify a full run in a separate fresh kernel before
+claiming fresh-kernel reproducibility. Never restart or shut down the active
+working kernel just to finish a guide; ask before clearing it unless the current
+request explicitly authorizes the restart. If separate validation is unavailable,
+report it as unperformed. State scientific limitations of the selected treatment.
 
 Before delivery, run
 `python skills/spectrochempy-notebooks/scripts/check_notebook.py <notebook.ipynb>`

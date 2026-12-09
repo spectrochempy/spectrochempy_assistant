@@ -192,19 +192,29 @@ class CommandRunner:
         return "".join(lines)
 
 class Installer(CommandRunner):
-    def __init__(self, root, *, ai=False, shortcut=True, emit=print, uv=None, connectors=(), scp_version=None, scp_source=None, scp_github=None):
+    def __init__(self, root, *, ai=False, shortcut=True, emit=print, uv=None, connectors=(), scp_version=None, scp_source=None, scp_github=None, scp_channel=None):
         super().__init__(validate_destination(root), emit=emit)
         self.connectors = selected_agents(connectors)
         self.ai = ai or bool(self.connectors)
         self.shortcut = shortcut
         self.uv = Path(uv) if uv else uv_binary()
         self.scp_source = validate_selection(scp_version, scp_source, scp_github)
-        self.scp_github = scp_github
+        if scp_channel not in {None, "rc", "latest"}:
+            raise ValueError("Choose a supported scientific channel")
+        if scp_channel == "rc" and any((scp_version, scp_source, scp_github)):
+            raise ValueError("Choose RC tracking or an explicit source/version")
+        if scp_channel == "latest" and (scp_version or scp_source or scp_github not in {None, "master"}):
+            raise ValueError("Latest follows official master, not another source/version")
+        self.scp_channel = scp_channel
+        self.scp_github = "master" if scp_channel == "latest" else scp_github
         self.scp_version = scp_version
         self.identity = uuid.uuid4().hex
 
     def run(self):
         self.root = validate_destination(self.root)
+        if self.scp_channel == "rc":
+            from scpy_installer.scientific_updates import published_version
+            self.scp_version = published_version("spectrochempy", "rc")
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         manifest = {
             "kind": KIND, "id": self.identity, "root": str(self.root),
@@ -266,6 +276,13 @@ class Installer(CommandRunner):
             (self.root / "SOURCE.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
         profile["base"] = base
         manifest["spectrochempy_source"] = source
+        if self.scp_channel:
+            manifest["scientific_channels"] = {"spectrochempy": {
+                "channel": self.scp_channel,
+                "version": source.get("version") or self.scp_version,
+                **({"revision": source["resolved_revision"]} if source.get("resolved_revision") else {}),
+            }}
+            manifest["auto_update_latest"] = True
         requirements = base + (profile["ai"] if self.ai else [])
         self.run_command(
             [self.uv, "--no-config", "pip", "install", "--python", python_path(self.root), *requirements], env

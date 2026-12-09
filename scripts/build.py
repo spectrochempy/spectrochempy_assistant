@@ -37,6 +37,7 @@ def main():
         "--add-data", f"{package / 'launcher.py'}{os.pathsep}scpy_installer",
         "--add-data", f"{package / 'mcp_connection.py'}{os.pathsep}scpy_installer",
         "--add-data", f"{package / 'mcp_persona_manager.py'}{os.pathsep}scpy_installer",
+        "--add-data", f"{package / 'active_context.py'}{os.pathsep}scpy_installer",
         "--add-data", f"{package / 'validation.py'}{os.pathsep}scpy_installer",
         str(root / "scripts" / "entrypoint.py"),
     ]
