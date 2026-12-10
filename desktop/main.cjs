@@ -419,7 +419,7 @@ app.whenReady().then(async () => {
   let galleryDraft;
   register('scpy:prepare-gallery-import', async () => {
     const download = webResources.captureImport();
-    let workspace = state.root ? await backend('status', state.root) : undefined;
+    let workspace = state.root ? await backend('status', state.root).catch(() => undefined) : undefined;
     let workspaceChanged = false;
     if (workspace?.status !== 'ready') {
       const choice = await dialog.showMessageBox(win, {
