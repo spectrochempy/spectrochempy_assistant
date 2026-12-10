@@ -79,7 +79,7 @@ JupyterLab panel organization is the next interface workstream, preserving its
 study/data/guide/chat contracts. A separate deferred Desktop welcome redesign
 will add System/Light/Dark themes, Recent studies and local/offline Help plus
 optional News/documentation links. The current product does not already
-implement that redesign. Maintainers can resume from `maintainers/desktop-handoff.md`.
+implement that redesign.
 
 ## Continue: choose AI once
 

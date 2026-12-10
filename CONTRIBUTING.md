@@ -62,8 +62,9 @@ uninstallation while checking that study files and external data survive.
 No test signs into an AI account or invokes a paid model.
 
 Use descriptive changes and the SpectroChemPy prefixes (ENH, FIX, DOC, TEST, CI,
-DEV, MAINT). Keep user documentation in docs/, implementation notes in
-maintainers/, shareable validation summaries in validation/. Keep machine-specific logs local. State scientific
+DEV, MAINT). Keep user documentation in docs/ and shareable validation summaries in
+validation/. Internal implementation notes and handoffs belong in the separate
+maintainer repository. Keep machine-specific logs local. State scientific
 limitations explicitly. Do not commit machine paths, credentials, personal
 studies or test environments. The maintainer controls commits and publication.
 
