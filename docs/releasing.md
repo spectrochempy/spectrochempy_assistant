@@ -36,28 +36,37 @@ can install a downloaded wheel with `python -m pip install path/to/package.whl`.
 A future PyPI release could simplify `pip install spectrochempy-assistant` and
 version discovery; it is not required for GitHub releases or this prototype.
 
-## Specialized Desktop previews
+## Desktop releases and prereleases
 
 Desktop packages have a separate `desktop-` tag namespace. The first is
 [`desktop-v0.1.0-alpha.1`](releases/desktop-v0.1.0-alpha.1.md), built from the
 reviewed PR #16 product tree. Do not reuse the older configurator tag/draft or
 run `release.yml` expecting it to package the Desktop application.
 
-For an explicitly authorized preview publication, gather the three native
-artifacts from a successful `Validate Desktop installers` run at the reviewed
-revision. Verify each supplied digest, clean source/provenance, architecture and
-installed-app smoke result. A PR test-merge commit is acceptable only after its
-tree is verified identical to the released source commit; record both commits.
-Assemble the `.deb`, NSIS `.exe`, ARM64 `.dmg`, `SHA256SUMS` and a shared
-`build-manifest.json`, without credentials, local machine paths or fixture data.
+The ordinary Assistant CI and the default manual Desktop validation run on
+Linux. For a Desktop release or prerelease, run **Validate Desktop installers**
+at the reviewed revision with **release-candidate** enabled. For example:
 
-Create a separate draft prerelease targeting that exact commit, upload the
+```sh
+gh workflow run desktop.yml --ref main -f release-candidate=true
+```
+
+Each of the four native jobs builds, installs and launches its own package.
+After all jobs pass, download `desktop-release-assets` from the workflow run.
+It contains the Linux x64 `.deb`, Windows x64 NSIS `.exe`, macOS Apple Silicon
+and Intel `.dmg` files, `SHA256SUMS` and `build-manifest.json`. The workflow
+checks the version, source commit, architecture, digest and installed-app
+smoke result for every installer. Use the Desktop tag shown in the manifest,
+derived from the version in `desktop/package.json`. The workflow only
+prepares Actions artifacts.
+
+For an explicitly authorized publication, create a draft targeting that exact
+commit, select prerelease status when applicable, upload the
 verified assets, then download them again and compare bytes/digests before the
 authorized publication. Never move an existing tag or overwrite a different
 published release. Keep repository visibility unchanged. An incomplete failed
 upload must stay a draft; report and correct it before publishing.
 
 Preview publication does not provide code signing/notarization or qualify real
-downloaded-app security. Keep platform instructions, Intel Mac absence, tested
-scope and remaining limits visible. Do not mark the preview as the latest stable
+downloaded-app security. Keep platform instructions, tested scope and remaining limits visible. Do not mark the preview as the latest stable
 release or publish scientific packages as part of this operation.

@@ -1,0 +1,99 @@
+"""Collect the four validated Desktop installers for a release or prerelease."""
+
+import argparse
+import json
+import shutil
+from pathlib import Path
+
+from release import MANIFEST, SUMS, empty_directory, file_record
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {
+    "desktop-preview-Linux-X64": ("linux_amd64.deb", "linux", {"x86_64"}),
+    "desktop-preview-Windows-X64": ("win_x64.exe", "win32", {"amd64", "x86_64"}),
+    "desktop-preview-macOS-ARM64": ("mac_arm64.dmg", "darwin", {"arm64"}),
+    "desktop-preview-macOS-X64": ("mac_x64.dmg", "darwin", {"x86_64"}),
+}
+SMOKE_EXPECTED = {
+    "packaged": True,
+    "controllerFrozen": True,
+    "logoLoaded": True,
+    "sourceEnvironmentRemoved": True,
+    "sandboxDisabledForTest": False,
+    "fixtureStudyCreated": True,
+    "notebookExecutions": 0,
+    "modelMessages": 0,
+}
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def collect(input_dir, output, source_sha):
+    version = read_json(ROOT / "desktop" / "package.json")["version"]
+    if {path.name for path in input_dir.iterdir()} != TARGETS.keys():
+        raise ValueError("Expected exactly the four native Desktop build artifacts")
+
+    installers, records = [], []
+    provenance = None
+    for artifact, (suffix, platform, architectures) in TARGETS.items():
+        folder = input_dir / artifact
+        build = read_json(folder / "desktop-artifacts" / "desktop-build.json")
+        smoke = read_json(folder / "desktop-results" / "result.json")
+        if (
+            build["version"] != version
+            or build["platform"] != platform
+            or build["architecture"].lower() not in architectures
+            or build["source_commit"] != source_sha
+            or build["source_dirty"] is not False
+        ):
+            raise ValueError(f"{artifact}: unexpected Desktop build source or target")
+        toolchain = {key: build[key] for key in ("upstream", "electron", "builder")}
+        if provenance is None:
+            provenance = toolchain
+        if toolchain != provenance:
+            raise ValueError(f"{artifact}: Desktop build toolchain differs between targets")
+        if smoke["platform"] != platform or any(
+            smoke[key] != value for key, value in SMOKE_EXPECTED.items()
+        ):
+            raise ValueError(f"{artifact}: installed application smoke did not qualify")
+
+        installer = folder / "desktop-artifacts" / f"spectrochempy_assistant_{version}_{suffix}"
+        record = file_record(installer)
+        checksum = f"{record['sha256']}  {installer.name}"
+        sidecar = installer.with_suffix(installer.suffix + ".sha256")
+        if sidecar.read_text(encoding="utf-8").strip() != checksum:
+            raise ValueError(f"{artifact}: installer digest differs from the native build")
+        installers.append(installer)
+        records.append({**record, "build": build, "smoke": smoke})
+
+    empty_directory(output)
+    for installer in installers:
+        shutil.copyfile(installer, output / installer.name)
+    manifest = {
+        "tag": f"desktop-v{version}",
+        "version": version,
+        "source_commit": source_sha,
+        "assets": records,
+    }
+    manifest_path = output / MANIFEST
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    checksums = [*records, file_record(manifest_path)]
+    (output / SUMS).write_text(
+        "".join(f"{record['sha256']}  {record['name']}\n" for record in checksums),
+        encoding="utf-8",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    collect(args.input, args.output, args.source_sha)
+
+
+if __name__ == "__main__":
+    main()

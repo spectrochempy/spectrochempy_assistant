@@ -15,14 +15,13 @@ wheel/sdist checks, frontend and Desktop lifecycle unit tests, and AI contracts
 without model calls. Unknown paths default to code validation. Main-branch pushes
 do not repeat the pull-request runs.
 
-The manual general workflow and its release-workflow caller retain the Linux,
-Windows and macOS matrix, native configurator packaging and GUI smoke tests.
-The manual full-profile option additionally exercises scientific installation.
-**Validate Desktop installers** is manual: run it for native packaging changes
-and before distributing new assets. It builds and tests each native installer.
-Skipping a matrix does not qualify untested platforms; reviewers must request
-these runs when platform/runtime changes need them. No authenticated AI call is
-part of CI.
+The manual general workflow defaults to Linux. The legacy configurator release
+workflow and the manual full-profile option use the Linux, Windows and macOS
+matrix. The full-profile option also exercises scientific installation.
+**Validate Desktop installers** is manual and defaults to Linux. Enable
+`release-candidate` to build and test each of the four native installers before
+distribution, or to check a change that affects Windows or macOS.
+No authenticated AI call is part of CI.
 
 For an equivalent Linux full-profile test after a native build:
 
