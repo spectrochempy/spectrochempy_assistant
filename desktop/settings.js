@@ -145,12 +145,17 @@
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
   window.openWorkspaceSettings = () => perform('Reading workspace settings…',async()=>{
-    await loadOverview();screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
+    await loadOverview();
+    window.suspendHomeDialog?.();
+    screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
   });
   window.openNewWorkspace = () => {screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();};
-  window.showWorkspaceHome=()=>screen(false);
+  window.showWorkspaceHome=()=>{screen(false);window.resumeHomeDialog?.();};
   window.refreshWorkspaceSettings=async()=>{if(!$('settings-screen').hidden) await loadOverview();};
-  $('settings-back').onclick=window.showWorkspaceHome;
+  $('settings-back').onclick=()=>perform('',async()=>{
+    window.showWorkspaceHome();
+    await window.resumeGallerySetup?.();
+  });
   for(const button of document.querySelectorAll('#settings-nav button')) button.onclick=()=>showPanel(button.dataset.panel);
   $('check-versions').onclick=()=>perform('Checking published versions and official master commits…',async()=>{
     const selected=choices();const status=await rpc('check-updates',{selections:Object.keys(selected).length?selected:null});
@@ -184,7 +189,9 @@
   $('installation-channel').onchange=channelFields;
   $('workspace-install-form').onsubmit=event=>{event.preventDefault();perform('Installing a private scientific workspace…',async()=>{
     const result=await rpc('install',{channel:$('installation-channel').value,version:$('installation-version').value.trim(),source:$('installation-source').value.trim(),ref:$('installation-ref').value.trim(),shortcut:$('installation-shortcut').checked});
-    await refresh();await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
+    await refresh();
+    if (await window.resumeGallerySetup?.()) {screen(false);return '';}
+    await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
   });};
   window.assistant.onSettings(()=>window.openWorkspaceSettings());
   window.assistant.onProgress(text=>{

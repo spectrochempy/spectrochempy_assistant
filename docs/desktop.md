@@ -29,7 +29,9 @@ trial. Set `TMPDIR` to disk-backed scratch for preparation. The default profile
 is separate from standard JupyterLab Desktop and stores workspace paths/ports,
 not connection tokens. These commands run from source; the
 [Desktop preview](releases/desktop-v0.1.0-alpha.1.md) supplies native installers
-for users who do not need a development checkout.
+for users who do not need a development checkout. On macOS, the source
+launcher uses Electron's development app bundle, whose native menu can be named
+**Electron**. The packaged app uses the **SpectroChemPy Assistant** bundle name.
 
 ### Linux sandbox startup failure
 
@@ -59,9 +61,16 @@ the application as root or disable Ubuntu's protections globally to launch it.
 - An empty studies list offers a preview of a synthetic FTIR spectrum. Open
   the preview with or without a workspace. **Copy to my workspace** creates an
   editable study with sample data once a workspace is ready.
-- **Start from a template…** creates a minimal notebook with study notes based
-  on an FTIR or UV–Vis gallery example. The notes link to the original example.
-  Choose your own data and run the notebook steps when ready.
+- **Start from a gallery example…** opens the gallery inside Desktop.
+  **Import notebook** is available on core and NMR gallery pages that publish
+  a notebook. If no workspace is ready, the toolbar offers to choose or create
+  one. Running an NMR example requires the plugin in the workspace.
+  Choose a title to create a study from the example. Outputs are cleared and
+  external example data must be supplied separately. Desktop opens the new
+  notebook in JupyterLab. If opening fails, the study remains on Home.
+- **Documentation**, **GitHub** and **Report an issue** open inside the Desktop
+  window. Use **Back to Assistant** to return to Home or **Open in browser** to
+  continue in your usual browser. These pages require an Internet connection.
 - Scientific channels are independent per component. Check versions is explicit;
   Save and apply selected affects only checked components. Installed plugins and
   AI connectors can also be updated or removed. Other PyPI plugins, local wheels

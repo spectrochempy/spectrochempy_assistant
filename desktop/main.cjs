@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
+const { resources, resourceView } = require('./resources.cjs');
 
 app.setName('SpectroChemPy Assistant');
 app.setAppUserModelId('org.spectrochempy.assistant.desktop');
@@ -28,17 +29,14 @@ for (const name of ['lastStudies', 'recentStudies', 'recoveries', 'chatDocuments
 }
 const themes = new Set(['system', 'light', 'dark']);
 nativeTheme.themeSource = themes.has(state.theme) ? state.theme : 'system';
-const resourceURLs = {
-  documentation: 'https://www.spectrochempy.fr/',
-  github: 'https://github.com/spectrochempy/spectrochempy',
-  issues: 'https://github.com/spectrochempy/spectrochempy/issues',
-};
 const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
 const managers = new Map();
 let navigation = 0;
 let win;
+let webResources;
+let gallerySetupPage;
 let active;
 let busy = false;
 let allowClose = false;
@@ -50,9 +48,9 @@ function saveState() {
   fs.renameSync(`${stateFile}.new`, stateFile);
 }
 
-function backend(action, root, extra = []) {
+function backend(action, root, extra = [], input) {
   return new Promise((resolve, reject) => {
-    execFile(controller.executable, [...controller.prefix, action, root, ...extra],
+    const child = execFile(controller.executable, [...controller.prefix, action, root, ...extra],
       { env: process.env, windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
         try {
           const message = JSON.parse(stdout);
@@ -61,18 +59,22 @@ function backend(action, root, extra = []) {
         } catch {}
         reject(new Error('Workspace operation failed. Open Manage software or consult logs/jupyter.log.'));
       });
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify(input));
+    }
   });
 }
 
-function showHome(refresh = true) {
-  navigation++;
-  if (active) win.contentView.removeChildView(active.view);
-  active = undefined;
+function showHome(refresh = true, resumeDialog = false) {
+  webResources?.close(true, resumeDialog);
+  leaveLab();
   win.setTitle('SpectroChemPy Assistant — Home');
   if (refresh) win.webContents.send('scpy:home');
 }
 
 function showLab(lab) {
+  webResources?.close();
   if (active !== lab) {
     if (active) win.contentView.removeChildView(active.view);
     win.contentView.addChildView(lab.view);
@@ -82,6 +84,26 @@ function showLab(lab) {
   lab.view.setBounds({ x: 0, y: 0, width, height });
   win.setTitle('SpectroChemPy Assistant — Study');
   lab.view.webContents.focus();
+}
+
+function leaveLab() {
+  navigation++;
+  if (active) win.contentView.removeChildView(active.view);
+  active = undefined;
+}
+
+function showResource(resource) {
+  leaveLab();
+  win.setTitle(`SpectroChemPy Assistant — ${resource.title}`);
+  webResources.open(resource);
+}
+
+function resumeGallerySetup() {
+  if (!gallerySetupPage) return false;
+  const url = gallerySetupPage;
+  gallerySetupPage = undefined;
+  showResource({ title: 'Gallery example', url, fromWorkspaceSetup: true });
+  return true;
 }
 
 function rootRequired() {
@@ -280,7 +302,8 @@ async function openStudy(name) {
           if (widget) { widget.addClass('scpy-study-chat'); lab.shell.add(widget, 'right', {rank:600}); widget.fit(); }
         }
         const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
-        if (widget?.context) await widget.context.ready;
+        if (!widget?.context) return false;
+        await widget.context.ready;
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
         if (savedChats.rightPanel) {
@@ -371,7 +394,9 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => { if (url !== homeURL) event.preventDefault(); });
-  win.on('resize', () => { if (active) showLab(active); });
+  webResources = resourceView(win);
+  win.on('resize', () => { if (active) showLab(active); else webResources.layout(); });
+  win.on('closed', () => webResources.close());
   win.on('close', event => {
     if (allowClose) return;
     if (busy) { event.preventDefault(); return; }
@@ -401,13 +426,55 @@ app.whenReady().then(async () => {
   });
   register('scpy:examples', () => backend('examples', '.'));
   register('scpy:resource', key => {
-    if (!Object.hasOwn(resourceURLs, key)) throw new Error('Unknown resource.');
-    return shell.openExternal(resourceURLs[key]);
+    if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
+    showResource(resources[key]);
   });
-  register('scpy:gallery', async key => {
-    const { templates } = await backend('examples', '.');
-    if (!Object.hasOwn(templates, key)) throw new Error('Unknown gallery example.');
-    return shell.openExternal(templates[key].url);
+  let galleryDraft;
+  register('scpy:prepare-gallery-import', async () => {
+    const clicked = webResources.captureImport();
+    const previousRoot = state.root;
+    let workspace = previousRoot ? await backend('status', previousRoot).catch(() => undefined) : undefined;
+    if (workspace?.status !== 'ready') {
+      const choice = await dialog.showMessageBox(win, {
+        type: 'question',
+        title: 'Import notebook',
+        message: 'A ready workspace is needed to import this notebook.',
+        detail: 'Choose an installed workspace or create one to save the example as a study.',
+        buttons: ['Choose workspace…', 'Create workspace…', 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (choice.response === 1) {
+        gallerySetupPage = clicked.page;
+        return { action: 'create' };
+      }
+      if (choice.response !== 0) {
+        clicked.restorePage();
+        return { action: 'cancelled' };
+      }
+      workspace = await pickWorkspace();
+      if (!workspace) {
+        clicked.restorePage();
+        return { action: 'cancelled' };
+      }
+      if (workspace.status !== 'ready') return { action: 'unready' };
+    }
+    const prepared = await clicked.download();
+    const payload = { source: prepared.source, notebook: prepared.notebook };
+    await backend('check-gallery-import', '.', [], payload);
+    const id = crypto.randomUUID();
+    galleryDraft = { id, root: workspace.root, previousRoot, ...payload };
+    return { id, title: prepared.title };
+  });
+  register('scpy:resource-action', (action, draftId) => {
+    if (action === 'back-to-assistant') showHome(true, true);
+    else if (action === 'back-to-settings' || action === 'home') showHome(false);
+    else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
+      const url = galleryDraft.source;
+      galleryDraft = undefined;
+      showResource({ title: 'Gallery example', url });
+    } else if (action === 'resume-gallery') return resumeGallerySetup();
+    else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
   });
   register('scpy:pick-study', async () => {
     const root = rootRequired();
@@ -428,13 +495,23 @@ app.whenReady().then(async () => {
     }
     return openStudy(name);
   });
-  register('scpy:choose-workspace', async () => {
+  async function pickWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
-    if (!result.canceled) {
-      const status = await backend('status', result.filePaths[0]);
-      state.root = status.root;
+    if (!result.canceled) return backend('status', result.filePaths[0]);
+  }
+  function selectWorkspace(root) {
+    const previous = state.root;
+    state.root = root;
+    try {
       saveState();
+    } catch (error) {
+      state.root = previous;
+      throw error;
     }
+  }
+  register('scpy:choose-workspace', async () => {
+    const workspace = await pickWorkspace();
+    if (workspace) selectWorkspace(workspace.root);
   });
   register('scpy:open-study', openStudy);
   const resumeStudy = async () => {
@@ -444,12 +521,25 @@ app.whenReady().then(async () => {
     else if (state.lastStudies[state.root]) return openStudy(state.lastStudies[state.root]);
   };
   register('scpy:resume-study', resumeStudy);
-  register('scpy:create-study', (title, template) => {
+  register('scpy:create-study', async (title, demo = false, galleryId) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
-    const root = rootRequired();
+    if (typeof demo !== 'boolean') throw new Error('Choose a supported study type.');
+    const draft = galleryId === undefined ? undefined : galleryDraft;
+    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.previousRoot !== state.root || demo)) {
+      throw new Error('Return to the gallery example and prepare the import again.');
+    }
+    const root = draft?.root || rootRequired();
     if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
-    if (template !== undefined && !['ftir', 'uvvis', 'demo'].includes(template)) throw new Error('Choose a supported study template.');
-    return backend('create', root, ['--title', title, ...(template ? ['--template', template] : [])]);
+    const created = await backend('create', root, [
+      '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
+    ], draft && { source: draft.source, notebook: draft.notebook });
+    if (draft) galleryDraft = undefined;
+    try {
+      if (root !== state.root) selectWorkspace(root);
+      return { ...created, message: await openStudy(created.study) };
+    } catch (error) {
+      return { ...created, openError: error.message };
+    }
   });
   register('scpy:manage-software', manageSoftware);
   register('scpy:settings', settingsAction);
@@ -478,16 +568,16 @@ app.whenReady().then(async () => {
     return Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')).finally(() => { busy = false; });
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Assistant', submenu: [
-      { label: 'Home', accelerator: 'Alt+H', click: showHome },
+    { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
+      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(true, true); }) },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
-      { label: 'Documentation', click: () => invoke(() => shell.openExternal(resourceURLs.documentation)) },
-      { label: 'GitHub', click: () => invoke(() => shell.openExternal(resourceURLs.github)) },
-      { label: 'Report an issue', click: () => invoke(() => shell.openExternal(resourceURLs.issues)) },
+      { label: 'Documentation', click: () => invoke(() => showResource(resources.documentation)) },
+      { label: 'GitHub', click: () => invoke(() => showResource(resources.github)) },
+      { label: 'Report an issue', click: () => invoke(() => showResource(resources.issues)) },
     ] }
   ]));
   await win.loadFile(path.join(__dirname, 'home.html'));

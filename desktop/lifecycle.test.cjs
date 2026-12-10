@@ -50,6 +50,35 @@ test('Home keeps software recovery available for a recognized failed workspace',
   assert.match(element('versions').textContent, /failed.*Manage software/);
 });
 
+test('Home refreshes the selected workspace after a study opens successfully', async () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      dataset: {}, disabled: false, textContent: '', replaceChildren() {}, append() {}, addEventListener() {}, close() {},
+    });
+    return elements.get(id);
+  };
+  const document = { getElementById: element, querySelectorAll: () => [], createElement: element, documentElement: { dataset: {} } };
+  let created = false;
+  const assistant = {
+    status: async () => created ? {
+      root: '/new-workspace', status: 'ready', studies: [{ name: 'new-study', title: 'New study' }],
+    } : {},
+    createStudy: async () => {
+      created = true;
+      return { study: 'new-study', message: '' };
+    },
+    onHome() {},
+  };
+  const context = vm.createContext({ document, window: { assistant }, matchMedia: () => ({ matches: false, addEventListener() {} }) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'home.js'), 'utf8'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  element('new-study').onsubmit({ preventDefault() {}, currentTarget: { dataset: { mode: 'gallery' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('workspace').textContent, '/new-workspace');
+  assert.equal(element('start-study').disabled, false);
+});
+
 for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} readiness and ignores stale completion`, async () => {
   let now = 0;
   let shown = 0;

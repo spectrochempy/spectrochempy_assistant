@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from scpy_installer.core import DesktopCompatibilityError, launch, read_installation
-from scpy_installer.desktop_examples import TEMPLATES, demo_spectrum, study_starter
+from scpy_installer.desktop_examples import add_demo_material, demo_spectrum, downloaded_gallery_starter
 from scpy_installer.management import inspect_extensions
 from scpy_installer.restart import _bridge_request, running_servers, save_before_restart, stop_servers
 from scpy_installer.startup import wait_for_jupyter
@@ -162,11 +162,12 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
-    parser.add_argument("--template", choices=(*TEMPLATES, "demo"))
+    parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--gallery-import", action="store_true")
     parser.add_argument("--recovery")
     parser.add_argument("--port", type=int)
     parser.add_argument("--mode", choices=("save", "manual"))
@@ -192,7 +193,10 @@ def main():
             elif args.action == "recovery-state":
                 result = recovery_state(args.root, args.recovery)
             elif args.action == "examples":
-                result = {"templates": TEMPLATES, "spectrum": demo_spectrum()}
+                result = {"spectrum": demo_spectrum()}
+            elif args.action == "check-gallery-import":
+                downloaded_gallery_starter(json.load(sys.stdin))
+                result = {}
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open":
@@ -202,9 +206,13 @@ def main():
             elif args.action == "create":
                 if not args.title:
                     raise ValueError("Enter a study title.")
-                result = {"study": create_study(
-                    args.root, args.title, language="en", starter=study_starter(args.template)
-                ).name}
+                if args.gallery_import:
+                    if args.demo:
+                        raise ValueError("Choose one gallery notebook to import.")
+                    starter = downloaded_gallery_starter(json.load(sys.stdin))
+                else:
+                    starter = add_demo_material if args.demo else None
+                result = {"study": create_study(args.root, args.title, language="en", starter=starter).name}
             else:
                 result = stop_workspace(args.root, args.mode)
         print(json.dumps({"ok": True, "result": result}))
@@ -213,7 +221,7 @@ def main():
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action == "create" and isinstance(exc, ValueError):
+        if args.action in {"create", "check-gallery-import"} and isinstance(exc, ValueError):
             message = str(exc)
         if args.action == "stop":
             from scpy_installer.desktop_diagnostics import settings_error
