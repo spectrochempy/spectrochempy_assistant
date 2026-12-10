@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -237,3 +240,56 @@ def test_reachable_server_does_not_hide_another_unreachable_runtime_record(works
         desktop_backend.session_state(workspace)
     second.unlink()
     assert desktop_backend.session_state(workspace) == {"running": True}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX non-signalling process probe")
+def test_exited_process_record_allows_quit_without_saving_or_deleting(workspace, monkeypatch):
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    assert process.wait(timeout=10) == 0
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    record = runtime / f"jpserver-{process.pid}.json"
+    original = json.dumps({"pid": process.pid, "token": "private"})
+    record.write_text(original)
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [])
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: pytest.fail("no live server"))
+    assert desktop_backend.session_state(workspace) == {"running": False}
+    assert desktop_backend.stop_workspace(workspace, "manual") == {"stopped": True, "had_server": False}
+    assert record.read_text() == original
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX non-signalling process probe")
+def test_live_process_with_unreachable_api_remains_blocked(workspace, monkeypatch):
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    (runtime / f"jpserver-{os.getpid()}.json").write_text(json.dumps({"pid": os.getpid()}))
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [])
+    with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+        desktop_backend.session_state(workspace)
+
+
+@pytest.mark.parametrize("contents", ["invalid", "[]", "{}", '{"pid":true}', '{"pid":0}', '{"pid":-1}', '{"pid":99}'])
+def test_invalid_or_mismatched_runtime_identity_never_authorizes_mutation(tmp_path, monkeypatch, contents):
+    record = tmp_path / "jpserver-1234.json"
+    record.write_text(contents)
+    monkeypatch.setattr(desktop_backend.os, "kill", lambda *a: pytest.fail("untrusted PID"))
+    assert not desktop_backend._record_process_exited(record)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX non-signalling process probe")
+@pytest.mark.parametrize("error", [PermissionError, OverflowError, OSError])
+def test_process_probe_failure_remains_ambiguous(tmp_path, monkeypatch, error):
+    record = tmp_path / "jpserver-1234.json"
+    record.write_text('{"pid":1234}')
+    def fail(*args):
+        raise error()
+    monkeypatch.setattr(desktop_backend.os, "kill", fail)
+    assert not desktop_backend._record_process_exited(record)
+
+
+def test_non_posix_probe_never_uses_kill(tmp_path, monkeypatch):
+    record = tmp_path / "jpserver-1234.json"
+    record.write_text('{"pid":1234}')
+    monkeypatch.setattr(desktop_backend.os, "name", "nt")
+    monkeypatch.setattr(desktop_backend.os, "kill", lambda *a: pytest.fail("unsafe on Windows"))
+    assert not desktop_backend._record_process_exited(record)

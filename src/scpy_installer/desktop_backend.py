@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import json
+import os
 import re
 import sys
 import time
@@ -68,14 +69,37 @@ def open_study(root, name, port=None):
 
 
 
+def _record_process_exited(record):
+    """Recognize a dead POSIX process without modifying its runtime files.
+
+    PID reuse, inaccessible metadata and unsupported platforms remain ambiguous.
+    Never use os.kill(pid, 0) on Windows: there it can terminate the process.
+    """
+    if os.name != "posix" or record.is_symlink():
+        return False
+    try:
+        metadata = json.loads(record.read_text(encoding="utf-8"))
+        pid = metadata.get("pid") if isinstance(metadata, dict) else None
+        if type(pid) is not int or pid <= 0 or record.name != f"jpserver-{pid}.json":
+            return False
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, ValueError, OverflowError):
+        return False
+    return False
+
+
 def _session_servers(root):
     root, manifest = read_installation(root)
     servers = running_servers(root) if manifest.get("status") == "ready" else []
     reachable = {Path(server["runtime"]).resolve() for server in servers if isinstance(server.get("runtime"), str)}
     # A missing server record is the normal result of JupyterLab shutdown.
-    # An existing record with an unreachable API is ambiguous and must fail closed.
+    # A leftover record is harmless only when its matching process is confirmed
+    # dead. An unreachable API alone cannot authorize shutdown or software changes.
     for record in (root / "config" / "runtime").glob("jpserver-*.json"):
-        if re.fullmatch(r"jpserver-[0-9]+\.json", record.name) and record.resolve() not in reachable:
+        if (re.fullmatch(r"jpserver-[0-9]+\.json", record.name)
+                and record.resolve() not in reachable and not _record_process_exited(record)):
             raise DesktopCompatibilityError("JupyterLab has a server record but cannot confirm its state. Retry after shutdown finishes, or check its window and log. Desktop remains open.")
     return servers
 
