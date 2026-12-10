@@ -144,7 +144,7 @@ in the notebook.
 """
 
 
-def create_study_files(workspace, title, packages, *, language="en", data_dir=None, link_data=True, linker=None):
+def create_study_files(workspace, title, packages, *, language="en", data_dir=None, link_data=True, linker=None, starter=None):
     workspace = Path(workspace)
     studies = workspace / "studies"
     if workspace.is_symlink() or studies.is_symlink() or not studies.resolve().is_relative_to(workspace.resolve()):
@@ -189,8 +189,12 @@ def create_study_files(workspace, title, packages, *, language="en", data_dir=No
         config = folder / "config.local.json"
         config.write_text(json.dumps(local, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         config.chmod(0o600)
-        (folder / notebook_name).write_text(json.dumps(_notebook(title), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        (folder / notes_name).write_text(_context(title, language, created), encoding="utf-8")
+        notebook = _notebook(title)
+        notes = _context(title, language, created)
+        if starter is not None:
+            notes += starter(folder, notebook)
+        (folder / notebook_name).write_text(json.dumps(notebook, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        (folder / notes_name).write_text(notes, encoding="utf-8")
         (folder / "environment.txt").write_text("# Version snapshot, not a complete portable lock.\n" + "".join(f"{item['name']}=={item['version']}\n" for item in sorted(packages, key=lambda item: item["name"].lower())), encoding="utf-8")
         (folder / ".gitignore").write_text("config.local.json\nassistant-context.local.json\ndata\n.ipynb_checkpoints/\n", encoding="utf-8")
         (folder / "AGENTS.md").write_text(

@@ -27,11 +27,11 @@ def _study_root(root):
     return root, directory
 
 
-def create_study(root, title, *, language="en", data_dir=None, link_data=True):
+def create_study(root, title, *, language="en", data_dir=None, link_data=True, starter=None):
     root, _ = _study_root(root)
     packages = inspect_extensions(root, emit=lambda line: None)["packages"]
     return create_study_files(root / "workspace", title, packages, language=language,
-                              data_dir=data_dir, link_data=link_data, linker=link_directory)
+                              data_dir=data_dir, link_data=link_data, linker=link_directory, starter=starter)
 
 
 def read_study(root, folder):
