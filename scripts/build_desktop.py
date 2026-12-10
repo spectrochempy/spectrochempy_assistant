@@ -1,0 +1,151 @@
+"""Build the specialized Desktop installer natively, with its private controller."""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from desktop import REVISION
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def build(upstream, work, output, directory=False):
+    upstream, work, output = (p.expanduser().resolve() for p in (upstream, work, output))
+    revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+    if revision != REVISION or subprocess.check_output(
+        ["git", "-C", str(upstream), "status", "--porcelain", "--untracked-files=no"], text=True
+    ).strip():
+        raise ValueError("Build from a clean, prepared, pinned JupyterLab Desktop checkout.")
+    electron = json.loads((upstream / "node_modules/electron/package.json").read_text(encoding="utf-8"))["version"]
+    builder = json.loads((upstream / "node_modules/electron-builder/package.json").read_text(encoding="utf-8"))["version"]
+    if electron != "42.5.0" or builder != "26.15.7":
+        raise ValueError("Unexpected Electron or builder version; run scripts/desktop.py prepare.")
+    if not (upstream / "build/out/main/labview/preload.js").is_file():
+        raise ValueError("Run scripts/desktop.py prepare first.")
+    if work.exists() and any(work.iterdir()):
+        raise ValueError("Choose a new or empty disposable build folder; nothing was removed.")
+    work.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
+    stage = work / "app"
+    stage.mkdir()
+    for path in (ROOT / "desktop").iterdir():
+        if path.suffix in {".js", ".cjs", ".html", ".css"} and not (
+            path.name.endswith(".test.cjs") or "smoke" in path.name
+        ):
+            shutil.copy2(path, stage / path.name)
+    home = stage / "home.html"
+    home.write_text(home.read_text(encoding="utf-8").replace(
+        "../src/scpy_installer/assets/scpy.png", "icon.png"
+    ), encoding="utf-8")
+    upstream_stage = stage / "upstream"
+    upstream_stage.mkdir()
+    shutil.copytree(upstream / "build", upstream_stage / "build")
+    shutil.copy2(upstream / "LICENSE", upstream_stage / "LICENSE")
+    shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
+    metadata = json.loads((ROOT / "desktop/package.json").read_text(encoding="utf-8"))
+    metadata["dependencies"] = json.loads((upstream / "package.json").read_text(encoding="utf-8"))["dependencies"]
+    write_json(stage / "package.json", metadata)
+    shutil.copy2(upstream / "yarn.lock", stage / "yarn.lock")
+    subprocess.run([
+        "npm.cmd" if os.name == "nt" else "npm", "exec", "--yes", "--package", "node@24.15.0",
+        "--package", "yarn@1.22.22", "--", "yarn", "install", "--production",
+        "--frozen-lockfile", "--non-interactive", "--ignore-scripts",
+    ], cwd=stage, check=True)
+
+    # Convert the existing logo to native icon containers; no new branding.
+    from PIL import Image
+
+    icons = work / "icons"
+    icons.mkdir()
+    logo = Image.open(ROOT / "src/scpy_installer/assets/scpy.png").convert("RGBA")
+    logo = logo.resize((1024, 1024), Image.Resampling.LANCZOS)
+    logo.save(icons / "icon.png")
+    logo.save(icons / "icon.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    logo.save(icons / "icon.icns")
+    linux_icons = icons / "linux"
+    linux_icons.mkdir()
+    for size in (16, 24, 32, 48, 64, 128, 256, 512, 1024):
+        logo.resize((size, size), Image.Resampling.LANCZOS).save(linux_icons / f"{size}x{size}.png")
+    shutil.copy2(icons / "icon.png", stage / "icon.png")
+
+    package = ROOT / "src/scpy_installer"
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("Install the Python build profile, including uv, first.")
+    subprocess.run([
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
+        "--console", "--name", "SCPY-Desktop-Controller", "--paths", str(ROOT / "src"),
+        "--distpath", str(work / "python"), "--workpath", str(work / "pyinstaller"),
+        "--specpath", str(work), "--add-binary", f"{uv}{os.pathsep}bin",
+        "--add-data", f"{package}{os.pathsep}scpy_installer",
+        str(ROOT / "scripts/desktop_controller.py"),
+    ], cwd=ROOT, check=True)
+    controller = work / "python/SCPY-Desktop-Controller"
+    binary = controller / ("SCPY-Desktop-Controller.exe" if os.name == "nt" else "SCPY-Desktop-Controller")
+    subprocess.run([str(binary), "--self-check"], check=True)
+    config = {
+        "appId": "org.spectrochempy.assistant.desktop",
+        "productName": "SpectroChemPy Assistant",
+        "executableName": "spectrochempy-assistant-desktop",
+        "artifactName": "SpectroChemPy-Assistant-Desktop-${version}-${os}-${arch}.${ext}",
+        "electronVersion": electron,
+        "electronDist": str(upstream / "node_modules/electron/dist"),
+        "asar": False,
+        "npmRebuild": False,
+        "directories": {"output": str(output), "buildResources": str(icons)},
+        "files": ["**/*", "!yarn.lock"],
+        "extraResources": [{"from": str(controller), "to": "controller"}],
+        "linux": {"target": ["deb"], "category": "Science", "syncDesktopName": True,
+                  "icon": str(linux_icons),
+                  "maintainer": "SpectroChemPy developers", "desktop": {"entry": {"StartupWMClass": "spectrochempy-assistant-desktop"}}},
+        "win": {"target": ["nsis"], "icon": str(icons / "icon.ico")},
+        "nsis": {"oneClick": False, "perMachine": False, "allowToChangeInstallationDirectory": True,
+                 "createDesktopShortcut": True, "createStartMenuShortcut": True,
+                 "deleteAppDataOnUninstall": False},
+        "mac": {"target": ["dmg"], "icon": str(icons / "icon.icns"),
+                "category": "public.app-category.education", "identity": None},
+        "dmg": {"sign": False},
+    }
+    config_path = work / "electron-builder.json"
+    write_json(config_path, config)
+    command = ["node", str(upstream / "node_modules/electron-builder/cli.js"),
+               "--projectDir", str(stage), "--config", str(config_path), "--publish", "never"]
+    if directory:
+        command.append("--dir")
+    subprocess.run(command, check=True)
+    for path in output.iterdir():
+        if path.suffix.lower() in {".deb", ".exe", ".dmg"} and path.is_file():
+            with path.open("rb") as handle:
+                digest = hashlib.file_digest(handle, "sha256").hexdigest()
+            path.with_suffix(path.suffix + ".sha256").write_text(f"{digest}  {path.name}\n")
+    write_json(output / "desktop-build.json", {
+        "version": metadata["version"], "upstream": REVISION, "electron": electron,
+        "builder": builder, "platform": sys.platform, "architecture": platform.machine(),
+        "python": platform.python_version(), "signed": False,
+        "source_commit": subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
+        "source_dirty": bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True).strip()),
+    })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--upstream", type=Path, required=True)
+    parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--dir", action="store_true", help="Build an unpacked application only")
+    args = parser.parse_args()
+    build(args.upstream, args.work_dir, args.output, args.dir)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,9 @@
 # Desktop feasibility prototype
 
+Native preview packaging is now prepared separately; see
+[Desktop preview installers](desktop-installers.md) for formats, build commands
+and the distinction between local trials and three-platform qualification.
+
 This developer prototype reuses JupyterLab Desktop's **LabView** and its
 navigation/authentication handling at revision
 `9107ff402a715a38eb82fc04e62a8802614b0b37`. A small SpectroChemPy entry point adds
@@ -110,6 +114,15 @@ linked or different historical launchers are left unchanged and require manual
 compatibility review. A running ordinary browser server is not restarted: save
 and close it, then reopen the study in Desktop. Home displays the compatibility
 error directly.
+
+Before opening a study, Desktop checks a retained draft-recovery reference.
+Completed receipts contain no draft bodies and are retired from Desktop state.
+For a genuinely missing receipt (including references left by older versions),
+Continue/Cancel explains that the old draft cannot be recovered; cancelling
+preserves the reference, while continuing archives only that reference for
+diagnosis. Saved chats and notebooks are kept. Unreadable records remain blocked.
+The server retains empty completion metadata so repeated acknowledgements and
+reopening after an external Lab shutdown do not look like missing draft data.
 Saved Latest policies are checked once per selected workspace at application
 startup/selection. Automatic updates are deferred while a server is running;
 manual updates retain the save/manual/cancel choice. Opting out changes only that
@@ -165,6 +178,12 @@ application relaunches, and cycles the server through maintenance
 without replacing packages. `desktop/manager-smoke.cjs` opens the real configurator
 through a test-only Python wrapper that closes its window after readiness;
 it changes no packages. Both use the same explicit environment variables above.
+
+`desktop/recovery-smoke.cjs` uses one disposable study named Receipt trial and a
+fresh profile. It checks Cancel/Continue for a missing legacy receipt, restores
+an unsent draft, explicitly clears that fixture draft before externally shutting
+Lab down, and verifies reopening and guarded Quit across three app processes.
+No notebook cells or model messages are submitted.
 
 
 ## Integrated settings trial

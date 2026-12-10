@@ -5,6 +5,27 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { checkpointFromURL } = require('./session-state.cjs');
+const { recoveryForOpen } = require('./session-state.cjs');
+
+for (const status of ['pending','complete','missing','unknown']) test(`recovery probe preserves ownership: ${status}`,async()=>{
+  const key='a'.repeat(32);
+  const state={recoveries:{'/fixture':key}};
+  let saved=0,asked=0;
+  const operation=recoveryForOpen('/fixture',state,async(action,root,args)=>{
+    assert.equal(action,'recovery-state');assert.equal(root,'/fixture');assert.deepEqual(args,['--recovery',key]);return {status};
+  },()=>saved++,async()=>{asked++;return false;});
+  if(status==='unknown') {await assert.rejects(operation,/could not be confirmed/);assert.equal(saved,0);}
+  else if(status==='complete') {assert.deepEqual(await operation,{key:null});assert.equal(state.recoveries['/fixture'],undefined);assert.equal(saved,1);}
+  else if(status==='missing') {assert.deepEqual(await operation,{cancelled:true});assert.equal(asked,1);assert.equal(saved,0);assert.equal(state.recoveries['/fixture'],key);}
+  else {assert.deepEqual(await operation,{key});assert.equal(saved,0);assert.equal(asked,0);}
+});
+
+test('continuing after unavailable old recovery archives only its reference',async()=>{
+  const key='a'.repeat(32);const state={recoveries:{'/fixture':key}};let saved=0;
+  assert.deepEqual(await recoveryForOpen('/fixture',state,async()=>({status:'missing'}),()=>saved++,async()=>true),{key:null});
+  assert.equal(saved,1);assert.deepEqual(state.unavailableRecoveries,{'/fixture':[key]});
+  assert.equal(state.recoveries['/fixture'],undefined);
+});
 const { withTimeout } = require('./lifecycle.cjs');
 
 test('only the matching loopback neutral page supplies a recovery reference', () => {
@@ -29,7 +50,7 @@ test('software manager waits for native readiness and prevents duplicate launche
   const context = vm.createContext({
     rootRequired: () => '/fixture', managers,
     fs: {openSync: () => 1, closeSync() {}}, path,
-    app: {getPath: () => '/profile'}, python:'/python', process:{env:{}},
+    app: {getPath: () => '/profile'}, controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},
     spawn: () => { launches++; return child; }, withTimeout,
     win: {isDestroyed: () => false, webContents:{send: () => {refreshed++;}}},
     dialog:{showErrorBox() {}}
@@ -52,7 +73,7 @@ test('software manager waits for native readiness and prevents duplicate launche
 
 test('Home receives the safe compatibility explanation from the backend', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
-  const context = vm.createContext({python:'/python', process:{env:{}},
+  const context = vm.createContext({controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},
     execFile:(_python, _args, _options, callback)=>callback(new Error('exit1'), JSON.stringify({ok:false,error:'Save and close the ordinary browser session, then retry.'}))});
   vm.runInContext(source.slice(source.indexOf('function backend('), source.indexOf('function showHome(')), context);
   await assert.rejects(vm.runInContext('backend("open", "/fixture")', context), /Save and close the ordinary browser session/);

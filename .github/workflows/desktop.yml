@@ -1,0 +1,76 @@
+name: Validate Desktop installers
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-installers-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - name: Use runner disk scratch
+        run: |
+          python - <<'PYTHON'
+          import os
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("TMPDIR=" + os.environ["RUNNER_TEMP"] + "\n")
+          PYTHON
+      - name: Linux native prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk libnss3 libgtk-3-0 libgbm1 libasound2t64
+      - name: Install controller build dependencies
+        run: python -m pip install -e '.[test,build]'
+      - name: Prepare pinned LabView and Electron
+        run: python scripts/desktop.py prepare --upstream "$RUNNER_TEMP/jld"
+      - name: Node lifecycle and runtime tests
+        run: node --test desktop/*.test.cjs
+      - name: Build native Desktop installer
+        run: python scripts/build_desktop.py --upstream "$RUNNER_TEMP/jld" --work-dir "$RUNNER_TEMP/desktop-build" --output "$GITHUB_WORKSPACE/desktop-artifacts"
+      - name: Install native artifact on the disposable runner
+        run: python scripts/ci_install_desktop.py --artifacts desktop-artifacts --destination "$RUNNER_TEMP/scpy-desktop-installed"
+      - name: Installed application smoke (Linux, sandbox enabled)
+        if: runner.os == 'Linux'
+        env:
+          SCPY_JLD_SOURCE: ${{ runner.temp }}/jld
+          SCPY_DESKTOP_SMOKE_OUTPUT: ${{ github.workspace }}/desktop-results
+        run: xvfb-run -a node desktop/packaged-smoke.cjs
+      - name: Installed application smoke (Windows and macOS)
+        if: runner.os != 'Linux'
+        env:
+          SCPY_JLD_SOURCE: ${{ runner.temp }}/jld
+          SCPY_DESKTOP_SMOKE_OUTPUT: ${{ github.workspace }}/desktop-results
+        run: node desktop/packaged-smoke.cjs
+      - name: Preserve preview installers and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            desktop-artifacts/*.deb
+            desktop-artifacts/*.exe
+            desktop-artifacts/*.dmg
+            desktop-artifacts/*.sha256
+            desktop-artifacts/desktop-build.json
+            desktop-results/result.json
+            desktop-results/home.png
+          if-no-files-found: warn

@@ -117,6 +117,12 @@ mounting. The native general-chat picker unmounts views while keeping models.
 Carry forward recovery inputs that have not yet been reopened, and check the
 server's persona processing state even when no corresponding view is mounted.
 Persist each restored input acknowledgement before discarding its receipt entry.
+Retain empty completion metadata after all draft bodies are consumed, so a saved
+Desktop reference can be distinguished from an unavailable recovery file. Clear
+completed references before opening Lab. A missing legacy reference requires an
+explicit Continue/Cancel explanation; retain its reference for diagnosis after
+continuing, and preserve it unchanged on cancellation. Never infer that a missing
+file proves an unsent draft was restored, and never bypass active-work checks.
 Retire a superseded receipt only after the new durable receipt reaches recovery;
 page reload and consecutive handovers must preserve unopened inputs without
 resurrecting consumed drafts.

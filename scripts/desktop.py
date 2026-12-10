@@ -21,7 +21,7 @@ def prepare(source):
         raise ValueError("The upstream checkout does not match the pinned revision; it was left unchanged.")
     if subprocess.check_output(["git", "-C", str(source), "status", "--porcelain", "--untracked-files=no"], text=True).strip():
         raise ValueError("The upstream checkout has tracked changes; it was left unchanged.")
-    npm = ["npm", "exec", "--yes", "--package", "node@24.15.0", "--package", "yarn@1.22.22", "--", "yarn"]
+    npm = ["npm.cmd" if os.name == "nt" else "npm", "exec", "--yes", "--package", "node@24.15.0", "--package", "yarn@1.22.22", "--", "yarn"]
     subprocess.run([*npm, "install", "--frozen-lockfile", "--non-interactive"], cwd=source, check=True)
     if not (source / "node_modules/electron/path.txt").is_file():
         subprocess.run(["node", "node_modules/electron/install.js"], cwd=source, check=True)
