@@ -126,6 +126,22 @@ Use an isolated JupyterLab/browser session when exercising the panel. Check a
 fresh server/browser if the change affects extension loading; closing a tab does
 not stop JupyterLab.
 
+## Specialized JupyterLab Desktop (feasibility direction)
+
+See docs/roadmap.md for the audited upstream revision and bounded prototype.
+The welcome surface and desktop lifecycle are new adapters; keep the existing
+JupyterLab study/guide/chat behavior and Python workspace manager authoritative.
+The controller must work while the scientific environment is stopped or updated.
+Investigate an externally owned loopback server connection, with one server per
+managed workspace. Do not inherit upstream local-server termination as a
+substitute for our save/detach/guarded-stop protocol. Returning home is navigation;
+stopping a workspace remains an explicit managed operation.
+
+Use multi-document Lab so notebook, notes, guides and native study chat coexist.
+Preserve private workspace configuration, application/profile isolation and
+token secrecy. Verify shutdown, reopening and update recovery in the actual
+embedded client; browser-only tests do not qualify desktop integration.
+
 ## VS Code (planned)
 
 No VS Code Assistant extension is implemented yet. Start by validating an

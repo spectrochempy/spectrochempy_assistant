@@ -1,6 +1,6 @@
 # Provisional roadmap
 
-Status: experimental prototype, 8 December 2026. Priorities may change as users
+Status: experimental prototype, 10 December 2026. Priorities may change as users
 try it. This is a working direction, not a release schedule.
 
 ## Already available locally
@@ -22,7 +22,54 @@ save/restart choice. See [management](management.md) for limits and recovery.
 Custom local wheels/projects remain available through Other plugins and the
 existing source installation controls. Broader external Git sources can follow.
 
-## Next: choose AI once
+## Next: specialized desktop feasibility prototype
+
+The chosen investigation direction is a SpectroChemPy Assistant application
+based on JupyterLab Desktop. This is a proposed integration, not an available
+desktop distribution or a replacement for the current configurator. Reuse the
+Python workspace manager and the existing JupyterLab extension rather than
+reimplementing installation, studies, guides or scientific processing.
+
+The initial source audit targets upstream revision
+`9107ff402a715a38eb82fc04e62a8802614b0b37`:
+
+- [WelcomeView](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/welcomeview/welcomeview.ts)
+  provides a separate welcome surface for Recent studies, Open study, New study
+  and Manage software. Keep workspace versions and update state visible there.
+- [SessionWindow](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/sessionwindow/sessionwindow.ts)
+  distinguishes owned local servers from external connections. Investigate
+  attaching the embedded Lab view to a loopback server owned by our manager;
+  present it as a local managed workspace, not a remote service.
+- The upstream [server lifecycle](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/server.ts)
+  must not replace our save/detach/guarded-stop protocol. The desktop controller
+  must remain available independently of the scientific Python it updates.
+
+First implement a local Linux fixture trial: show the welcome page, select an
+existing managed workspace, launch through its existing Python launcher and
+open a fixture study in embedded, multi-document JupyterLab. Reuse one managed
+server for studies in the same workspace. Keep the current configurator usable.
+Use a distinct application identity and profile from standard JupyterLab Desktop;
+retain upstream licensing and keep server tokens out of displayed history/logs.
+Expose narrow typed desktop actions rather than arbitrary shell execution.
+
+The prototype passes only after checking these boundaries in the running app:
+
+1. The welcome page works with the scientific environment stopped or unavailable.
+2. Opening and reopening a study preserves notebook, notes, active guides,
+   selected source, native chat history and unsent input, without submitting AI
+   requests. Resolve document paths from study metadata.
+3. Closing, switching or maintaining a session preserves the explicit
+   save/manual/cancel choice and the existing browser handover protections.
+   Returning home does not implicitly terminate the workspace server.
+4. An update and recovery in a disposable workspace leave the welcome page
+   usable and preserve study documents and original data.
+
+Source inspection alone does not establish runtime compatibility. Embedded
+authentication, extension loading, browser restoration and lifecycle behavior
+remain untested. Windows/macOS builds, signing, distribution and the ongoing
+cost of maintaining upstream adaptations are subsequent decision gates.
+
+## Continue: choose AI once
 
 The small local-model experiment has been withdrawn after user trials. Use the
 existing AI connectors instead; no local model is offered or downloaded.
