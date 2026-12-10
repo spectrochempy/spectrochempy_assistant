@@ -84,7 +84,14 @@ def _stage(root):
         with tempfile.TemporaryDirectory(prefix=".preferences-", dir=folder.parent) as temporary:
             stage = Path(temporary)
             for name, content in inputs.items():
-                (stage / name).write_bytes(content)
+                if name.endswith(".py"):
+                    origin = str(folder / name)
+                    (stage / name).write_text(
+                        f"__file__ = {origin!r}\nexec(compile({content!r}, __file__, 'exec'))\n",
+                        encoding="utf-8",
+                    )
+                else:
+                    (stage / name).write_bytes(content)
             yield root, path, stage, document, revision
     finally:
         lock.rmdir()
