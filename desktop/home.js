@@ -3,6 +3,8 @@ let busy = false;
 let ready = false;
 let selectedWorkspace = false;
 let refreshRequested = false;
+let resourceImporting = false;
+let resourceBackAvailable = false;
 let examples;
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 
@@ -17,6 +19,8 @@ function controls() {
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
   for (const id of ['create', 'start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
   $('theme').disabled = busy;
+  $('resource-back').disabled = busy || !resourceBackAvailable;
+  $('resource-import').disabled = busy || resourceImporting;
   $('manage').disabled = busy || !selectedWorkspace;
   $('demo-card-workspace').hidden = ready;
   $('demo-workspace-hint').hidden = ready;
@@ -108,11 +112,14 @@ window.assistant.onResourceView?.(state => {
   document.body.classList.toggle('resource-open', Boolean(state));
   if (state) {
     $('resource-title').textContent = state.title;
-    $('resource-message').textContent = state.message;
-    $('resource-back').disabled = !state.back;
+    resourceBackAvailable = state.back;
+    $('resource-message').textContent = state.message || (
+      state.canImport && !ready ? 'Choose or create a workspace to import.' : ''
+    );
+    $('resource-back').disabled = busy || !resourceBackAvailable;
     resourceImportable = state.canImport;
     $('resource-import').hidden = !resourceImportable;
-    $('resource-import').disabled = !ready;
+    $('resource-import').disabled = busy || resourceImporting;
     $('resource-import').title = ready ? 'Prepare an editable study from this notebook' : 'Create or choose a workspace first';
     if (opening) $('resource-home').focus();
   } else {
@@ -151,16 +158,33 @@ function showStudyDialog(title, mode) {
 }
 $('start-study').onclick = () => showStudyDialog('New study', 'blank');
 $('resource-import').onclick = async () => {
-  if (!ready || !resourceImportable) return;
-  $('resource-import').disabled = true;
-  $('resource-message').textContent = 'Preparing notebook…';
+  if (!resourceImportable || busy || resourceImporting) return;
+  resourceImporting = true;
+  controls();
   try {
+    if (!ready) {
+      const choice = await window.assistant.chooseGalleryWorkspace();
+      if (choice === 'create') {
+        await window.assistant.resourceAction('home');
+        window.openNewWorkspace();
+        return;
+      }
+      if (choice !== 'chosen') return;
+      await refresh();
+      if (!ready) {
+        $('resource-message').textContent = 'This workspace is not ready. Choose another or open Workspace settings.';
+        return;
+      }
+    }
+    $('resource-message').textContent = 'Preparing notebook…';
     pendingImport = await window.assistant.prepareGalleryImport();
     await window.assistant.resourceAction('home');
   } catch (error) {
     pendingImport = undefined;
     $('resource-message').textContent = error.message;
-    $('resource-import').disabled = !ready;
+  } finally {
+    resourceImporting = false;
+    controls();
   }
 };
 $('cancel-study').onclick = () => studyDialog.close();
