@@ -41,6 +41,7 @@ let application;
   assert.equal(self.ok,true); assert.equal(self.frozen,true);
   const run = (...args) => JSON.parse(execFileSync(controller,args,{env,encoding:'utf8'}));
   assert.deepEqual(run('session-state',fixture),{ok:true,result:{running:false}});
+  await page.locator('#start-study').click();
   await page.locator('#title').fill('Packaged trial');
   await page.locator('#create').click();
   await page.getByRole('button',{name:/Packaged trial/}).waitFor();

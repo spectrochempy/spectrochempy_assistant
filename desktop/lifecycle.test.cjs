@@ -36,12 +36,12 @@ test('a failed main frame rejects while subresource and redirect aborts do not',
 test('Home keeps software recovery available for a recognized failed workspace', async () => {
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { disabled: false, textContent: '', replaceChildren() {}, append() {} });
+    if (!elements.has(id)) elements.set(id, { disabled: false, textContent: '', replaceChildren() {}, append() {}, addEventListener() {} });
     return elements.get(id);
   };
-  const document = { getElementById: element, querySelectorAll: () => [...elements.values()], createElement: element };
+  const document = { getElementById: element, querySelectorAll: () => [], createElement: element, documentElement: { dataset: {} } };
   const window = { assistant: { status: async () => ({ root: '/fixture', status: 'failed' }), onHome() {} } };
-  const context = vm.createContext({ document, window });
+  const context = vm.createContext({ document, window, matchMedia: () => ({ matches: false, addEventListener() {} }) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'home.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element('manage').disabled, false);
@@ -71,7 +71,7 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
     URL,
     rootRequired: () => '/fixture',
     backend: async () => ({ url: 'http://127.0.0.1:9123/lab', port: 9123, notebook: 'studies/example/example.ipynb' }),
-    state: { ports: {}, lastStudies: {}, recoveries: {}, chatDocuments: {} },
+    state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} },
     saveState() {},
     sessions: new Map([['/fixture', lab]]),
     failedLoads: new Set(),
@@ -115,7 +115,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
     managers: new Map(), navigation: 0, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
     rootRequired: () => '/fixture',
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
-    state: { ports: {}, lastStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
+    state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
     require: module => module.includes('labview') ? { LabView: FakeLabView } : { SessionConfig: { createRemote: url => ({ url: new URL(url) }) } },
     loadLab, withTimeout, setTimeout, showHome() {}, showLab() {}
   });

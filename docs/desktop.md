@@ -52,10 +52,16 @@ the application as root or disable Ubuntu's protections globally to launch it.
 
 ## Available slice
 
-- Home lists existing studies and installed core/plugin versions. Workspace settings
-  opens Software, AI connectors, Preferences, Recovery and Workspace panels in the
-  same window. The existing Python services remain authoritative for installation,
-  version channels, software snapshots and validation.
+- Home shows the selected workspace, installed versions and recent studies.
+  **System**, **Light** and **Dark** apply to Home and Workspace settings.
+  Workspace settings includes Software, AI connectors, Preferences, Recovery
+  and Workspace. The existing Python services handle workspace changes.
+- An empty studies list offers a preview of a synthetic FTIR spectrum. Open
+  the preview with or without a workspace. **Copy to my workspace** creates an
+  editable study with sample data once a workspace is ready.
+- **Start from a template…** creates a minimal notebook with study notes based
+  on an FTIR or UV–Vis gallery example. The notes link to the original example.
+  Choose your own data and run the notebook steps when ready.
 - Scientific channels are independent per component. Check versions is explicit;
   Save and apply selected affects only checked components. Installed plugins and
   AI connectors can also be updated or removed. Other PyPI plugins, local wheels

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,9 +23,16 @@ let state = { root: '', ports: {}, lastStudies: {}, recoveries: {}, chatDocument
 try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch {}
 if (process.env.SCPY_DESKTOP_WORKSPACE) state.root = process.env.SCPY_DESKTOP_WORKSPACE;
 if (!state.ports || typeof state.ports !== 'object') state.ports = {};
-for (const name of ['lastStudies', 'recoveries', 'chatDocuments']) {
+for (const name of ['lastStudies', 'recentStudies', 'recoveries', 'chatDocuments']) {
   if (!state[name] || typeof state[name] !== 'object' || Array.isArray(state[name])) state[name] = {};
 }
+const themes = new Set(['system', 'light', 'dark']);
+nativeTheme.themeSource = themes.has(state.theme) ? state.theme : 'system';
+const resourceURLs = {
+  documentation: 'https://www.spectrochempy.fr/',
+  github: 'https://github.com/spectrochempy/spectrochempy',
+  issues: 'https://github.com/spectrochempy/spectrochempy/issues',
+};
 const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
@@ -217,6 +224,8 @@ async function openStudy(name) {
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
   state.lastStudies[root] = name;
+  const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
+  state.recentStudies[root] = [{ name, opened: Date.now() }, ...previous.filter(item => item?.name !== name)].slice(0, 20);
   saveState();
   let lab = sessions.get(root);
   const restoreChats = !lab ? state.chatDocuments[root] : null;
@@ -371,7 +380,52 @@ app.whenReady().then(async () => {
       if (stopped) { allowClose = true; win.close(); }
     }).catch(error => dialog.showErrorBox('Desktop remains open', error.message || 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
   });
-  register('scpy:status', async () => state.root ? { ...await backend('status', state.root), hasStudy: sessions.has(state.root) || Boolean(state.lastStudies[state.root]) } : {});
+  register('scpy:status', async () => {
+    const status = state.root ? await backend('status', state.root) : {};
+    const lastStudy = state.lastStudies[state.root];
+    const recent = state.recentStudies[state.root];
+    const opened = new Map(Array.isArray(recent) ? recent.filter(item => typeof item?.opened === 'number')
+      .map(item => [item.name, item.opened]) : []);
+    for (const study of status.studies || []) study.opened = opened.get(study.name);
+    status.studies?.sort((a, b) => (b.opened || 0) - (a.opened || 0) ||
+      Number(b.name === lastStudy) - Number(a.name === lastStudy));
+    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(state.root) || Boolean(lastStudy) };
+  });
+  register('scpy:theme', theme => {
+    if (!themes.has(theme)) throw new Error('Choose a supported theme.');
+    state.theme = theme;
+    saveState();
+    nativeTheme.themeSource = theme;
+  });
+  register('scpy:examples', () => backend('examples', '.'));
+  register('scpy:resource', key => {
+    if (!Object.hasOwn(resourceURLs, key)) throw new Error('Unknown resource.');
+    return shell.openExternal(resourceURLs[key]);
+  });
+  register('scpy:gallery', async key => {
+    const { templates } = await backend('examples', '.');
+    if (!Object.hasOwn(templates, key)) throw new Error('Unknown gallery example.');
+    return shell.openExternal(templates[key].url);
+  });
+  register('scpy:pick-study', async () => {
+    const root = rootRequired();
+    const status = await backend('status', root);
+    const studies = await fs.promises.realpath(path.join(root, 'workspace', 'studies')).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!studies || !status.studies.length) return 'No study folders in this workspace. Create a study first.';
+    const selection = await dialog.showOpenDialog(win, {
+      title: 'Choose a study from this workspace', defaultPath: studies, properties: ['openDirectory'],
+    });
+    if (selection.canceled) return;
+    const selected = await fs.promises.realpath(selection.filePaths[0]);
+    const name = path.basename(selected);
+    if (path.dirname(selected) !== studies || !status.studies.some(item => item.name === name)) {
+      throw new Error('Choose a study folder from the selected workspace.');
+    }
+    return openStudy(name);
+  });
   register('scpy:choose-workspace', async () => {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
     if (!result.canceled) {
@@ -388,11 +442,12 @@ app.whenReady().then(async () => {
     else if (state.lastStudies[state.root]) return openStudy(state.lastStudies[state.root]);
   };
   register('scpy:resume-study', resumeStudy);
-  register('scpy:create-study', title => {
+  register('scpy:create-study', (title, template) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
     const root = rootRequired();
     if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
-    return backend('create', root, ['--title', title]);
+    if (template !== undefined && !['ftir', 'uvvis', 'demo'].includes(template)) throw new Error('Choose a supported study template.');
+    return backend('create', root, ['--title', title, ...(template ? ['--template', template] : [])]);
   });
   register('scpy:manage-software', manageSoftware);
   register('scpy:settings', settingsAction);
@@ -426,7 +481,12 @@ app.whenReady().then(async () => {
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
-    ] }, { role: 'editMenu' }, { role: 'viewMenu' }
+    ] }, { role: 'editMenu' }, { role: 'viewMenu' },
+    { role: 'help', submenu: [
+      { label: 'Documentation', click: () => invoke(() => shell.openExternal(resourceURLs.documentation)) },
+      { label: 'GitHub', click: () => invoke(() => shell.openExternal(resourceURLs.github)) },
+      { label: 'Report an issue', click: () => invoke(() => shell.openExternal(resourceURLs.issues)) },
+    ] }
   ]));
   await win.loadFile(path.join(__dirname, 'home.html'));
 });
