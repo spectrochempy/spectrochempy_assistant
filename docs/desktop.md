@@ -27,7 +27,9 @@ Omit `--workspace` to choose one from Home. `--upstream` selects an existing
 pinned build checkout; `--profile` selects a disposable Electron profile for a
 trial. Set `TMPDIR` to disk-backed scratch for preparation. The default profile
 is separate from standard JupyterLab Desktop and stores workspace paths/ports,
-not connection tokens. The prototype is run from source, not a shipped installer.
+not connection tokens. These commands run from source; the
+[Desktop preview](releases/desktop-v0.1.0-alpha.1.md) supplies native installers
+for users who do not need a development checkout.
 
 ### Linux sandbox startup failure
 
@@ -126,7 +128,11 @@ reopening after an external Lab shutdown do not look like missing draft data.
 Saved Latest policies are checked once per selected workspace at application
 startup/selection. Automatic updates are deferred while a server is running;
 manual updates retain the save/manual/cancel choice. Opting out changes only that
-preference. Status and installed versions refresh after successful changes. Windows/macOS packaging, signing and distribution are pending.
+preference. Status and installed versions refresh after successful changes.
+Native Desktop packaging and installed-application Home/controller smoke now
+pass on Linux x64, Windows x64 and macOS ARM64. Signing, real-user downloaded-app
+security and complete embedded scientific/chat workflows on macOS/Windows remain
+separate qualification.
 
 Use disposable studies for development trials. Source inspection and mocked
 backend tests alone do not establish native chat recovery, scientific workflow
