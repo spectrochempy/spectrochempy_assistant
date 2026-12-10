@@ -214,14 +214,10 @@ $('new-study').onsubmit = event => {
       return;
     }
     studyDialog.close();
-    if (result.openError || result.message) {
-      await refresh();
-      refreshRequested = false;
-      return result.openError
-        ? `Study created, but JupyterLab could not open it. ${result.openError}`
-        : `Study created. ${result.message}`;
-    }
-    return '';
+    await refresh();
+    refreshRequested = false;
+    if (result.openError) return `Study created, but JupyterLab could not open it. ${result.openError}`;
+    return result.message ? `Study created. ${result.message}` : '';
   });
 };
 
