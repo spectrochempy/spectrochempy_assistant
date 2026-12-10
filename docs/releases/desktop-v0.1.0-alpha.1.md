@@ -11,9 +11,9 @@ access. This is the specialized Desktop application, separate from the older
 
 | Your platform | Asset | Installation |
 | --- | --- | --- |
-| Ubuntu/Debian Linux x64 | `SpectroChemPy-Assistant-Desktop-0.1.0-alpha.1-linux-amd64.deb` | Open with the system package manager, then launch SpectroChemPy Assistant from the application menu. |
-| Windows x64 | `SpectroChemPy-Assistant-Desktop-0.1.0-alpha.1-win-x64.exe` | Run the installer; use the Start menu or desktop shortcut. The default installation is per user. |
-| macOS Apple Silicon (ARM64) | `SpectroChemPy-Assistant-Desktop-0.1.0-alpha.1-mac-arm64.dmg` | Open the image, drag SpectroChemPy Assistant to Applications, then launch it there. |
+| Ubuntu/Debian Linux x64 | `spectrochempy_assistant_0.1.0-alpha.1_linux_amd64.deb` | Open with the system package manager, then launch SpectroChemPy Assistant from the application menu. |
+| Windows x64 | `spectrochempy_assistant_0.1.0-alpha.1_win_x64.exe` | Run the installer; use the Start menu or desktop shortcut. The default installation is per user. |
+| macOS Apple Silicon (ARM64) | `spectrochempy_assistant_0.1.0-alpha.1_mac_arm64.dmg` | Open the image, drag SpectroChemPy Assistant to Applications, then launch it there. |
 
 No Intel Mac Desktop installer is supplied or qualified by this preview. The
 application bundles its own controller, Electron and native icons; Python, Node

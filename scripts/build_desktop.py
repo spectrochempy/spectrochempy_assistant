@@ -97,7 +97,7 @@ def build(upstream, work, output, directory=False):
         "appId": "org.spectrochempy.assistant.desktop",
         "productName": "SpectroChemPy Assistant",
         "executableName": "spectrochempy-assistant-desktop",
-        "artifactName": "SpectroChemPy-Assistant-Desktop-${version}-${os}-${arch}.${ext}",
+        "artifactName": "spectrochempy_assistant_${version}_${os}_${arch}.${ext}",
         "electronVersion": electron,
         "electronDist": str(upstream / "node_modules/electron/dist"),
         "asar": False,
