@@ -100,6 +100,8 @@ for (const button of document.querySelectorAll('[data-resource]')) {
   button.onclick = () => perform('', () => window.assistant.openResource(button.dataset.resource));
 }
 let resourceReturnFocus;
+let suspendedResourceDialog;
+let resumeResourceDialog = false;
 let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
@@ -114,6 +116,8 @@ window.assistant.onResourceView?.(state => {
   const screen = $('resource-screen');
   if (state && screen.hidden) {
     resourceReturnFocus = document.activeElement;
+    suspendedResourceDialog = document.querySelector('dialog[open]');
+    suspendedResourceDialog?.close();
   }
   const opening = Boolean(state && screen.hidden);
   screen.hidden = !state;
@@ -140,16 +144,21 @@ window.assistant.onResourceView?.(state => {
       $('title').value = prepared.title.slice(0, 160);
       $('title').focus();
     } else {
+      if (resumeResourceDialog) suspendedResourceDialog?.showModal();
       resourceReturnFocus?.focus();
     }
     resourceReturnFocus = undefined;
+    suspendedResourceDialog = undefined;
+    resumeResourceDialog = false;
   }
 });
 for (const button of document.querySelectorAll('[data-resource-action]')) {
   button.onclick = async () => {
     try {
+      resumeResourceDialog = button.dataset.resourceAction === 'back-to-assistant';
       await window.assistant.resourceAction(button.dataset.resourceAction);
     } catch (error) {
+      resumeResourceDialog = false;
       $('resource-message').textContent = error.message;
     }
   };

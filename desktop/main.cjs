@@ -449,7 +449,8 @@ app.whenReady().then(async () => {
     return { id, title: prepared.title };
   });
   register('scpy:resource-action', action => {
-    if (action === 'home') showHome(false);
+    if (action === 'back-to-assistant') showHome();
+    else if (action === 'home') showHome(false);
     else if (action === 'resume-gallery' && gallerySetupPage) {
       const url = gallerySetupPage;
       gallerySetupPage = undefined;
