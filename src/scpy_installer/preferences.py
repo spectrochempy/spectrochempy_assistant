@@ -43,8 +43,26 @@ def _snapshot(path):
     document = json.loads(content.decode("utf-8")) if content is not None else {}
     if not isinstance(document, dict) or not isinstance(document.get("GeneralPreferences", {}), dict):
         raise ValueError("Unrecognized SpectroChemPy preferences; the existing file was kept")
-    revision = hashlib.sha256(b"missing" if content is None else b"file:" + content).hexdigest()
-    return content, document, revision
+    return document
+
+
+def _inputs(folder):
+    inputs = {}
+    for path in folder.iterdir() if folder.exists() else ():
+        if path.suffix not in {".py", ".json"}:
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Preference inputs must be regular files inside the workspace")
+        inputs[path.name] = path.read_bytes()
+    return inputs
+
+
+def _revision(inputs):
+    digest = hashlib.sha256()
+    for name, content in inputs.items():
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(len(content).to_bytes(8, "big") + content)
+    return digest.hexdigest()
 
 
 @contextmanager
@@ -59,12 +77,14 @@ def _stage(root):
     except FileExistsError:
         raise ValueError("Another workspace operation is running. Try again when it finishes.") from None
     try:
-        content, document, revision = _snapshot(path)
+        inputs = _inputs(folder)
+        document = _snapshot(path)
+        revision = _revision(inputs)
         folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".preferences-", dir=folder.parent) as temporary:
             stage = Path(temporary)
-            if content is not None:
-                (stage / FILENAME).write_bytes(content)
+            for name, content in inputs.items():
+                (stage / name).write_bytes(content)
             yield root, path, stage, document, revision
     finally:
         lock.rmdir()
@@ -136,10 +156,10 @@ def save_preferences(root, values, revision):
             raise ValueError("SpectroChemPy could not persist these preferences. No changes were saved.")
         document.setdefault("GeneralPreferences", {}).update(changes)
         _config(root)
-        if _snapshot(path)[2] != original_revision:
+        if _revision(_inputs(path.parent)) != original_revision:
             raise ValueError("Preferences changed while saving. No changes were applied; reopen this window.")
         pending = stage / "validated.json"
         pending.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         pending.chmod(0o600)
         os.replace(pending, path)
-        return {**selected, "revision": _snapshot(path)[2]}
+        return {**selected, "revision": _revision(_inputs(path.parent))}

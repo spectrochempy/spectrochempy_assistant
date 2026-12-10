@@ -1,6 +1,8 @@
 """Preference publication preserves live configuration until validation succeeds."""
 
 import json
+import os
+from pathlib import Path
 
 import pytest
 
@@ -120,6 +122,57 @@ def test_symlink_config_is_not_followed(workspace, tmp_path):
         pytest.skip("This platform does not allow test symlinks")
     with pytest.raises(ValueError, match="symbolic link"):
         prefs.read_preferences(root)
+
+
+def test_other_configuration_inputs_are_staged_and_revision_checked(workspace, monkeypatch):
+    root, path = workspace
+    python_config = path.parent / "GeneralPreferences.py"
+    python_config.write_text("c = get_config()\n")
+    other_config = path.parent / "Baseline.json"
+    other_config.write_text('{"Baseline": {}}')
+    original = prefs._probe
+
+    def probe(root, stage, values=None):
+        assert (stage / python_config.name).read_bytes() == python_config.read_bytes()
+        assert (stage / other_config.name).read_bytes() == other_config.read_bytes()
+        return original(root, stage, values)
+
+    monkeypatch.setattr(prefs, "_probe", probe)
+    result = prefs.read_preferences(root)
+    python_config.write_text("c = get_config()\n# changed externally\n")
+    with pytest.raises(ValueError, match="since this window"):
+        prefs.save_preferences(root, {"datadir": result["datadir"], "csv_delimiter": ";"}, result["revision"])
+
+
+@pytest.mark.skipif(not os.environ.get("SCP_PREFERENCES_TEST_PYTHON"), reason="Set SCP_PREFERENCES_TEST_PYTHON to a Python with real SpectroChemPy")
+def test_real_python_configuration_matches_fresh_workspace_after_save(tmp_path, monkeypatch):
+    root = tmp_path / "installation"
+    folder = root / "config/spectrochempy"
+    folder.mkdir(parents=True)
+    (root / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready"}))
+    monkeypatch.setattr(prefs, "python_path", lambda root: Path(os.environ["SCP_PREFERENCES_TEST_PYTHON"]))
+    first = root / "configured data"
+    first.mkdir()
+    second = root / "new données"
+    second.mkdir()
+    python_config = folder / "GeneralPreferences.py"
+    python_config.write_text("c = get_config()\nc.GeneralPreferences.datadir = " + repr(str(first)) + "\nc.GeneralPreferences.csv_delimiter = ';'\n", encoding="utf-8")
+    original = python_config.read_bytes()
+    other_config = folder / "OtherPreferences.json"
+    other_config.write_text('{"GeneralPreferences": {"use_qt": false}}')
+    other_original = other_config.read_bytes()
+    actual = prefs._probe(root, folder)
+    displayed = prefs.read_preferences(root)
+    assert {key: displayed[key] for key in actual} == actual == {"datadir": str(first), "csv_delimiter": ";"}
+    selected = {"datadir": str(second), "csv_delimiter": ","}
+    prefs.save_preferences(root, selected, displayed["revision"])
+    assert prefs._probe(root, folder) == selected
+    assert python_config.read_bytes() == original
+    assert other_config.read_bytes() == other_original
+    displayed = prefs.read_preferences(root)
+    python_config.write_bytes(original + b"\n# independent edit\n")
+    with pytest.raises(ValueError, match="since this window"):
+        prefs.save_preferences(root, selected, displayed["revision"])
 
 
 def test_probe_uses_private_python_and_isolated_paths(tmp_path, monkeypatch):
