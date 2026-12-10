@@ -14,6 +14,24 @@ browser; the configurator does not read or display that password. Password-only
 servers must be shut down manually before configuration changes, because the
 configurator has no authenticated API credential for their managed restart.
 
+## SpectroChemPy preferences
+
+In **Manage an existing workspace**, open **SpectroChemPy preferences…** to
+change the default data folder or CSV separator (comma, semicolon or space).
+Choose an existing readable folder, then **Save**, or **Cancel** to discard
+edits. Opening the page does not save anything. A failed validation keeps the
+window and edits available for correction. If another process changed the
+preferences meanwhile, cancel and reopen the page before trying again.
+
+These are defaults for this workspace, saved in its private SpectroChemPy
+configuration. New kernels read them; running kernels keep their existing
+values. Saving does not restart JupyterLab or execute notebook cells. Existing
+studies retain their data paths, and no data are moved. The data folder is the
+initial suggestion when choosing data for a new study in a newly opened
+JupyterLab session. Scripts can still supply
+their own paths or CSV separator explicitly. Personal preferences outside this
+workspace are not modified.
+
 ## Restart without silently saving
 
 Configuration changes may require restarting JupyterLab. The dialog offers:

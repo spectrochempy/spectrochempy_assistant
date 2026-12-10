@@ -49,6 +49,45 @@ def inspect_when(root, condition, inspect, timeout=30):
     root.after(50, poll)
 
 
+def test_preferences_save_uses_selected_workspace_without_restart(tmp_path, monkeypatch):
+    root = tk.Tk()
+    monkeypatch.setattr(tk, "Tk", lambda **kwargs: root)
+    monkeypatch.setattr(app, "default_root", lambda: tmp_path)
+    (tmp_path / MARKER).write_text(json.dumps({"kind": KIND, "root": str(tmp_path), "id": "a" * 32, "status": "ready"}))
+    monkeypatch.setattr(app, "inspect_extensions", lambda *args, **kwargs: {"packages": [], "plugins": [], "connectors": []})
+    monkeypatch.setattr(app, "running_servers", lambda folder: [{"port": 8915}])
+    monkeypatch.setattr(app, "apply_change", lambda *args, **kwargs: pytest.fail("Preferences must not restart JupyterLab"))
+    monkeypatch.setattr(app, "read_preferences", lambda folder: {"datadir": str(tmp_path), "csv_delimiter": ",", "revision": "before"})
+    calls = []
+    monkeypatch.setattr(app, "save_preferences", lambda *args: calls.append(args))
+    failures = []
+
+    def open_preferences():
+        next(w for w in descendants(root) if w.winfo_class() == "TButton" and w.cget("text") == "SpectroChemPy preferences…").invoke()
+
+    def save():
+        entry = next(w for w in descendants(root) if w.winfo_name() == "data_folder")
+        entry.delete(0, "end")
+        entry.insert(0, str(tmp_path / "new data"))
+        next(w for w in descendants(entry.winfo_toplevel()) if w.winfo_class() == "TButton" and w.cget("text") == "Save").invoke()
+
+    def inspect():
+        try:
+            assert calls == [(tmp_path, {"datadir": str(tmp_path / "new data"), "csv_delimiter": ","}, "before")]
+            assert not any(w.winfo_name() == "data_folder" for w in descendants(root))
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            root.destroy()
+
+    root.after(200, open_preferences)
+    inspect_when(root, lambda: any(w.winfo_name() == "data_folder" for w in descendants(root)), save)
+    inspect_when(root, lambda: bool(calls) and not any(w.winfo_name() == "data_folder" for w in descendants(root)), inspect)
+    graphical()
+    if failures:
+        raise failures[0]
+
+
 @pytest.mark.parametrize("management", [False, True])
 @pytest.mark.parametrize("width,height", [(900, 760), (720, 600)])
 def test_progress_log_and_actions_remain_visible(tmp_path, monkeypatch, width, height, management):

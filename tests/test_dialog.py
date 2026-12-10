@@ -17,6 +17,7 @@ from scpy_installer.branding import hero
 from scpy_installer.management_dialog import management_dialog
 from scpy_installer.management_dialog import startup_dialog
 from scpy_installer.plugin_dialog import plugin_dialog
+from scpy_installer.preferences_dialog import preferences_dialog
 from scpy_installer.restart_dialog import restart_choice_dialog
 from scpy_installer.study_dialog import study_dialog
 from scpy_installer.study_picker import study_picker
@@ -54,6 +55,32 @@ def window(dialog_root):
         root.tk.call("after", "cancel", timer)
     root.update_idletasks()
     gc.collect()
+
+
+def test_preferences_cancel_and_failed_save_preserve_edits(window, tmp_path):
+    calls = []
+    values = {"datadir": str(tmp_path), "csv_delimiter": ",", "revision": "original"}
+    dialog = preferences_dialog(window, tmp_path, values, lambda *args: calls.append(args))
+    entry = next(w for w in descendants(dialog) if w.winfo_name() == "data_folder")
+    entry.delete(0, "end")
+    entry.insert(0, str(tmp_path / "edited"))
+    buttons = {w.cget("text"): w for w in descendants(dialog) if w.winfo_class() == "TButton"}
+    buttons["Cancel"].invoke()
+    assert not calls
+    assert not dialog.winfo_exists()
+    dialog = preferences_dialog(window, tmp_path, values, lambda *args: calls.append(args))
+    entry = next(w for w in descendants(dialog) if w.winfo_name() == "data_folder")
+    entry.delete(0, "end")
+    entry.insert(0, str(tmp_path / "edited"))
+    buttons = {w.cget("text"): w for w in descendants(dialog) if w.winfo_class() == "TButton"}
+    buttons["Save"].invoke()
+    assert calls[0][:2] == ({"datadir": str(tmp_path / "edited"), "csv_delimiter": ","}, "original")
+    assert buttons["Save"].instate(["disabled"])
+    calls[0][2]("Folder not readable")
+    assert entry.get() == str(tmp_path / "edited")
+    assert buttons["Save"].instate(["!disabled"])
+    calls[0][2]()
+    assert not dialog.winfo_exists()
 
 
 @pytest.fixture
