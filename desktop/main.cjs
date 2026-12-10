@@ -448,10 +448,14 @@ app.whenReady().then(async () => {
     galleryDraft = { id, root: workspace.root, previousRoot, ...payload };
     return { id, title: prepared.title };
   });
-  register('scpy:resource-action', action => {
+  register('scpy:resource-action', (action, draftId) => {
     if (action === 'back-to-assistant') showHome();
     else if (action === 'home') showHome(false);
-    else if (action === 'resume-gallery' && gallerySetupPage) {
+    else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
+      const url = galleryDraft.source;
+      galleryDraft = undefined;
+      showResource({ title: 'Gallery example', url });
+    } else if (action === 'resume-gallery' && gallerySetupPage) {
       const url = gallerySetupPage;
       gallerySetupPage = undefined;
       showResource({ title: 'Gallery example', url });

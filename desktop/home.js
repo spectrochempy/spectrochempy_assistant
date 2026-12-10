@@ -206,8 +206,17 @@ $('resource-import').onclick = async () => {
     controls();
   }
 };
-$('cancel-study').onclick = () => studyDialog.close();
-studyDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+function cancelStudy() {
+  const draftId = galleryDraftId;
+  galleryDraftId = undefined;
+  studyDialog.close();
+  if (draftId) return perform('', () => window.assistant.resourceAction('cancel-gallery-draft', draftId));
+}
+$('cancel-study').onclick = cancelStudy;
+studyDialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (!busy) void cancelStudy();
+});
 $('new-study').onsubmit = event => {
   event.preventDefault();
   const mode = event.currentTarget.dataset.mode;

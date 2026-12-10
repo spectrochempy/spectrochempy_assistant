@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   examples: () => ipcRenderer.invoke('scpy:examples'),
   openResource: key => ipcRenderer.invoke('scpy:resource', key),
   prepareGalleryImport: () => ipcRenderer.invoke('scpy:prepare-gallery-import'),
-  resourceAction: action => ipcRenderer.invoke('scpy:resource-action', action),
+  resourceAction: (action, draftId) => ipcRenderer.invoke('scpy:resource-action', action, draftId),
   onResourceView: callback => ipcRenderer.on('scpy:resource-view', (_event, state) => callback(state)),
   manageSoftware: () => ipcRenderer.invoke('scpy:manage-software'),
   resumeStudy: () => ipcRenderer.invoke('scpy:resume-study'),
