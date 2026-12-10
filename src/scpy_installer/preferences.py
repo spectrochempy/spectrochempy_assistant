@@ -1,0 +1,145 @@
+"""Read and validate public SCP preferences without touching the live config."""
+
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+from scpy_installer.core import clean_environment, read_installation
+from scpy_installer.launcher import python_path
+
+
+DELIMITERS = {"Comma (,)": ",", "Semicolon (;)": ";", "Space": " "}
+FILENAME = "GeneralPreferences.json"
+PREFIX = "SCP_PREFERENCES:"
+PROBE = '''import json, sys
+import spectrochempy as scp
+values = json.load(sys.stdin)
+for name, value in values.items():
+    setattr(scp.preferences, name, value)
+print("SCP_PREFERENCES:" + json.dumps({
+    "datadir": str(scp.preferences.datadir),
+    "csv_delimiter": scp.preferences.csv_delimiter,
+}))
+'''
+
+
+def _config(root):
+    for path in (root / "config", root / "config/spectrochempy", root / "env"):
+        if path.is_symlink():
+            raise ValueError("Preference and environment folders must stay inside the workspace")
+    folder = root / "config/spectrochempy"
+    path = folder / FILENAME
+    if path.is_symlink():
+        raise ValueError("The preference file must not be a symbolic link")
+    return folder, path
+
+
+def _snapshot(path):
+    content = path.read_bytes() if path.exists() else None
+    document = json.loads(content.decode("utf-8")) if content is not None else {}
+    if not isinstance(document, dict) or not isinstance(document.get("GeneralPreferences", {}), dict):
+        raise ValueError("Unrecognized SpectroChemPy preferences; the existing file was kept")
+    revision = hashlib.sha256(b"missing" if content is None else b"file:" + content).hexdigest()
+    return content, document, revision
+
+
+@contextmanager
+def _stage(root):
+    root, manifest = read_installation(root)
+    if manifest.get("status") != "ready":
+        raise ValueError("Choose a ready workspace")
+    folder, path = _config(root)
+    lock = root / ".connectors-install.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError("Another workspace operation is running. Try again when it finishes.") from None
+    try:
+        content, document, revision = _snapshot(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".preferences-", dir=folder.parent) as temporary:
+            stage = Path(temporary)
+            if content is not None:
+                (stage / FILENAME).write_bytes(content)
+            yield root, path, stage, document, revision
+    finally:
+        lock.rmdir()
+
+
+def _probe(root, stage, values=None):
+    env = clean_environment()
+    # SCP setters persist immediately. Both reading and editing therefore run in
+    # a disposable configuration, never the user's live configuration.
+    for key, name in (("SCP_CONFIG_HOME", ""), ("MPLCONFIGDIR", "matplotlib"), ("SCP_LOGS", "logs")):
+        folder = stage / name
+        folder.mkdir(exist_ok=True)
+        env[key] = str(folder)
+    env["DOC_BUILDING"] = "1"  # No unrelated background update check.
+    result = subprocess.run(
+        [str(python_path(root)), "-I", "-X", "utf8", "-c", PROBE],
+        input=json.dumps(values or {}), text=True, encoding="utf-8",
+        capture_output=True, env=env, cwd=stage, timeout=60,
+    )
+    if result.returncode:
+        raise ValueError("Could not read or validate SpectroChemPy preferences:\n" + result.stderr[-2500:])
+    lines = [line[len(PREFIX):] for line in result.stdout.splitlines() if line.startswith(PREFIX)]
+    if len(lines) != 1:
+        raise ValueError("SpectroChemPy did not return its preferences")
+    values = json.loads(lines[0])
+    if not isinstance(values.get("datadir"), str) or not isinstance(values.get("csv_delimiter"), str):
+        raise ValueError("SpectroChemPy returned unrecognized preferences")
+    return values
+
+
+def read_preferences(root):
+    with _stage(root) as (root, path, stage, document, revision):
+        return {**_probe(root, stage), "revision": revision}
+
+
+def validate_values(values, current):
+    if not isinstance(values, dict) or set(values) != {"datadir", "csv_delimiter"}:
+        raise ValueError("Choose a data folder and CSV separator")
+    directory = values["datadir"]
+    if not isinstance(directory, str) or not directory.strip():
+        raise ValueError("Choose an existing data folder")
+    directory = Path(directory).expanduser()
+    if not directory.is_absolute():
+        raise ValueError("Use an absolute path for the data folder")
+    if str(directory) != current["datadir"]:
+        if not directory.is_dir() or not os.access(directory, os.R_OK | os.X_OK):
+            raise ValueError("The data folder must exist and be readable")
+    delimiter = values["csv_delimiter"]
+    # Preserve a legacy value on an unrelated folder edit, but offer only the
+    # separators supported by both the public preference and CSV writer.
+    if delimiter not in DELIMITERS.values() and delimiter != current["csv_delimiter"]:
+        raise ValueError("Choose Comma, Semicolon or Space as the CSV separator")
+    return {"datadir": str(directory), "csv_delimiter": delimiter}
+
+
+def save_preferences(root, values, revision):
+    with _stage(root) as (root, path, stage, document, original_revision):
+        if revision != original_revision:
+            raise ValueError("Preferences changed since this window opened. Cancel and reopen it to load the latest values.")
+        current = _probe(root, stage)
+        selected = validate_values(values, current)
+        changes = {key: value for key, value in selected.items() if current[key] != value}
+        if not changes:
+            return {**current, "revision": revision}
+        _probe(root, stage, changes)
+        # Persistence failures can be warnings in SCP. A fresh process must read
+        # the values back successfully before anything is published.
+        if _probe(root, stage) != selected:
+            raise ValueError("SpectroChemPy could not persist these preferences. No changes were saved.")
+        document.setdefault("GeneralPreferences", {}).update(changes)
+        _config(root)
+        if _snapshot(path)[2] != original_revision:
+            raise ValueError("Preferences changed while saving. No changes were applied; reopen this window.")
+        pending = stage / "validated.json"
+        pending.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        pending.chmod(0o600)
+        os.replace(pending, path)
+        return {**selected, "revision": _snapshot(path)[2]}

@@ -73,6 +73,14 @@ is closed; a running session still requires its save/manual/cancel choice. Keep
 an opt-out, verified restore points and recovery after failed validation. Never
 silently upgrade the core to satisfy a plugin-only selection.
 
+SpectroChemPy preferences are scoped to the selected installed workspace.
+Offer Save/Cancel for the data folder and CSV separator, validate with the
+private scientific Python, and preserve unrelated settings. Reading or
+cancelling must not persist preference changes. Existing studies retain their
+paths; open kernels retain their current settings. Do not restart a working
+session just to save defaults for new kernels. Detect intervening file changes
+and keep the user's edits visible after a failed save.
+
 ## Show state and consequences
 
 Expose what the user needs to act: selected workspace/study, operation in

@@ -24,6 +24,8 @@ from scpy_installer.management import manage_extension
 from scpy_installer.management_dialog import management_dialog
 from scpy_installer.management_dialog import startup_dialog
 from scpy_installer.plugin_dialog import plugin_dialog
+from scpy_installer.preferences import read_preferences, save_preferences
+from scpy_installer.preferences_dialog import preferences_dialog
 from scpy_installer.scientific_dialog import scientific_dialog as scientific_software_dialog
 from scpy_installer.scientific_updates import check_updates, policies, save_automatic_updates, startup_selection, update_scientific, workspace_summary
 from scpy_installer.plugins import OFFICIAL
@@ -299,7 +301,7 @@ def graphical(smoke_test=False):
 
     def set_running(value):
         state["running"] = value
-        for widget in (entry, browse_button, shortcut_checkbox, install_button, remove_button, connectors_button, plugins_button, manage_button, launch_button, channel_picker, choice, source_button, restart_checkbox, create_mode, manage_mode, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
+        for widget in (entry, browse_button, shortcut_checkbox, install_button, remove_button, connectors_button, plugins_button, preferences_button, manage_button, launch_button, channel_picker, choice, source_button, restart_checkbox, create_mode, manage_mode, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
             widget.configure(state="disabled" if value else "normal")
         if value:
             progress.start(15)
@@ -475,6 +477,33 @@ def graphical(smoke_test=False):
             except Exception as exc:
                 messagebox.showerror("Scientific software", str(exc), parent=window)
 
+    def show_preferences():
+        folder = uninstall_candidate(None, destination.get())
+        if not folder:
+            return
+        set_running(True)
+        status.set("Reading SpectroChemPy preferences…")
+
+        def worker():
+            try:
+                events.put(("preferences", (folder, read_preferences(folder))))
+            except Exception as exc:
+                events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def store_preferences(folder, values, revision, completed):
+        set_running(True)
+        status.set("Validating SpectroChemPy preferences…")
+
+        def worker():
+            try:
+                save_preferences(folder, values, revision)
+            except Exception as exc:
+                events.put(("preferences-saved", (completed, str(exc))))
+            else:
+                events.put(("preferences-saved", (completed, None)))
+        threading.Thread(target=worker, daemon=True).start()
+
     def add_plugins():
         folder = uninstall_candidate(None, destination.get())
         if folder is None:
@@ -616,6 +645,8 @@ def graphical(smoke_test=False):
     connection_button.pack(side="left")
     recovery_button = ttk.Button(guidance, text="Restore previous software...", command=recover)
     recovery_button.pack(side="left", padx=10)
+    preferences_button = ttk.Button(guidance, text="SpectroChemPy preferences…", command=show_preferences)
+    preferences_button.pack(side="left")
 
     study_actions = ttk.Frame(actions)
     new_study_button = ttk.Button(study_actions, text="New study...", command=start_study)
@@ -662,7 +693,7 @@ def graphical(smoke_test=False):
         ready = root is not None and read_installation(root)[1].get("status") == "ready"
         launch_button.configure(state="normal" if ready else "disabled")
         install_button.configure(state="disabled" if ready else "normal")
-        for button in (remove_button, connectors_button, plugins_button, manage_button, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
+        for button in (remove_button, connectors_button, plugins_button, preferences_button, manage_button, connection_button, recovery_button, new_study_button, open_study_button, jupyter_connection_button):
             button.configure(state="normal" if ready and mode.get() == "manage" else "disabled")
         if not ready:
             dashboard.set("Choose a ready installed workspace to manage its software.")
@@ -704,6 +735,18 @@ def graphical(smoke_test=False):
                     root, selections = payload
                     if str(root) == destination.get():
                         state["pending_latest"] = (root, selections)
+                elif kind == "preferences":
+                    set_running(False)
+                    root, values = payload
+                    status.set("Edit workspace preferences, then Save or Cancel.")
+                    state["preferences_dialog"] = preferences_dialog(window, root, values,
+                        lambda selected, revision, completed, root=root: store_preferences(root, selected, revision, completed))
+                elif kind == "preferences-saved":
+                    completed, problem = payload
+                    set_running(False)
+                    completed(problem)
+                    status.set("Preferences not saved. Correct the values or Cancel." if problem else
+                               "Preferences saved for new kernels. Existing studies and open kernels were kept.")
                 elif kind == "scientific":
                     set_running(False)
                     root, manifest, inventory, checked = payload
@@ -793,8 +836,8 @@ def graphical(smoke_test=False):
                     messagebox.showerror("Operation stopped", payload, parent=window)
         except queue.Empty:
             pass
-        popup = state.get("scientific_dialog")
-        if not state["running"] and state.get("pending_latest") and not (popup and popup.winfo_exists()):
+        popups = (state.get("scientific_dialog"), state.get("preferences_dialog"))
+        if not state["running"] and state.get("pending_latest") and not any(popup and popup.winfo_exists() for popup in popups):
             root, selections = state.pop("pending_latest")
             try:
                 _, current = read_installation(root)
