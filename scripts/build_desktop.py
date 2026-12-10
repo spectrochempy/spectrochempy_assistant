@@ -26,8 +26,8 @@ def build(upstream, work, output, directory=False):
         ["git", "-C", str(upstream), "status", "--porcelain", "--untracked-files=no"], text=True
     ).strip():
         raise ValueError("Build from a clean, prepared, pinned JupyterLab Desktop checkout.")
-    electron = json.loads((upstream / "node_modules/electron/package.json").read_text())["version"]
-    builder = json.loads((upstream / "node_modules/electron-builder/package.json").read_text())["version"]
+    electron = json.loads((upstream / "node_modules/electron/package.json").read_text(encoding="utf-8"))["version"]
+    builder = json.loads((upstream / "node_modules/electron-builder/package.json").read_text(encoding="utf-8"))["version"]
     if electron != "42.5.0" or builder != "26.15.7":
         raise ValueError("Unexpected Electron or builder version; run scripts/desktop.py prepare.")
     if not (upstream / "build/out/main/labview/preload.js").is_file():
@@ -52,8 +52,8 @@ def build(upstream, work, output, directory=False):
     shutil.copytree(upstream / "build", upstream_stage / "build")
     shutil.copy2(upstream / "LICENSE", upstream_stage / "LICENSE")
     shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
-    metadata = json.loads((ROOT / "desktop/package.json").read_text())
-    metadata["dependencies"] = json.loads((upstream / "package.json").read_text())["dependencies"]
+    metadata = json.loads((ROOT / "desktop/package.json").read_text(encoding="utf-8"))
+    metadata["dependencies"] = json.loads((upstream / "package.json").read_text(encoding="utf-8"))["dependencies"]
     write_json(stage / "package.json", metadata)
     shutil.copy2(upstream / "yarn.lock", stage / "yarn.lock")
     subprocess.run([
