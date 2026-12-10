@@ -21,7 +21,7 @@ function controls() {
   $('create').disabled = busy || !(ready || galleryDraftId);
   $('theme').disabled = busy;
   $('resource-back').disabled = busy || !resourceBackAvailable;
-  $('resource-import').disabled = busy || resourceImporting;
+  $('resource-import').disabled = busy || resourceImporting || Boolean(suspendedResourceDialog);
   $('manage').disabled = busy || !selectedWorkspace;
   $('demo-card-workspace').hidden = ready;
   $('demo-workspace-hint').hidden = ready;
@@ -132,12 +132,14 @@ window.assistant.onResourceView?.((state, resumeDialog) => {
     $('resource-title').textContent = state.title;
     resourceBackAvailable = state.back;
     $('resource-message').textContent = state.message || (
-      state.canImport && !ready ? 'Choose or create a workspace to import.' : ''
+      state.canImport ? (suspendedResourceDialog
+        ? 'Return to the study form and finish or cancel it before starting another import.'
+        : !ready ? 'Choose or create a workspace to import.' : '') : ''
     );
     $('resource-back').disabled = busy || !resourceBackAvailable;
     resourceImportable = state.canImport;
     $('resource-import').hidden = !resourceImportable;
-    $('resource-import').disabled = busy || resourceImporting;
+    $('resource-import').disabled = busy || resourceImporting || Boolean(suspendedResourceDialog);
     $('resource-import').title = ready ? 'Prepare an editable study from this notebook' : 'Create or choose a workspace first';
     if (opening) $('resource-home').focus();
   } else {
@@ -178,7 +180,7 @@ function showStudyDialog(title, mode) {
 }
 $('start-study').onclick = () => showStudyDialog('New study', 'blank');
 $('resource-import').onclick = async () => {
-  if (!resourceImportable || busy || resourceImporting) return;
+  if (!resourceImportable || busy || resourceImporting || suspendedResourceDialog) return;
   resourceImporting = true;
   controls();
   try {
