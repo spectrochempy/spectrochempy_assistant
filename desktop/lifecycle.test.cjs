@@ -129,3 +129,34 @@ test('openStudy refreshes a failed view connection after server token replacemen
   assert.deepEqual(loadedTokens, ['token1', 'token2']);
   assert.equal(context.sessions.size, 1);
 });
+
+
+for (const fails of [false, true]) test(`menu startup blocks overlapping operations and quit, then releases after ${fails ? 'failure' : 'success'}`, async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
+  const handlers = {};
+  let errors = 0;
+  const context = vm.createContext({busy:false, allowClose:false, sessions:new Map(),
+    win:{on:(name, callback)=>{handlers[name]=callback;}, isDestroyed:()=>false, close:()=>handlers.close({preventDefault(){}})},
+    app:{on:(name, callback)=>{handlers[name]=callback;}},
+    dialog:{showErrorBox:()=>{errors++;}}});
+  vm.runInContext(source.slice(source.indexOf("  win.on('close'"), source.indexOf("  register('scpy:status'")), context);
+  vm.runInContext(source.slice(source.indexOf('  const invoke ='), source.indexOf('  Menu.setApplicationMenu')), context);
+  vm.runInContext(source.slice(source.indexOf("app.on('before-quit'")), context);
+  let resolve;
+  let reject;
+  context.pending = new Promise((ok, fail)=>{resolve=ok;reject=fail;});
+  const operation = vm.runInContext('invoke(()=>pending)', context);
+  assert.equal(context.busy, true);
+  assert.equal(vm.runInContext('invoke(()=>{throw Error("overlap")})', context), undefined);
+  for (const name of ['close', 'before-quit']) {
+    let prevented = false;
+    handlers[name]({preventDefault:()=>{prevented=true;}});
+    assert.equal(prevented, true);
+  }
+  if (fails) reject(new Error('fixture startup failed')); else resolve();
+  await operation;
+  assert.equal(context.busy, false);
+  assert.equal(errors, Number(fails));
+  await vm.runInContext('invoke(()=>Promise.resolve())', context);
+  assert.equal(context.busy, false);
+});

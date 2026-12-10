@@ -294,7 +294,11 @@ app.whenReady().then(async () => {
   });
   register('scpy:manage-software', manageSoftware);
   register('scpy:stop-workspace', async () => await stopRoots([rootRequired()]) ? 'Workspace stopped safely. Home remains available.' : 'Stop cancelled.');
-  const invoke = operation => { if (!busy) Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')); };
+  const invoke = operation => {
+    if (busy) return;
+    busy = true;
+    return Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')).finally(() => { busy = false; });
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Assistant', submenu: [
       { label: 'Home', accelerator: 'Alt+H', click: showHome },
@@ -308,4 +312,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('before-quit', event => { if (!allowClose && sessions.size && win && !win.isDestroyed()) { event.preventDefault(); win.close(); } });
+app.on('before-quit', event => { if (!allowClose && (busy || sessions.size) && win && !win.isDestroyed()) { event.preventDefault(); win.close(); } });
