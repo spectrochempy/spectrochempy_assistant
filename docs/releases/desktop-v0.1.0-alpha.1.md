@@ -3,8 +3,7 @@
 Experimental native Desktop preview, 10 December 2026.
 
 [Download the prerelease](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1).
-The repository remains private: downloads require an account with repository
-access. This is the specialized Desktop application, separate from the older
+The repository and preview downloads are public. This is the specialized Desktop application, separate from the older
 `v0.1.0-alpha.1` standalone-configurator draft.
 
 ## Choose an installer

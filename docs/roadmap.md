@@ -79,7 +79,7 @@ JupyterLab panel organization is the next interface workstream, preserving its
 study/data/guide/chat contracts. A separate deferred Desktop welcome redesign
 will add System/Light/Dark themes, Recent studies and local/offline Help plus
 optional News/documentation links. The current product does not already
-implement that redesign. Maintainers can resume from `maintainers/desktop-handoff.md`.
+implement that redesign.
 
 ## Continue: choose AI once
 
@@ -101,9 +101,10 @@ Keep native Linux/Windows/macOS CI green, then qualify real-user downloaded
 installation and embedded scientific workflows on each platform.
 Add reproducible environment locking and improve interrupted-update recovery.
 
-## Later: other clients and documentation
+## Later: documentation
 
-Start VS Code with existing study folders, guides and the same scientific
-kernel; design a dedicated panel only after validating that path. Prepare RTD
-previews and navigation with the main SpectroChemPy documentation, then publish
-only after maintainer approval. Colab remains a separate future investigation.
+The active interface direction is the Desktop application with embedded
+JupyterLab. A separate editor integration is outside the active roadmap.
+Prepare RTD previews and navigation with the main SpectroChemPy documentation,
+then publish only after maintainer approval. Colab remains a separate future
+investigation.

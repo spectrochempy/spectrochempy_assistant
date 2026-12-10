@@ -22,7 +22,6 @@ roadmap
 desktop
 desktop-installers
 rtd
-vscode
 ```
 
 For readers, processing algorithms and scientific API reference, use the
