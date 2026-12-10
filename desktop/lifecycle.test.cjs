@@ -128,6 +128,9 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
 test('openStudy refreshes a failed view connection after server token replacement', async () => {
   const contents = new EventEmitter();
   contents.executeJavaScript = async () => true;
+  let userAgent = 'Electron fixture';
+  contents.getUserAgent = () => userAgent;
+  contents.setUserAgent = value => { userAgent = value; };
   const loadedTokens = [];
   class FakeLabView {
     constructor(options) { this.config = options.sessionConfig; this.view = { webContents: contents }; }
@@ -156,6 +159,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   await assert.rejects(vm.runInContext('openStudy("example")', context), /failed to load/);
   assert.equal(await vm.runInContext('openStudy("example")', context), '');
   assert.deepEqual(loadedTokens, ['token1', 'token2']);
+  assert.equal(userAgent, 'Electron fixture SpectroChemPyAssistantDesktop/1');
   assert.equal(context.sessions.size, 1);
 });
 
