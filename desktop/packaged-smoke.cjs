@@ -32,10 +32,12 @@ let application;
   await page.getByRole('heading',{name:'SpectroChemPy Assistant',exact:true}).waitFor();
   assert.equal(await page.locator('#status').textContent(),'');
   assert.equal(await page.locator('header img').evaluate(img=>img.complete && img.naturalWidth>0),true);
-  const details = await application.evaluate(({app})=>({
+  const details = await application.evaluate(({app, Menu})=>({
     packaged:app.isPackaged, resources:process.resourcesPath, app:app.getAppPath(),
+    menuName: Menu.getApplicationMenu().items[0].label,
   }));
   assert.equal(details.packaged,true);
+  if (process.platform === 'darwin') assert.equal(details.menuName, 'SpectroChemPy Assistant');
   const controller = path.join(details.resources,'controller','SCPY-Desktop-Controller'+(process.platform==='win32'?'.exe':''));
   const self = JSON.parse(execFileSync(controller,['--self-check'],{env,encoding:'utf8'}));
   assert.equal(self.ok,true); assert.equal(self.frozen,true);
@@ -51,6 +53,9 @@ let application;
   await page.locator('#title').fill('Packaged trial');
   await page.locator('#create').click();
   await page.getByRole('button',{name:/Packaged trial/}).waitFor();
+  // This inventory-only fixture has no running scientific environment.
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('Study created, but JupyterLab could not open it'));
+  assert.deepEqual(run('session-state',fixture),{ok:true,result:{running:false}});
   const status = run('status',fixture);
   assert.equal(status.ok,true);
   assert.equal(status.result.studies[0].title,'Packaged trial');

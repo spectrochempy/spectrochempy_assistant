@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
+const { resources, resourceView } = require('./resources.cjs');
 
 app.setName('SpectroChemPy Assistant');
 app.setAppUserModelId('org.spectrochempy.assistant.desktop');
@@ -28,17 +29,13 @@ for (const name of ['lastStudies', 'recentStudies', 'recoveries', 'chatDocuments
 }
 const themes = new Set(['system', 'light', 'dark']);
 nativeTheme.themeSource = themes.has(state.theme) ? state.theme : 'system';
-const resourceURLs = {
-  documentation: 'https://www.spectrochempy.fr/',
-  github: 'https://github.com/spectrochempy/spectrochempy',
-  issues: 'https://github.com/spectrochempy/spectrochempy/issues',
-};
 const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
 const managers = new Map();
 let navigation = 0;
 let win;
+let webResources;
 let active;
 let busy = false;
 let allowClose = false;
@@ -50,9 +47,9 @@ function saveState() {
   fs.renameSync(`${stateFile}.new`, stateFile);
 }
 
-function backend(action, root, extra = []) {
+function backend(action, root, extra = [], input) {
   return new Promise((resolve, reject) => {
-    execFile(controller.executable, [...controller.prefix, action, root, ...extra],
+    const child = execFile(controller.executable, [...controller.prefix, action, root, ...extra],
       { env: process.env, windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
         try {
           const message = JSON.parse(stdout);
@@ -61,10 +58,15 @@ function backend(action, root, extra = []) {
         } catch {}
         reject(new Error('Workspace operation failed. Open Manage software or consult logs/jupyter.log.'));
       });
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify(input));
+    }
   });
 }
 
 function showHome(refresh = true) {
+  webResources?.close();
   navigation++;
   if (active) win.contentView.removeChildView(active.view);
   active = undefined;
@@ -73,6 +75,7 @@ function showHome(refresh = true) {
 }
 
 function showLab(lab) {
+  webResources?.close();
   if (active !== lab) {
     if (active) win.contentView.removeChildView(active.view);
     win.contentView.addChildView(lab.view);
@@ -82,6 +85,23 @@ function showLab(lab) {
   lab.view.setBounds({ x: 0, y: 0, width, height });
   win.setTitle('SpectroChemPy Assistant — Study');
   lab.view.webContents.focus();
+}
+
+function showResource(resource, templates) {
+  showHome(false);
+  win.setTitle(`SpectroChemPy Assistant — ${resource.title}`);
+  webResources.open(resource, templates);
+}
+
+let galleryTemplates;
+async function readGalleryTemplates() {
+  galleryTemplates ??= (await backend('examples', '.')).templates;
+  return galleryTemplates;
+}
+
+async function showDocumentation() {
+  const templates = await readGalleryTemplates().catch(() => undefined);
+  showResource(resources.documentation, templates);
 }
 
 function rootRequired() {
@@ -371,7 +391,9 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => { if (url !== homeURL) event.preventDefault(); });
-  win.on('resize', () => { if (active) showLab(active); });
+  webResources = resourceView(win);
+  win.on('resize', () => { if (active) showLab(active); else webResources.layout(); });
+  win.on('closed', () => webResources.close());
   win.on('close', event => {
     if (allowClose) return;
     if (busy) { event.preventDefault(); return; }
@@ -400,14 +422,28 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = theme;
   });
   register('scpy:examples', () => backend('examples', '.'));
-  register('scpy:resource', key => {
-    if (!Object.hasOwn(resourceURLs, key)) throw new Error('Unknown resource.');
-    return shell.openExternal(resourceURLs[key]);
+  register('scpy:resource', async key => {
+    if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
+    if (key === 'documentation') await showDocumentation();
+    else showResource(resources[key]);
+  });
+  let galleryDraft;
+  register('scpy:prepare-gallery-import', async () => {
+    const root = rootRequired();
+    const prepared = await webResources.prepareImport();
+    if (prepared.key) return prepared;
+    const id = crypto.randomUUID();
+    galleryDraft = { id, root, source: prepared.source, notebook: prepared.notebook };
+    return { id, title: prepared.title };
+  });
+  register('scpy:resource-action', action => {
+    if (action === 'home') showHome(false);
+    else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
   });
   register('scpy:gallery', async key => {
-    const { templates } = await backend('examples', '.');
+    const templates = await readGalleryTemplates();
     if (!Object.hasOwn(templates, key)) throw new Error('Unknown gallery example.');
-    return shell.openExternal(templates[key].url);
+    showResource({ title: 'Gallery example', url: templates[key].url }, templates);
   });
   register('scpy:pick-study', async () => {
     const root = rootRequired();
@@ -444,12 +480,28 @@ app.whenReady().then(async () => {
     else if (state.lastStudies[state.root]) return openStudy(state.lastStudies[state.root]);
   };
   register('scpy:resume-study', resumeStudy);
-  register('scpy:create-study', (title, template) => {
+  register('scpy:create-study', async (title, template, importNotebook = false, galleryId) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
     const root = rootRequired();
     if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
     if (template !== undefined && !['ftir', 'uvvis', 'demo'].includes(template)) throw new Error('Choose a supported study template.');
-    return backend('create', root, ['--title', title, ...(template ? ['--template', template] : [])]);
+    if (typeof importNotebook !== 'boolean' || (importNotebook && !['ftir', 'uvvis'].includes(template))) {
+      throw new Error('Choose a gallery notebook to import.');
+    }
+    const draft = galleryId === undefined ? undefined : galleryDraft;
+    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.root !== root || template || importNotebook)) {
+      throw new Error('Return to the gallery example and prepare the import again.');
+    }
+    const created = await backend('create', root, [
+      '--title', title, ...(template ? ['--template', template] : []),
+      ...(importNotebook ? ['--import-notebook'] : []), ...(draft ? ['--gallery-import'] : []),
+    ], draft && { source: draft.source, notebook: draft.notebook });
+    if (draft) galleryDraft = undefined;
+    try {
+      return { ...created, message: await openStudy(created.study) };
+    } catch (error) {
+      return { ...created, openError: error.message };
+    }
   });
   register('scpy:manage-software', manageSoftware);
   register('scpy:settings', settingsAction);
@@ -478,16 +530,16 @@ app.whenReady().then(async () => {
     return Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')).finally(() => { busy = false; });
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Assistant', submenu: [
+    { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
       { label: 'Home', accelerator: 'Alt+H', click: showHome },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
-      { label: 'Documentation', click: () => invoke(() => shell.openExternal(resourceURLs.documentation)) },
-      { label: 'GitHub', click: () => invoke(() => shell.openExternal(resourceURLs.github)) },
-      { label: 'Report an issue', click: () => invoke(() => shell.openExternal(resourceURLs.issues)) },
+      { label: 'Documentation', click: () => invoke(showDocumentation) },
+      { label: 'GitHub', click: () => invoke(() => showResource(resources.github)) },
+      { label: 'Report an issue', click: () => invoke(() => showResource(resources.issues)) },
     ] }
   ]));
   await win.loadFile(path.join(__dirname, 'home.html'));

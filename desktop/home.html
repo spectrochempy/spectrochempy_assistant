@@ -11,6 +11,17 @@
   <script defer src="settings.js"></script>
 </head>
 <body>
+  <div id="resource-screen" hidden>
+    <nav class="resource-toolbar" aria-label="Resource navigation">
+      <button id="resource-home" data-resource-action="home">Back to Assistant</button>
+      <strong id="resource-title"></strong>
+      <span id="resource-message" role="status"></span>
+      <button id="resource-import" class="primary" hidden>Import notebook</button>
+      <button id="resource-back" data-resource-action="back">Back</button>
+      <button data-resource-action="reload">Reload</button>
+      <button data-resource-action="browser">Open in browser</button>
+    </nav>
+  </div>
   <header class="brand">
     <img class="logo" src="../src/scpy_installer/assets/scpy.png" alt="">
     <h1>SpectroChemPy Assistant</h1>
@@ -52,8 +63,8 @@
           <div class="card-content">
             <div id="studies"></div>
             <div id="demo-card" class="demo-card" hidden>
-              <div><h3>Explore an example study</h3><p class="muted">See an FTIR study with sample data.</p></div>
-              <button id="open-demo">Open demo</button>
+              <div><h3>Explore an example study</h3><p class="muted">Preview an FTIR spectrum with sample data.</p><p id="demo-card-workspace" class="muted" hidden>Create or choose a workspace to open the demo notebook in JupyterLab.</p></div>
+              <button id="open-demo">Preview demo</button>
             </div>
           </div>
         </section>
@@ -63,7 +74,11 @@
     <dialog id="study-dialog" aria-labelledby="study-dialog-heading">
       <form id="new-study">
         <h2 id="study-dialog-heading">New study</h2>
-        <div id="template-field" hidden><label for="template">Template</label><select id="template"></select><p><button id="gallery-example" type="button">View gallery example</button></p></div>
+        <div id="template-field" hidden><label for="template">Template</label><select id="template"></select><p><button id="gallery-example" type="button">View gallery example</button></p>
+          <label class="check"><input id="import-notebook" type="checkbox"> Import the gallery notebook</label>
+          <p class="muted">Copies the example cells into the new study. Outputs are cleared, and any external example data must be added separately.</p>
+        </div>
+        <p id="gallery-import-note" class="muted" hidden>Outputs are cleared. Add any required example data separately.</p>
         <label for="title">Study title</label><input id="title" required maxlength="160" autofocus>
         <p id="study-error" class="error" role="alert"></p>
         <div class="actions"><button type="button" id="cancel-study">Cancel</button><button id="create" type="submit" class="primary">Create study</button></div>
@@ -74,7 +89,13 @@
       <p>Synthetic absorbance spectrum for exploring the study workflow.</p>
       <canvas id="demo-spectrum" width="640" height="250" role="img" aria-label="Synthetic FTIR spectrum, absorbance against decreasing wavenumber"></canvas>
       <p>The study notebook shows how to load the sample data and plot absorbance against wavenumber.</p>
-      <div class="actions"><button id="close-demo">Close</button><button id="copy-demo" class="primary">Copy to my workspace</button></div>
+      <p id="demo-workspace-hint" hidden>Create or choose a workspace to copy the example and open its notebook in JupyterLab.</p>
+      <div class="actions">
+        <button id="close-demo">Close</button>
+        <button id="demo-create-workspace" class="primary" hidden>Create workspace…</button>
+        <button id="demo-choose-workspace" hidden>Choose workspace…</button>
+        <button id="copy-demo" class="primary" hidden>Copy to my workspace</button>
+      </div>
     </dialog>
     <div id="settings-screen" hidden>
       <div class="section-title"><h2>Workspace settings</h2><button id="settings-back" title="Return to studies without closing JupyterLab">Back to studies</button></div>

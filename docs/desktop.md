@@ -29,7 +29,9 @@ trial. Set `TMPDIR` to disk-backed scratch for preparation. The default profile
 is separate from standard JupyterLab Desktop and stores workspace paths/ports,
 not connection tokens. These commands run from source; the
 [Desktop preview](releases/desktop-v0.1.0-alpha.1.md) supplies native installers
-for users who do not need a development checkout.
+for users who do not need a development checkout. On macOS, the source
+launcher uses Electron's development app bundle, whose native menu can be named
+**Electron**. The packaged app uses the **SpectroChemPy Assistant** bundle name.
 
 ### Linux sandbox startup failure
 
@@ -61,7 +63,15 @@ the application as root or disable Ubuntu's protections globally to launch it.
   editable study with sample data once a workspace is ready.
 - **Start from a template…** creates a minimal notebook with study notes based
   on an FTIR or UV–Vis gallery example. The notes link to the original example.
-  Choose your own data and run the notebook steps when ready.
+  **View gallery example** opens that page in Desktop and returns to the
+  template form. Select **Import the gallery notebook** to copy the example
+  cells into the new study. **Import notebook** in the gallery toolbar
+  prepares a new study whenever a gallery page publishes its notebook. Outputs are cleared and external example data
+  must be supplied separately. Desktop opens a newly created study directly
+  in JupyterLab. If JupyterLab cannot open it, the study remains on Home.
+- **Documentation**, **GitHub** and **Report an issue** open inside the Desktop
+  window. Use **Back to Assistant** to return to Home or **Open in browser** to
+  continue in your usual browser. These pages require an Internet connection.
 - Scientific channels are independent per component. Check versions is explicit;
   Save and apply selected affects only checked components. Installed plugins and
   AI connectors can also be updated or removed. Other PyPI plugins, local wheels

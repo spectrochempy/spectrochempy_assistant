@@ -24,3 +24,9 @@ Git portable optionnel : https://github.com/desktop/dugite-native
 Git : https://github.com/git/git/blob/v2.56.1/COPYING (GPL-2.0)
 Les archives Git sont téléchargées à la demande depuis les distributions
 GitHub Desktop ; elles ne sont pas incluses dans cet exécutable.
+
+Notebooks intégrés de la galerie SpectroChemPy 1.4.0 (CeCILL-B) :
+https://github.com/spectrochempy/spectrochempy/blob/v1.4.0/LICENSE
+gallery-ftir.ipynb : plot_read_IR_from_omnic.ipynb
+gallery-uvvis.ipynb : plot_read_uvvis_jcamp.ipynb
+https://www.spectrochempy.fr/1.4.0/gettingstarted/examples/gallery/auto_examples_core/c_importer/
