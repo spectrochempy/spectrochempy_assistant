@@ -64,12 +64,12 @@ test('gallery import keeps the clicked notebook across later navigation', async 
   await visit('plot_first');
   const firstImport = resources.captureImport();
   await visit('plot_second');
-  const imported = await firstImport();
+  const imported = await firstImport.download();
   assert.equal(imported.source, page('plot_first'));
   assert.equal(imported.title, 'plot_first');
   assert.deepEqual(downloaded, [download('plot_first')]);
 
   const closedImport = resources.captureImport();
   resources.close();
-  await assert.rejects(closedImport, /gallery was closed/i);
+  await assert.rejects(closedImport.download, /gallery was closed/i);
 });

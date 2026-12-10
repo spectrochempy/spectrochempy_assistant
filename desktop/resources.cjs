@@ -202,11 +202,14 @@ function resourceView(win) {
     if (!entry?.notebook) throw new Error('This page has no importable gallery notebook.');
     const { url, page, title } = entry.notebook;
     const session = entry.view.webContents.session;
-    return async () => {
-      if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
-      const notebook = await downloadNotebook(session, url);
-      if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
-      return { notebook, source: page, title };
+    return {
+      page,
+      async download() {
+        if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
+        const notebook = await downloadNotebook(session, url);
+        if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
+        return { notebook, source: page, title };
+      },
     };
   }
 

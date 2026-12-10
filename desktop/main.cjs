@@ -417,8 +417,9 @@ app.whenReady().then(async () => {
     showResource(resources[key]);
   });
   let galleryDraft;
+  let gallerySetupPage;
   register('scpy:prepare-gallery-import', async () => {
-    const download = webResources.captureImport();
+    const clicked = webResources.captureImport();
     let workspace = state.root ? await backend('status', state.root).catch(() => undefined) : undefined;
     let workspaceChanged = false;
     if (workspace?.status !== 'ready') {
@@ -431,14 +432,17 @@ app.whenReady().then(async () => {
         defaultId: 0,
         cancelId: 2,
       });
-      if (choice.response === 1) return { action: 'create' };
+      if (choice.response === 1) {
+        gallerySetupPage = clicked.page;
+        return { action: 'create' };
+      }
       if (choice.response !== 0) return { action: 'cancelled' };
       workspace = await pickWorkspace();
       if (!workspace) return { action: 'cancelled' };
       if (workspace.status !== 'ready') return { action: 'unready' };
       workspaceChanged = true;
     }
-    const prepared = await download();
+    const prepared = await clicked.download();
     const payload = { source: prepared.source, notebook: prepared.notebook };
     await backend('check-gallery-import', '.', [], payload);
     if (workspaceChanged) selectWorkspace(workspace.root);
@@ -448,7 +452,11 @@ app.whenReady().then(async () => {
   });
   register('scpy:resource-action', action => {
     if (action === 'home') showHome(false);
-    else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
+    else if (action === 'resume-gallery' && gallerySetupPage) {
+      const url = gallerySetupPage;
+      gallerySetupPage = undefined;
+      showResource({ title: 'Gallery example', url });
+    } else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
   });
   register('scpy:pick-study', async () => {
     const root = rootRequired();

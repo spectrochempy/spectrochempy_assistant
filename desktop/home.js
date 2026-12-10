@@ -102,6 +102,13 @@ let resourceReturnFocus;
 let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
+let returnToGallerySetup = false;
+window.resumeGallerySetup = async () => {
+  if (!returnToGallerySetup) return false;
+  await window.assistant.resourceAction('resume-gallery');
+  returnToGallerySetup = false;
+  return true;
+};
 window.assistant.onResourceView?.(state => {
   const screen = $('resource-screen');
   if (state && screen.hidden) {
@@ -166,6 +173,7 @@ $('resource-import').onclick = async () => {
     const result = await window.assistant.prepareGalleryImport();
     if (result.action === 'create') {
       await window.assistant.resourceAction('home');
+      returnToGallerySetup = true;
       window.openNewWorkspace();
       return;
     }
