@@ -1,6 +1,7 @@
 """Built-in Desktop starter studies. No scientific environment is needed for the preview."""
 
 import math
+import re
 import uuid
 
 def demo_spectrum():
@@ -25,6 +26,12 @@ def demo_jcamp():
     )
 
 
+def _multiline_text(value):
+    return isinstance(value, str) or (
+        isinstance(value, list) and all(isinstance(line, str) for line in value)
+    )
+
+
 def _notebook_cells(original):
     if not isinstance(original, dict) or original.get("nbformat") != 4 or not isinstance(original.get("cells"), list):
         raise ValueError("This example is not a supported Jupyter notebook.")
@@ -34,7 +41,7 @@ def _notebook_cells(original):
             raise ValueError("The gallery notebook contains an unsupported cell.")
         kind = cell["cell_type"]
         source = cell.get("source")
-        if not isinstance(source, str) and not (isinstance(source, list) and all(isinstance(line, str) for line in source)):
+        if not _multiline_text(source):
             raise ValueError("The gallery notebook contains invalid cell content.")
         imported = {"id": uuid.uuid4().hex[:12], "cell_type": kind, "metadata": {}, "source": source}
         if kind == "code":
@@ -42,7 +49,11 @@ def _notebook_cells(original):
         elif kind == "markdown" and "attachments" in cell:
             attachments = cell["attachments"]
             if not isinstance(attachments, dict) or any(
-                not isinstance(bundle, dict) for bundle in attachments.values()
+                not isinstance(bundle, dict) or any(
+                    not re.fullmatch(r"application/(?:.*\+)?json", mimetype) and not _multiline_text(value)
+                    for mimetype, value in bundle.items()
+                )
+                for bundle in attachments.values()
             ):
                 raise ValueError("The gallery notebook contains invalid attachments.")
             imported["attachments"] = attachments
