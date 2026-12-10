@@ -332,11 +332,13 @@ def ensure_desktop_launcher(root):
         raise DesktopCompatibilityError("The workspace launcher is missing or linked. Open Manage software to repair it.")
     original = launcher.read_bytes()
     current = Path(__file__).with_name("launcher.py").read_bytes()
-    if original == current:
+    normalized = original.replace(b"\r\n", b"\n")
+    bundled = current.replace(b"\r\n", b"\n")
+    if normalized == bundled:
         return
-    legacy = current.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
+    legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
-    if original != legacy:
+    if normalized != legacy:
         raise DesktopCompatibilityError("This workspace has a different or customized launcher. It was left unchanged. Open Manage software to update its Desktop compatibility.")
     backup = root / "start.py.before-desktop"
     if backup.exists() or backup.is_symlink():

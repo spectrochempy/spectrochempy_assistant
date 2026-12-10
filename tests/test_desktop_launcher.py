@@ -14,7 +14,8 @@ def test_sandbox_is_disabled_only_by_explicit_option(tmp_path, monkeypatch, caps
     launcher = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(launcher)
     source = tmp_path / "upstream"
-    for relative in ("node_modules/electron/dist/electron", "build/out/main/labview/labview.js"):
+    binary = "electron.exe" if os.name == "nt" else "electron"
+    for relative in (f"node_modules/electron/dist/{binary}", "build/out/main/labview/labview.js"):
         target = source / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.touch()
@@ -32,12 +33,14 @@ def test_sandbox_is_disabled_only_by_explicit_option(tmp_path, monkeypatch, caps
     assert ("If the error mentions chrome-sandbox" in message) is not disabled
 
 
-def test_known_installed_launcher_migrates_with_backup_and_accepts_desktop(tmp_path):
+@pytest.mark.parametrize("line_endings", [b"\n", b"\r\n"])
+def test_known_installed_launcher_migrates_with_backup_and_accepts_desktop(tmp_path, line_endings):
     import subprocess
     from scpy_installer import core
     current = Path(core.__file__).with_name("launcher.py").read_bytes()
-    legacy = current.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
+    legacy = current.replace(b"\r\n", b"\n").replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
+    legacy = legacy.replace(b"\n", line_endings)
     launcher = tmp_path / "start.py"
     launcher.write_bytes(legacy)
     launcher.chmod(0o700)
@@ -58,7 +61,7 @@ def test_known_installed_launcher_migrates_with_backup_and_accepts_desktop(tmp_p
 def test_launcher_migration_preserves_unrecognized_or_conflicting_files(tmp_path, kind):
     from scpy_installer import core
     current = Path(core.__file__).with_name("launcher.py").read_bytes()
-    legacy = current.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
+    legacy = current.replace(b"\r\n", b"\n").replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
     launcher = tmp_path / "start.py"
     original = legacy + b"\n# local customization\n" if kind == "custom" else legacy
