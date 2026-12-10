@@ -1,4 +1,4 @@
-const { WebContentsView, shell, net } = require('electron');
+const { WebContentsView, shell } = require('electron');
 
 const resources = Object.freeze({
   gallery: { title: 'Gallery examples', url: 'https://www.spectrochempy.fr/latest/gettingstarted/examples/index.html' },
@@ -17,8 +17,8 @@ const coreGallery = /^(\/(?:en\/)?[a-zA-Z0-9._-]+)\/gettingstarted\/examples\/ga
 const nmrGallery = /^(\/(?:projects\/nmr\/)?[a-zA-Z0-9._-]+)\/examples\/gallery\/.+\/([a-zA-Z0-9_-]+)\.html$/;
 const maxNotebookBytes = 2 * 1024 * 1024;
 
-async function downloadNotebook(url) {
-  const response = await net.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+async function downloadNotebook(session, url) {
+  const response = await session.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok || !response.body) throw new Error('The gallery notebook could not be downloaded.');
   const reader = response.body.getReader();
   const chunks = [];
@@ -201,7 +201,7 @@ function resourceView(win) {
     const entry = current;
     if (!entry?.notebook) throw new Error('This page has no importable gallery notebook.');
     const { url, page, title } = entry.notebook;
-    const notebook = await downloadNotebook(url);
+    const notebook = await downloadNotebook(entry.view.webContents.session, url);
     if (entry !== current || entry.notebook?.url !== url) throw new Error('The example page changed. Try again.');
     return { notebook, source: page, title };
   }
