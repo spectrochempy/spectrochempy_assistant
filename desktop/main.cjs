@@ -439,9 +439,11 @@ app.whenReady().then(async () => {
       workspaceChanged = true;
     }
     const prepared = await download();
+    const payload = { source: prepared.source, notebook: prepared.notebook };
+    await backend('check-gallery-import', '.', [], payload);
     if (workspaceChanged) selectWorkspace(workspace.root);
     const id = crypto.randomUUID();
-    galleryDraft = { id, root: workspace.root, source: prepared.source, notebook: prepared.notebook };
+    galleryDraft = { id, root: workspace.root, ...payload };
     return { id, title: prepared.title, workspaceChanged };
   });
   register('scpy:resource-action', action => {

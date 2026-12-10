@@ -162,7 +162,7 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
@@ -194,6 +194,9 @@ def main():
                 result = recovery_state(args.root, args.recovery)
             elif args.action == "examples":
                 result = {"spectrum": demo_spectrum()}
+            elif args.action == "check-gallery-import":
+                downloaded_gallery_starter(json.load(sys.stdin))
+                result = {}
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open":
@@ -218,7 +221,7 @@ def main():
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action == "create" and isinstance(exc, ValueError):
+        if args.action in {"create", "check-gallery-import"} and isinstance(exc, ValueError):
             message = str(exc)
         if args.action == "stop":
             from scpy_installer.desktop_diagnostics import settings_error
