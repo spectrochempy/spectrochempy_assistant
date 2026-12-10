@@ -13,6 +13,7 @@ from jupyter_server.auth.decorator import authorized
 from jupyter_server.base.handlers import APIHandler
 from tornado import web
 
+from .desktop_examples import add_demo_material
 from .study_files import KIND
 from .study_files import create_study_files
 from .study_files import study_documents
@@ -73,11 +74,17 @@ class StudyService:
             version = metadata.version("spectrochempy")
         except metadata.PackageNotFoundError:
             version = "not installed"
-        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name, "default_data_dir": self.default_data_dir(), "workspace_path": str(self.workspace.resolve())}
+        try:
+            metadata.version("spectrochempy-nmr")
+            nmr = True
+        except metadata.PackageNotFoundError:
+            nmr = False
+        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name,
+                "default_data_dir": self.default_data_dir(), "workspace_path": str(self.workspace), "nmr": nmr}
 
     def create(self, values):
         self._root()
-        if not isinstance(values, dict) or set(values) - {"title", "language", "data_dir", "link_data"}:
+        if not isinstance(values, dict) or set(values) - {"title", "language", "data_dir", "link_data", "demo"}:
             raise ValueError("Provide a study title, language and optional data folder")
         if not isinstance(values.get("title"), str) or not isinstance(values.get("language", "en"), str) or values.get("language", "en") not in {"en", "fr"}:
             raise ValueError("Provide a title and an English or French document language")
@@ -85,9 +92,13 @@ class StudyService:
             raise ValueError("Invalid data folder options")
         if values.get("data_dir") and not Path(values["data_dir"]).is_absolute():
             raise ValueError("Use an absolute data folder path, or leave the field empty")
+        demo = values.get("demo", False)
+        if not isinstance(demo, bool) or (demo and values.get("data_dir")):
+            raise ValueError("The FTIR example uses its own synthetic data.")
         packages = [{"name": dist.name, "version": dist.version} for dist in metadata.distributions()]
         folder = create_study_files(self.workspace, values["title"], packages, language=values.get("language", "en"),
-                                    data_dir=values.get("data_dir") or None, link_data=values.get("link_data", True))
+                                    data_dir=values.get("data_dir") or None, link_data=values.get("link_data", True),
+                                    starter=add_demo_material if demo else None)
         return self._item(folder)
 
     def preferred_ai(self, values=None):
