@@ -1,36 +1,64 @@
-import { PageConfig } from '@jupyterlab/coreutils';
-
 export function installSidebarMode(app, registry, menu, palette) {
   const runningId = '@jupyterlab/running-extension:running-sessions';
   const browserId = '@jupyterlab/filebrowser-extension:default-file-browser';
   const compactClass = 'scpy-compact-sidebar';
+  const relocatedClass = 'scpy-sessions-in-files';
   const node = app.shell.node;
   const moved = new Map();
 
-  const setCompact = compact => {
+  const moveSections = () => {
     const running = registry?.getSources().get(runningId)?.sidebar;
     const browser = registry?.getTargets().get(browserId)?.panel;
-    if (compact && running && browser) {
-      for (const section of running.getSections()) {
-        const widget = running.removeSectionById(section.id);
-        if (widget) {
-          browser.addSection(widget);
-          moved.set(widget, running);
-        }
+    if (!node.classList.contains(compactClass) || !running || !browser) return;
+    for (const section of running.getSections()) {
+      const widget = running.removeSectionById(section.id);
+      if (widget) {
+        browser.addSection(widget);
+        moved.set(widget, {running, browser});
       }
+    }
+    node.classList.toggle(relocatedClass, !running.getSections().length);
+  };
+
+  const setCompact = compact => {
+    node.classList.toggle(compactClass, compact);
+    if (compact) {
+      moveSections();
+      app.shell.activateById('scpy-assistant-panel');
     } else {
-      for (const [widget, source] of moved) {
+      node.classList.remove(relocatedClass);
+      for (const [widget, {running, browser}] of moved) {
         if (!widget.isDisposed && browser.sections.includes(widget)) {
           browser.removeSectionWidget(widget);
-          source.reinsertSection(widget);
+          running.reinsertSection(widget);
         }
       }
       moved.clear();
     }
-    node.classList.toggle(compactClass, compact);
-    node.classList.toggle('scpy-sessions-in-files', compact && !!browser && !!running && !running.getSections().length);
-    if (compact) app.shell.activateById('scpy-assistant-panel');
   };
+
+  const watchRunningSidebar = source => {
+    // Defer removal until the native sidebar has finished publishing the section.
+    source.sectionAdded.connect(() => queueMicrotask(moveSections));
+  };
+  const existing = registry?.getSources().get(runningId)?.sidebar;
+  if (existing) watchRunningSidebar(existing);
+  registry?.sourcePanelRegistered.connect((_, {id, sidebar}) => {
+    if (id === runningId) {
+      watchRunningSidebar(sidebar);
+      moveSections();
+    }
+  });
+  registry?.targetPanelRegistered.connect((_, {id}) => {
+    if (id === browserId) moveSections();
+  });
+  app.shell.layoutModified.connect(() => {
+    if (node.classList.contains(relocatedClass) &&
+        [...app.shell.widgets('left')].some(widget => widget.id === 'jp-running-sessions' && widget.isVisible)) {
+      // The native status bar and palette still activate their original widget.
+      app.shell.activateById('filebrowser');
+    }
+  });
 
   const command = 'scpy-assistant:compact-sidebar';
   app.commands.addCommand(command, {
@@ -44,7 +72,7 @@ export function installSidebarMode(app, registry, menu, palette) {
   menu?.viewMenu.addGroup([{command}], 90);
   palette.addItem({command, category: 'SpectroChemPy'});
   return () => {
-    if (PageConfig.getOption('exposeAppInBrowser') === 'true') {
+    if (navigator.userAgent.split(' ').includes('SpectroChemPyAssistantDesktop/1')) {
       setCompact(true);
       app.commands.notifyCommandChanged(command);
     }
