@@ -2,6 +2,10 @@ name: Validate Assistant
 on:
   pull_request:
   workflow_call:
+    inputs:
+      release-build:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       full-profile:
@@ -51,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2022","macos-15"]') }}
+        os: ${{ fromJSON((inputs.release-build || inputs.full-profile) && '["ubuntu-24.04","windows-2022","macos-15"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:

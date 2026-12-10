@@ -12,7 +12,7 @@ workspace still downloads its separate environment through the existing manager.
 | --- | --- | --- |
 | Ubuntu/Debian Linux x64 | `.deb` | Install with the system package manager, then select **SpectroChemPy Assistant** in the application menu. |
 | Windows x64 | NSIS `.exe` | Run the installer; use its Start menu or desktop shortcut. The default installation is per user. |
-| macOS, runner-native architecture | `.dmg` | Open the image, drag **SpectroChemPy Assistant** to Applications, then open it there. |
+| macOS, Apple Silicon or Intel | `.dmg` | Open the image, drag **SpectroChemPy Assistant** to Applications, then open it there. |
 
 The existing SCP logo is converted into PNG, multi-size ICO and ICNS containers
 for the application, window and native shortcuts. The source logo is currently
@@ -62,8 +62,9 @@ from an ordinary user session, including on the intended Ubuntu machine.
 
 ## Qualification
 
-`Validate Desktop installers` builds natively on Ubuntu 24.04 x64, Windows 2022
-x64 and macOS 15 (runner-native architecture). It installs the `.deb` or NSIS
+`Validate Desktop installers` defaults to Ubuntu 24.04 x64. With
+`release-candidate` enabled, it also builds natively on Windows 2022 x64 and
+macOS 15 on Apple Silicon and Intel. Each job installs the `.deb` or NSIS
 package, or copies the app from a mounted DMG, and launches the **installed
 binary** with a fresh profile. Linux runs with the default sandbox under Xvfb.
 The smoke test removes source-launch environment variables, loads the real Home

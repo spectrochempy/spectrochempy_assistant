@@ -1,17 +1,22 @@
 name: Validate Desktop installers
 on:
   workflow_dispatch:
+    inputs:
+      release-candidate:
+        description: Build, test and collect all four installers for a release or prerelease
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: desktop-installers-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-installers-${{ github.ref }}-${{ inputs.release-candidate }}
+  cancel-in-progress: ${{ !inputs.release-candidate }}
 jobs:
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: ${{ fromJSON(inputs.release-candidate && '["ubuntu-24.04","windows-2022","macos-15","macos-15-intel"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -63,6 +68,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: desktop-preview-${{ runner.os }}-${{ runner.arch }}
           path: |
             desktop-artifacts/*.deb
@@ -73,3 +79,27 @@ jobs:
             desktop-results/result.json
             desktop-results/home.png
           if-no-files-found: warn
+  release-assets:
+    if: inputs.release-candidate
+    needs: desktop
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-preview-*
+          path: ${{ runner.temp }}/desktop-builds
+      - name: Verify and assemble release assets
+        run: python scripts/collect_desktop_release.py --source-sha "$GITHUB_SHA" --input "$RUNNER_TEMP/desktop-builds" --output "$RUNNER_TEMP/desktop-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: desktop-release-assets
+          path: ${{ runner.temp }}/desktop-release/
+          if-no-files-found: error
+          compression-level: 0
