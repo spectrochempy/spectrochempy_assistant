@@ -1,0 +1,128 @@
+import json
+
+import pytest
+
+from scpy_installer import core, desktop_backend, study_files
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {"desktop": True})
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "workspace").mkdir()
+    (root / core.MARKER).write_text(json.dumps({
+        "kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready",
+    }))
+    (root / "start.py").write_text('parser.add_argument("--desktop")')
+    return root
+
+
+def test_open_resolves_metadata_without_reloading_or_editing(workspace, monkeypatch):
+    study = study_files.create_study_files(workspace / "workspace", "Existing", [])
+    notebook = study / "custom-notebook.ipynb"
+    (study / "existing.ipynb").rename(notebook)
+    metadata = json.loads((study / "study.json").read_text())
+    metadata["notebook"] = notebook.name
+    (study / "study.json").write_text(json.dumps(metadata))
+    original = notebook.read_bytes()
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "token": "private"}])
+    monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must reuse the live server"))
+    result = desktop_backend.open_study(workspace, study.name)
+    assert result["notebook"] == "studies/existing/custom-notebook.ipynb"
+    assert result["url"] == "http://127.0.0.1:9123/lab?token=private"
+    assert notebook.read_bytes() == original
+
+
+def test_outside_study_is_rejected_before_server_access(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: pytest.fail("no server access"))
+    with pytest.raises((ValueError, FileNotFoundError)):
+        desktop_backend.open_study(workspace, "../../outside")
+
+
+def test_ambiguous_live_servers_are_not_chosen_silently(workspace, monkeypatch):
+    study = study_files.create_study_files(workspace / "workspace", "Existing", [])
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 1}, {"port": 2}])
+    with pytest.raises(ValueError, match="Several servers"):
+        desktop_backend.open_study(workspace, study.name)
+
+
+def test_stop_requires_explicit_choice_and_guarded_ticket(monkeypatch, tmp_path):
+    servers = [{"port": 9123, "token": "private"}]
+    calls = []
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: servers)
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda items, **kw: calls.append((items, kw["save"])) or {9123: {"ticket": "verified"}})
+    monkeypatch.setattr(desktop_backend, "stop_servers", lambda root, items, **kw: calls.append(kw["tickets"]))
+    with pytest.raises(ValueError):
+        desktop_backend.stop_workspace(tmp_path, None)
+    assert calls == []
+    assert desktop_backend.stop_workspace(tmp_path, "manual") == {"stopped": True}
+    assert calls == [(servers, False), {9123: {"ticket": "verified"}}]
+
+
+def test_failed_stop_cancels_checkpoint_and_propagates(monkeypatch, tmp_path):
+    server = {"port": 9123, "token": "private"}
+    cancelled = []
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [server])
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: {9123: {"ticket": "verified"}})
+    def fail(*args, **kwargs):
+        raise RuntimeError("late browser invalidated ticket")
+    monkeypatch.setattr(desktop_backend, "stop_servers", fail)
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda item, action: cancelled.append((item, action)))
+    with pytest.raises(RuntimeError, match="late browser"):
+        desktop_backend.stop_workspace(tmp_path, "save")
+    assert cancelled == [(server, "cancel")]
+
+
+def test_status_preserves_missing_environment_and_studies(workspace, monkeypatch):
+    study_files.create_study_files(workspace / "workspace", "Existing", [])
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("missing scientific Python")
+    monkeypatch.setattr(desktop_backend, "inspect_extensions", missing)
+    result = desktop_backend.workspace_status(workspace)
+    assert result["studies"] == [{"name": "existing", "title": "Existing"}]
+    assert result["inventory_error"]
+
+
+def test_manager_ready_event_is_emitted_only_by_gui_ready_callback(tmp_path, monkeypatch, capsys):
+    import sys
+    from scpy_installer import app
+    events = []
+    def graphical(**kwargs):
+        assert kwargs["initial_root"] == tmp_path
+        assert kwargs["desktop"] is True
+        assert capsys.readouterr().out == ""
+        kwargs["on_ready"]()
+        events.append("ready")
+    monkeypatch.setattr(app, "graphical", graphical)
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "manage", str(tmp_path)])
+    assert desktop_backend.main() == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [json.loads(line) for line in lines] == [{"event": "ready"}, {"ok": True, "result": {}}]
+    assert events == ["ready"]
+
+
+def test_ordinary_browser_server_is_not_restarted_for_desktop(workspace, monkeypatch):
+    study = study_files.create_study_files(workspace / "workspace", "Existing", [])
+    original = (workspace / "start.py").read_bytes()
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "token": "private"}])
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {"protocol": 7})
+    monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must not restart a working server"))
+    with pytest.raises(core.DesktopCompatibilityError, match="Save your work and close JupyterLab"):
+        desktop_backend.open_study(workspace, study.name)
+    assert (workspace / "start.py").read_bytes() == original
+
+
+def test_home_receives_actionable_compatibility_error_without_raw_exception(tmp_path, monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "open", str(tmp_path), "--study", "example"])
+    def fail(*a):
+        raise core.DesktopCompatibilityError("Close the browser session before retrying.")
+    monkeypatch.setattr(desktop_backend, "open_study", fail)
+    assert desktop_backend.main() == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "Close the browser session before retrying."
+    def unexpected(*a):
+        raise RuntimeError("private token value")
+    monkeypatch.setattr(desktop_backend, "open_study", unexpected)
+    assert desktop_backend.main() == 1
+    assert "private token value" not in capsys.readouterr().out

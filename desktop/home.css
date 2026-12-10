@@ -1,0 +1,36 @@
+:root { color-scheme: light dark; font-family: "Noto Sans", "Segoe UI", sans-serif; color: #17364b; background: #f5f7fa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1000px; margin: auto; padding: 46px 48px; }
+header { margin-bottom: 30px; }
+.logo { float: right; width: 76px; height: 76px; object-fit: contain; margin-left: 20px; }
+h1 { margin: 8px 0; font-size: 32px; font-weight: 650; }
+h2 { font-size: 19px; margin: 0; }
+p { line-height: 1.6; overflow-wrap: anywhere; }
+.eyebrow { font-size: 11px; letter-spacing: 1.4px; color: #5c7383; }
+section { background: white; border: 1px solid #dce4eb; border-radius: 12px; padding: 24px; margin: 18px 0; }
+.section-title, .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.section-title { justify-content: space-between; }
+button, input { font: inherit; border: 1px solid #bacbd8; border-radius: 6px; padding: 9px 14px; }
+button { cursor: pointer; color: inherit; background: #f6f9fc; }
+button:hover { background: #e7f0f8; }
+button:focus-visible, input:focus-visible { outline: 3px solid #2381c3; outline-offset: 3px; }
+button:disabled { cursor: wait; opacity: .55; }
+.study { display: block; text-align: left; width: 100%; margin-top: 12px; padding: 14px 16px; }
+.study small { display: block; color: #607989; margin-top: 4px; }
+.muted { color: #5b7384; font-size: 13px; }
+form { margin-top: 24px; }
+label { display: block; margin-bottom: 8px; }
+input { flex: 1; min-width: 180px; background: white; color: inherit; }
+#create { background: #176da5; border-color: #176da5; color: white; }
+#status { min-height: 26px; }
+footer { display: flex; gap: 24px; align-items: start; }
+footer p { margin: 0; max-width: 620px; }
+@media (max-width: 720px) { main { padding: 24px; } footer { flex-wrap: wrap; } }
+@media (prefers-color-scheme: dark) {
+  :root { background: #18252e; color: #e4ecf1; }
+  section { background: #20333f; border-color: #3a5262; }
+  button, input { background: #293f4d; border-color: #668393; }
+  button:hover { background: #355467; }
+  .muted, .eyebrow, .study small { color: #b6c8d3; }
+}

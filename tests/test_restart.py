@@ -152,6 +152,27 @@ def test_parked_browser_tabs_reuse_every_original_server_without_new_browser(tmp
     assert calls == ['stopped', 'changed', {'no_browser':True, 'port':8915}, {'no_browser':True, 'port':8916}]
 
 
+def test_maintenance_restart_keeps_desktop_launch_mode(tmp_path, monkeypatch):
+    launches = []
+    monkeypatch.setattr(restart, "save_before_restart", lambda *a, **k: {8915: {"clients": 1, "ticket": "verified", "desktop": True}})
+    monkeypatch.setattr(restart, "stop_servers", lambda *a, **k: None)
+    monkeypatch.setattr(restart, "launch", lambda root, **kwargs: launches.append(kwargs))
+    monkeypatch.setattr(restart, "wait_for_jupyter", lambda *a: None)
+    restart.apply_change(tmp_path, lambda: None, [{"port": 8915}], save_mode="save", emit=lambda line: None)
+    assert launches == [{"no_browser": True, "port": 8915, "desktop": True}]
+
+
+
+@pytest.mark.parametrize("reported,explicit", [(True, False), (False, True)])
+def test_desktop_manager_preserves_mode_with_older_bridge(tmp_path, monkeypatch, reported, explicit):
+    launches = []
+    monkeypatch.setattr(restart, "save_before_restart", lambda *a, **k: {8915: {"clients": 1, "ticket": "verified", **({"desktop": True} if reported else {})}})
+    monkeypatch.setattr(restart, "stop_servers", lambda *a, **k: None)
+    monkeypatch.setattr(restart, "launch", lambda root, **kwargs: launches.append(kwargs))
+    monkeypatch.setattr(restart, "wait_for_jupyter", lambda *a: None)
+    restart.apply_change(tmp_path, lambda: None, [{"port": 8915}], save_mode="save", desktop=explicit, emit=lambda line: None)
+    assert launches == [{"no_browser": True, "port": 8915, "desktop": True}]
+
 def test_guarded_stop_rejects_late_client_and_recovers_already_stopped_server(tmp_path, monkeypatch):
     first = {'port':8915, 'runtime':str(tmp_path/'first.json')}
     second = {'port':8916, 'runtime':str(tmp_path/'second.json')}

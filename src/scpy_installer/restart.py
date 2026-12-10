@@ -117,11 +117,11 @@ def save_before_restart(servers, *, emit=print, save=True):
             result = _bridge_request(server, "save" if save else "prepare-manual")
             if not result.get("saved") or not result.get("ticket"):
                 raise RuntimeError("JupyterLab did not confirm that all documents were saved")
-            receipts.append((server, result["ticket"], result.get("clients", 0)))
-        for server, ticket, _ in receipts:
+            receipts.append((server, result["ticket"], result.get("clients", 0), bool(capabilities.get("desktop"))))
+        for server, ticket, _, _ in receipts:
             emit("Preparing browser tabs to reconnect without reusing old chat state...")
             _bridge_request(server, "commit", {"ticket": ticket})
-        return {server["port"]: {"clients": count, "ticket": ticket} for server, ticket, count in receipts}
+        return {server["port"]: {"clients": count, "ticket": ticket, **({"desktop": True} if desktop else {})} for server, ticket, count, desktop in receipts}
     except Exception as exc:
         for server in servers:
             with suppress(Exception):
@@ -133,7 +133,7 @@ def save_before_restart(servers, *, emit=print, save=True):
         ) from exc
 
 
-def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, save_mode=None):
+def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, save_mode=None, desktop=False):
     parked = {}
     if servers:
         if save_mode not in {"save", "manual"}:
@@ -143,6 +143,9 @@ def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, s
         else:
             emit("You confirmed your work is saved. No document save was requested.")
             parked = save_before_restart(servers, emit=emit, save=False) or {}
+        if desktop:
+            for server in servers:
+                parked.setdefault(server["port"], {})["desktop"] = True
         try:
             stop_servers(root, servers, emit=emit, tickets=parked)
         except Exception as exc:
@@ -156,7 +159,7 @@ def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, s
                 if not Path(server["runtime"]).exists():
                     emit("Reopening an already stopped server after the restart was cancelled...")
                     started = time.time()
-                    process = launch(root, no_browser=True, port=server["port"])
+                    process = launch(root, no_browser=True, port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))
                     wait_for_jupyter(root, process, started)
             raise
     emit("Applying extension changes...")
@@ -171,7 +174,7 @@ def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, s
         try:
             for server in servers:
                 started = time.time()
-                process = launch(root, no_browser=no_browser or bool(parked.get(server["port"], {}).get("clients")), port=server["port"])
+                process = launch(root, no_browser=no_browser or bool(parked.get(server["port"], {}).get("clients")), port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))
                 wait_for_jupyter(root, process, started)
             emit("JupyterLab has restarted. Your open browser tabs will reconnect automatically.")
         except Exception as restart_error:

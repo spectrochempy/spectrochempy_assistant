@@ -730,7 +730,7 @@ export const assistantPlugin = {
     const command = 'scpy-assistant:show';
     app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(async () => {await load(); if (selected()) await navigation.go(selected());});}});
     palette.addItem({command, category: 'SpectroChemPy'});
-    app.restored.then(async () => {
+    const initialization = app.restored.then(async () => {
       await run(() => load());
       const restoredStudy = selected();
       const restoredPath = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget)?.path;
@@ -750,6 +750,7 @@ export const assistantPlugin = {
       const generalChat = [...app.shell.widgets('left')].find(widget => widget.id === 'JupyterlabChat:sidepanel');
       if (generalChat?.isVisible) app.shell.activateById(panel.id);
     });
+    app.commands.addCommand('scpy-assistant:ready', {label: 'Wait for Assistant study restoration', execute: () => initialization});
     render();
   }
 };

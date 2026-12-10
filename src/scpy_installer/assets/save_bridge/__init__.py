@@ -288,7 +288,8 @@ class SaveHandler(APIHandler):
         coordinator = self.settings["scpy_save_coordinator"]
         try:
             if action == "capabilities":
-                result = {"protocol": 7, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True}
+                result = {"protocol": 7, "dirty_only": True, "protect_study_data": True, "browser_detach": True, "guarded_stop": True,
+                          "desktop": bool(self.settings.get("page_config_data", {}).get("exposeAppInBrowser", False))}
             elif action == "save":
                 result = await coordinator.save()
             elif action == "prepare-manual":

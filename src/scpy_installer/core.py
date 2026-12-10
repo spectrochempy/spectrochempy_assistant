@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 from datetime import UTC
 from datetime import datetime
@@ -318,8 +319,52 @@ class Installer(CommandRunner):
         write_launchers(self.root, self.identity, self.shortcut)
 
 
-def launch(root, *, no_browser=False, port=None):
+
+class DesktopCompatibilityError(ValueError):
+    """An actionable Desktop compatibility issue safe to display in Home."""
+
+
+def ensure_desktop_launcher(root):
+    """Upgrade only the exact bundled pre-Desktop launcher, retaining its backup."""
+    root = Path(root)
+    launcher = root / "start.py"
+    if launcher.is_symlink() or not launcher.is_file():
+        raise DesktopCompatibilityError("The workspace launcher is missing or linked. Open Manage software to repair it.")
+    original = launcher.read_bytes()
+    current = Path(__file__).with_name("launcher.py").read_bytes()
+    normalized = original.replace(b"\r\n", b"\n")
+    bundled = current.replace(b"\r\n", b"\n")
+    if normalized == bundled:
+        return
+    legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
+        b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
+    if normalized != legacy:
+        raise DesktopCompatibilityError("This workspace has a different or customized launcher. It was left unchanged. Open Manage software to update its Desktop compatibility.")
+    backup = root / "start.py.before-desktop"
+    if backup.exists() or backup.is_symlink():
+        if backup.is_symlink() or backup.read_bytes() != original:
+            raise DesktopCompatibilityError("A different launcher backup already exists. Both files were left unchanged; check start.py.before-desktop before retrying.")
+    else:
+        with backup.open("xb") as handle:
+            handle.write(original)
+        shutil.copymode(launcher, backup)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=root, prefix=".desktop-launcher-", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(current)
+        shutil.copymode(launcher, temporary)
+        if launcher.is_symlink() or launcher.read_bytes() != original:
+            raise DesktopCompatibilityError("The workspace launcher changed while Desktop was preparing it. It was left unchanged; retry after checking start.py.")
+        os.replace(temporary, launcher)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+def launch(root, *, no_browser=False, port=None, desktop=False):
     root = Path(root).resolve()
+    if desktop:
+        ensure_desktop_launcher(root)
     ensure_save_bridge(root)
     from scpy_installer.mcp_connection import ensure_workspace_config
 
@@ -335,7 +380,7 @@ def launch(root, *, no_browser=False, port=None):
             launcher.write_text(previous.replace(retired_default, "--PersonaManager.default_persona_id="), encoding="utf-8")
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
         return subprocess.Popen(
-            [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else [])],
+            [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else []), *(["--desktop"] if desktop else [])],
             env=clean_environment(), cwd=root / "workspace", stdout=log, stderr=log,
         )
 
