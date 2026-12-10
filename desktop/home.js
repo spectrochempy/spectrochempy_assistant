@@ -279,13 +279,14 @@ function showDemo() {
 $('open-demo').onclick = $('help-demo').onclick = showDemo;
 $('close-demo').onclick = () => $('demo-dialog').close();
 $('demo-create-workspace').onclick = () => {
-  $('demo-dialog').close();
+  window.suspendHomeDialog();
   window.openNewWorkspace();
 };
 $('demo-choose-workspace').onclick = async () => {
   $('demo-dialog').close();
   await $('choose').onclick();
-  if (ready) await showDemo();
+  $('demo-dialog').showModal();
+  drawSpectrum(examples.spectrum);
 };
 $('copy-demo').onclick = () => {
   $('demo-dialog').close();
