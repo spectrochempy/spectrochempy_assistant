@@ -100,6 +100,7 @@ for (const button of document.querySelectorAll('[data-resource]')) {
   button.onclick = () => perform('', () => window.assistant.openResource(button.dataset.resource));
 }
 let resourceReturnFocus;
+let resourceFromSettings = false;
 let suspendedResourceDialog;
 let resourceImportable = false;
 let galleryDraftId;
@@ -121,6 +122,7 @@ window.resumeGallerySetup = () => window.assistant.resourceAction('resume-galler
 window.assistant.onResourceView?.((state, resumeDialog) => {
   const screen = $('resource-screen');
   if (state && screen.hidden) {
+    resourceFromSettings = !state.fromWorkspaceSetup && !$('settings-screen').hidden;
     if (!suspendedResourceDialog) resourceReturnFocus = document.activeElement;
     window.suspendHomeDialog();
   }
@@ -129,6 +131,7 @@ window.assistant.onResourceView?.((state, resumeDialog) => {
   document.body.classList.toggle('resource-open', Boolean(state));
   if (state) {
     if (state.fromWorkspaceSetup) window.showWorkspaceHome?.();
+    $('resource-home').textContent = resourceFromSettings ? 'Back to settings' : 'Back to Assistant';
     $('resource-title').textContent = state.title;
     resourceBackAvailable = state.back;
     $('resource-message').textContent = state.message || (
@@ -161,7 +164,10 @@ window.assistant.onResourceView?.((state, resumeDialog) => {
 for (const button of document.querySelectorAll('[data-resource-action]')) {
   button.onclick = async () => {
     try {
-      await window.assistant.resourceAction(button.dataset.resourceAction);
+      const action = button.dataset.resourceAction;
+      await window.assistant.resourceAction(
+        action === 'back-to-assistant' && resourceFromSettings ? 'back-to-settings' : action,
+      );
     } catch (error) {
         $('resource-message').textContent = error.message;
     }

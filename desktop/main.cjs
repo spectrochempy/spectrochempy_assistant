@@ -467,8 +467,8 @@ app.whenReady().then(async () => {
     return { id, title: prepared.title };
   });
   register('scpy:resource-action', (action, draftId) => {
-    if (action === 'back-to-assistant') showHome(!gallerySetupPage, true);
-    else if (action === 'home') showHome(false);
+    if (action === 'back-to-assistant') showHome(true, true);
+    else if (action === 'back-to-settings' || action === 'home') showHome(false);
     else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
       const url = galleryDraft.source;
       galleryDraft = undefined;
