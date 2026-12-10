@@ -62,7 +62,8 @@ the application as root or disable Ubuntu's protections globally to launch it.
   the preview with or without a workspace. **Copy to my workspace** creates an
   editable study with sample data once a workspace is ready.
 - **Start from a gallery example…** opens the gallery inside Desktop.
-  **Import notebook** is available on example pages that publish a notebook.
+  **Import notebook** is available on core and NMR gallery pages that publish
+  a notebook. Running an NMR example requires the plugin in the workspace.
   Choose a title to create a study from the example. Outputs are cleared and
   external example data must be supplied separately. Desktop opens the new
   notebook in JupyterLab. If opening fails, the study remains on Home.

@@ -49,7 +49,8 @@ def downloaded_gallery_starter(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("source"), str):
         raise ValueError("Choose a gallery notebook to import.")
     source = payload["source"]
-    if not source.startswith("https://www.spectrochempy.fr/") or any(char in source for char in "()<> \r\n"):
+    docs_prefixes = ("https://www.spectrochempy.fr/", "https://nmr.spectrochempy.fr/")
+    if not source.startswith(docs_prefixes) or any(char in source for char in "()<> \r\n"):
         raise ValueError("Choose a notebook from the SpectroChemPy gallery.")
     cells = _notebook_cells(payload.get("notebook"))
 

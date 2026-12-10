@@ -11,7 +11,10 @@ const toolbarHeight = 58;
 const restrictedSessions = new WeakSet();
 
 const docsOrigin = new URL(resources.documentation.url).origin;
-const galleryPage = /^\/([a-zA-Z0-9._-]+)\/gettingstarted\/examples\/gallery\/.+\/([a-zA-Z0-9_-]+)\.html$/;
+const nmrDocsOrigin = 'https://nmr.spectrochempy.fr';
+const docsOrigins = new Set([docsOrigin, nmrDocsOrigin]);
+const coreGallery = /^(\/(?:en\/)?[a-zA-Z0-9._-]+)\/gettingstarted\/examples\/gallery\/.+\/([a-zA-Z0-9_-]+)\.html$/;
+const nmrGallery = /^(\/(?:projects\/nmr\/)?[a-zA-Z0-9._-]+)\/examples\/gallery\/.+\/([a-zA-Z0-9_-]+)\.html$/;
 const maxNotebookBytes = 2 * 1024 * 1024;
 
 async function downloadNotebook(url) {
@@ -61,10 +64,11 @@ function resourceView(win) {
   function open(resource) {
     close();
     const origin = new URL(resource.url).origin;
+    const allowedOrigins = docsOrigins.has(origin) ? docsOrigins : new Set([origin]);
     const allowed = value => {
       try {
         const url = new URL(value);
-        return url.origin === origin && !url.username && !url.password;
+        return allowedOrigins.has(url.origin) && !url.username && !url.password;
       } catch {
         return false;
       }
@@ -89,9 +93,11 @@ function resourceView(win) {
       const location = contents.getURL();
       if (!allowed(location)) return;
       const page = new URL(location);
-      const match = page.origin === docsOrigin && galleryPage.exec(page.pathname);
-      if (!match || match[2] === "index") return;
-      const [, version, stem] = match;
+      if (!docsOrigins.has(page.origin)) return;
+      const match = coreGallery.exec(page.pathname) || nmrGallery.exec(page.pathname);
+      if (!match || match[2] === 'index') return;
+      const [, prefix, stem] = match;
+      const downloadBase = prefix + '/_downloads/';
       const found = await contents.executeJavaScriptInIsolatedWorld(1001, [{
         code: `Array.from(document.querySelectorAll('a[href]'), link => link.href)
           .filter(href => href.endsWith('.ipynb')).slice(0, 40)`,
@@ -100,10 +106,10 @@ function resourceView(win) {
       for (const candidate of found) {
         if (!URL.canParse(candidate)) continue;
         const url = new URL(candidate);
-        const pieces = url.pathname.split('/');
-        if (url.origin === docsOrigin && !url.username && !url.password && !url.search && !url.hash &&
-            pieces.length === 5 && pieces[1] === version && pieces[2] === '_downloads' &&
-            /^[a-f0-9]{32}$/.test(pieces[3]) && pieces[4] === stem + '.ipynb') {
+        const [hash, name, extra] = url.pathname.slice(downloadBase.length).split('/');
+        if (url.origin === page.origin && !url.username && !url.password && !url.search && !url.hash &&
+            url.pathname.startsWith(downloadBase) && extra === undefined &&
+            /^[a-f0-9]{32}$/.test(hash) && name === stem + '.ipynb') {
           notebook = { url: url.href, page: page.origin + page.pathname, title: contents.getTitle().split(' — ')[0] };
           break;
         }
