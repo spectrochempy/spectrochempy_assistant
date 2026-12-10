@@ -119,6 +119,7 @@
       label.append(input,document.createTextNode(info.label+(present?' — Installed':' — Not installed')));row.append(label,element('p',info.guidance,'muted'));
       if(present) {
         row.append(element('p',present.version,'muted'));
+        const fallback=element('p','Command in a workspace JupyterLab terminal: ','muted');fallback.append(element('code',info.login_command));row.append(fallback);
         const actions=element('div',undefined,'actions');
         actions.append(actionButton('Check executable',()=>perform('Checking local connector…',async()=>(await rpc('connector-check',{agent:id})).message)));
         actions.append(actionButton('Sign in…',()=>perform('Opening sign-in terminal…',async()=>(await rpc('login',{agent:id})).message)));

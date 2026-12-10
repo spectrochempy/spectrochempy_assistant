@@ -28,7 +28,7 @@ def overview(root, emit):
     result = {"root": str(root), "status": manifest.get("status"),
               "sources": scientific_updates.SOURCES, "policies": scientific_updates.policies(manifest),
               "automatic": manifest.get("auto_update_latest", True), "official": OFFICIAL,
-              "agents": {key: {"label": value["label"], "guidance": GUIDANCE[key]} for key, value in AGENTS.items()},
+              "agents": {key: {"label": value["label"], "guidance": GUIDANCE[key], "login_command": value["login"]} for key, value in AGENTS.items()},
               "snapshots": recovery.list_snapshots(root), "inventory": {"packages": [], "plugins": [], "connectors": []}}
     if manifest.get("status") == "ready":
         try:

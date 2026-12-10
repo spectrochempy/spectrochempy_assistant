@@ -184,3 +184,57 @@ def test_late_ambiguous_record_after_stopping_blocks_mutation(workspace, monkeyp
     with pytest.raises(core.DesktopCompatibilityError, match="Late retained record"):
         settings.execute(workspace, "scientific", {"selections": {"spectrochempy": {"channel": "stable"}}})
     assert calls == ["probe", "probe"]
+
+
+@pytest.mark.parametrize("message", [
+    "A notebook is still executing. Wait for it to finish before restarting.",
+    "No supported terminal was found. Open a JupyterLab terminal and use the command shown here.",
+])
+def test_operational_failure_explanation_reaches_home_and_log(workspace, monkeypatch, capsys, message):
+    import io
+    import sys
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "settings", str(workspace)])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"action": "login", "values": {}})))
+    def fail(*a, **k):
+        raise RuntimeError(message)
+    monkeypatch.setattr(settings, "execute", fail)
+    assert desktop_backend.main() == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["error"] == message
+    assert message in captured.err
+    assert "test_desktop_settings.py:" in captured.err
+
+
+def test_operational_diagnostics_redact_credentials_in_home_and_log(workspace, monkeypatch, capsys):
+    import io
+    import sys
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "settings", str(workspace)])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"action": "scientific", "values": {}})))
+    secrets = ["url-secret", "auth-secret", "cookie-secret", "password-secret", "api-secret", "sk-example123456789"]
+    def fail(*a, **k):
+        raise RuntimeError("Safe restart preparation was not confirmed: retry after waiting.\n"
+                           "http://user:url-secret@127.0.0.1:8888/lab?token=url-secret\n"
+                           "Authorization: Bearer auth-secret\nCookie: session=cookie-secret\n"
+                           "password='password-secret' api_key=api-secret sk-example123456789")
+    monkeypatch.setattr(settings, "execute", fail)
+    assert desktop_backend.main() == 1
+    captured = capsys.readouterr()
+    assert "retry after waiting" in json.loads(captured.out)["error"]
+    for secret in secrets:
+        assert secret not in captured.out + captured.err
+
+
+def test_unexpected_settings_failure_keeps_safe_frame_context_without_raw_arguments(workspace, monkeypatch, capsys):
+    import io
+    import sys
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "settings", str(workspace)])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"action": "overview", "values": {}})))
+    def unexpected_failure(*a, **k):
+        raise KeyError("arbitrary-account-secret")
+    monkeypatch.setattr(settings, "execute", unexpected_failure)
+    assert desktop_backend.main() == 1
+    captured = capsys.readouterr()
+    assert "workspace-management.log" in json.loads(captured.out)["error"]
+    assert "KeyError" in captured.err and "unexpected_failure" in captured.err
+    assert "test_desktop_settings.py:" in captured.err
+    assert "arbitrary-account-secret" not in captured.out + captured.err

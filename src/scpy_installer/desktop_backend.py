@@ -153,11 +153,12 @@ def main():
     except Exception as exc:
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
+        message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
         if args.action == "settings":
-            print(f"Workspace settings failed: {type(exc).__name__}", file=sys.stderr)
-        message = str(exc) if isinstance(exc, DesktopCompatibilityError) or args.action == "settings" and isinstance(exc, ValueError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action == "settings" and not isinstance(exc, ValueError):
-            message = "Workspace settings failed. See operation details and workspace-management.log in the Desktop profile."
+            from scpy_installer.desktop_diagnostics import settings_error
+
+            message, diagnostic = settings_error(exc)
+            print(diagnostic, file=sys.stderr)
         print(json.dumps({"ok": False, "error": message}))
         return 1
 
