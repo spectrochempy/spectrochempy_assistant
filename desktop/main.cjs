@@ -420,8 +420,8 @@ app.whenReady().then(async () => {
   let gallerySetupPage;
   register('scpy:prepare-gallery-import', async () => {
     const clicked = webResources.captureImport();
-    let workspace = state.root ? await backend('status', state.root).catch(() => undefined) : undefined;
-    let workspaceChanged = false;
+    const previousRoot = state.root;
+    let workspace = previousRoot ? await backend('status', previousRoot).catch(() => undefined) : undefined;
     if (workspace?.status !== 'ready') {
       const choice = await dialog.showMessageBox(win, {
         type: 'question',
@@ -440,15 +440,13 @@ app.whenReady().then(async () => {
       workspace = await pickWorkspace();
       if (!workspace) return { action: 'cancelled' };
       if (workspace.status !== 'ready') return { action: 'unready' };
-      workspaceChanged = true;
     }
     const prepared = await clicked.download();
     const payload = { source: prepared.source, notebook: prepared.notebook };
     await backend('check-gallery-import', '.', [], payload);
-    if (workspaceChanged) selectWorkspace(workspace.root);
     const id = crypto.randomUUID();
-    galleryDraft = { id, root: workspace.root, ...payload };
-    return { id, title: prepared.title, workspaceChanged };
+    galleryDraft = { id, root: workspace.root, previousRoot, ...payload };
+    return { id, title: prepared.title };
   });
   register('scpy:resource-action', action => {
     if (action === 'home') showHome(false);
@@ -505,18 +503,19 @@ app.whenReady().then(async () => {
   register('scpy:resume-study', resumeStudy);
   register('scpy:create-study', async (title, demo = false, galleryId) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
-    const root = rootRequired();
-    if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
     if (typeof demo !== 'boolean') throw new Error('Choose a supported study type.');
     const draft = galleryId === undefined ? undefined : galleryDraft;
-    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.root !== root || demo)) {
+    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.previousRoot !== state.root || demo)) {
       throw new Error('Return to the gallery example and prepare the import again.');
     }
+    const root = draft?.root || rootRequired();
+    if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
     const created = await backend('create', root, [
       '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
     ], draft && { source: draft.source, notebook: draft.notebook });
     if (draft) galleryDraft = undefined;
     try {
+      if (root !== state.root) selectWorkspace(root);
       return { ...created, message: await openStudy(created.study) };
     } catch (error) {
       return { ...created, openError: error.message };

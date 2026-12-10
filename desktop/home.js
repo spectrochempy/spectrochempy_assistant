@@ -17,7 +17,8 @@ applyTheme();
 
 function controls() {
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
-  for (const id of ['create', 'start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
+  for (const id of ['start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
+  $('create').disabled = busy || !(ready || galleryDraftId);
   $('theme').disabled = busy;
   $('resource-back').disabled = busy || !resourceBackAvailable;
   $('resource-import').disabled = busy || resourceImporting;
@@ -135,6 +136,7 @@ window.assistant.onResourceView?.(state => {
       pendingImport = undefined;
       showStudyDialog('Import gallery notebook', 'gallery');
       galleryDraftId = prepared.id;
+      controls();
       $('title').value = prepared.title.slice(0, 160);
       $('title').focus();
     } else {
@@ -185,7 +187,6 @@ $('resource-import').onclick = async () => {
       $('resource-message').textContent = 'The chosen workspace is not ready. Choose another workspace or create one.';
       return;
     }
-    if (result.workspaceChanged) await refresh();
     pendingImport = result;
     await window.assistant.resourceAction('home');
   } catch (error) {

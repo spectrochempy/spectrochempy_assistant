@@ -39,8 +39,13 @@ def _notebook_cells(original):
         imported = {"id": uuid.uuid4().hex[:12], "cell_type": kind, "metadata": {}, "source": source}
         if kind == "code":
             imported.update(execution_count=None, outputs=[])
-        elif kind == "markdown" and isinstance(cell.get("attachments"), dict):
-            imported["attachments"] = cell["attachments"]
+        elif kind == "markdown" and "attachments" in cell:
+            attachments = cell["attachments"]
+            if not isinstance(attachments, dict) or any(
+                not isinstance(bundle, dict) for bundle in attachments.values()
+            ):
+                raise ValueError("The gallery notebook contains invalid attachments.")
+            imported["attachments"] = attachments
         cells.append(imported)
     return cells
 
