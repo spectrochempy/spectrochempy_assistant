@@ -13,3 +13,5 @@ bridge-frontend/node_modules/
 docs/_build/
 
 release-assets/
+desktop-artifacts/
+desktop-results/

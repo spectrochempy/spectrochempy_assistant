@@ -6,8 +6,10 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { checkpointFromURL } = require('./session-state.cjs');
+const { runtime } = require('./runtime.cjs');
 
-app.setName('SpectroChemPy Assistant Prototype');
+app.setName('SpectroChemPy Assistant');
+app.setAppUserModelId('org.spectrochempy.assistant.desktop');
 app.setPath('userData', process.env.SCPY_DESKTOP_PROFILE || path.join(app.getPath('appData'), 'spectrochempy-assistant-prototype'));
 fs.mkdirSync(app.getPath('userData'), { recursive: true, mode: 0o700 });
 const primaryInstance = app.requestSingleInstanceLock();
@@ -15,9 +17,8 @@ if (!primaryInstance) app.quit();
 app.setAppLogsPath(path.join(app.getPath('userData'), 'logs'));
 const stateFile = path.join(app.getPath('userData'), 'workspace.json');
 const homeURL = pathToFileURL(path.join(__dirname, 'home.html')).href;
-const upstream = process.env.SCPY_JLD_SOURCE;
-const python = process.env.SCPY_DESKTOP_PYTHON;
-if (!upstream || !python) throw new Error('Start this prototype using scripts/desktop.py.');
+const controller = runtime(app, process.resourcesPath, __dirname);
+const upstream = controller.upstream;
 let state = { root: '', ports: {}, lastStudies: {}, recoveries: {}, chatDocuments: {} };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch {}
 if (process.env.SCPY_DESKTOP_WORKSPACE) state.root = process.env.SCPY_DESKTOP_WORKSPACE;
@@ -44,8 +45,8 @@ function saveState() {
 
 function backend(action, root, extra = []) {
   return new Promise((resolve, reject) => {
-    execFile(python, ['-m', 'scpy_installer.desktop_backend', action, root, ...extra],
-      { env: process.env, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+    execFile(controller.executable, [...controller.prefix, action, root, ...extra],
+      { env: process.env, windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
         try {
           const message = JSON.parse(stdout);
           if (message.ok && !error) return resolve(message.result);
@@ -87,7 +88,7 @@ async function manageSoftware() {
   const log = fs.openSync(path.join(app.getPath('userData'), 'software-manager.log'), 'a', 0o600);
   let child;
   try {
-    child = spawn(python, ['-m', 'scpy_installer.desktop_backend', 'manage', root], { env: process.env, stdio: ['ignore', 'pipe', log] });
+    child = spawn(controller.executable, [...controller.prefix, 'manage', root], { env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', log] });
   } finally { fs.closeSync(log); }
   managers.set(root, child);
   let confirmed = false;
@@ -120,7 +121,7 @@ function settingsBackend(root, action, values = {}, saveMode) {
   return new Promise((resolve, reject) => {
     const log = fs.openSync(path.join(app.getPath('userData'), 'workspace-management.log'), 'a', 0o600);
     let child;
-    try { child = spawn(python, ['-m', 'scpy_installer.desktop_backend', 'settings', root], {env:process.env, stdio:['pipe','pipe',log]}); }
+    try { child = spawn(controller.executable, [...controller.prefix, 'settings', root], {env:process.env, windowsHide:true, stdio:['pipe','pipe',log]}); }
     finally {fs.closeSync(log);}
     let buffer = '';
     let result;
@@ -344,6 +345,7 @@ app.whenReady().then(async () => {
   userSettings.setValue(SettingType.uiMode, UIMode.ManagedByWebApp);
   userSettings.setValue(SettingType.uiModeForSingleFileOpen, UIMode.MultiDocument);
   win = new BrowserWindow({ width: 1120, height: 820, minWidth: 720, minHeight: 600,
+    icon: path.join(__dirname, app.isPackaged ? 'icon.png' : '../src/scpy_installer/assets/scpy.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => { if (url !== homeURL) event.preventDefault(); });

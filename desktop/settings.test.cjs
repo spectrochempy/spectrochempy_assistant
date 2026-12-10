@@ -10,7 +10,7 @@ test('management subprocess transports JSON and settles after stdout closes',asy
  const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();
  let input;child.stdin.end=value=>{input=JSON.parse(value);};
  const progress=[];let settled=false;
- const context=vm.createContext({fs:{openSync:()=>1,closeSync(){}},path,app:{getPath:()=>'/private-profile'},python:'/controller',process:{env:{}},
+ const context=vm.createContext({fs:{openSync:()=>1,closeSync(){}},path,app:{getPath:()=>'/private-profile'},controller:{executable:'/controller',prefix:[]},process:{env:{}},
    spawn:(python,args)=>{assert.equal(python,'/controller');assert.equal(args.at(-1),'/fixture with spaces');return child;},
    win:{isDestroyed:()=>false,webContents:{send:(event,text)=>progress.push([event,text])}}});
  vm.runInContext(source.slice(source.indexOf('function settingsBackend('),source.indexOf('async function settingsAction(')),context);

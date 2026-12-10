@@ -29,7 +29,7 @@ test('software manager waits for native readiness and prevents duplicate launche
   const context = vm.createContext({
     rootRequired: () => '/fixture', managers,
     fs: {openSync: () => 1, closeSync() {}}, path,
-    app: {getPath: () => '/profile'}, python:'/python', process:{env:{}},
+    app: {getPath: () => '/profile'}, controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},
     spawn: () => { launches++; return child; }, withTimeout,
     win: {isDestroyed: () => false, webContents:{send: () => {refreshed++;}}},
     dialog:{showErrorBox() {}}
@@ -52,7 +52,7 @@ test('software manager waits for native readiness and prevents duplicate launche
 
 test('Home receives the safe compatibility explanation from the backend', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
-  const context = vm.createContext({python:'/python', process:{env:{}},
+  const context = vm.createContext({controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},
     execFile:(_python, _args, _options, callback)=>callback(new Error('exit1'), JSON.stringify({ok:false,error:'Save and close the ordinary browser session, then retry.'}))});
   vm.runInContext(source.slice(source.indexOf('function backend('), source.indexOf('function showHome(')), context);
   await assert.rejects(vm.runInContext('backend("open", "/fixture")', context), /Save and close the ordinary browser session/);

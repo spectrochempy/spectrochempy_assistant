@@ -20,6 +20,7 @@ releasing
 releases/index
 roadmap
 desktop
+desktop-installers
 rtd
 vscode
 ```

@@ -1,5 +1,9 @@
 # Desktop feasibility prototype
 
+Native preview packaging is now prepared separately; see
+[Desktop preview installers](desktop-installers.md) for formats, build commands
+and the distinction between local trials and three-platform qualification.
+
 This developer prototype reuses JupyterLab Desktop's **LabView** and its
 navigation/authentication handling at revision
 `9107ff402a715a38eb82fc04e62a8802614b0b37`. A small SpectroChemPy entry point adds

@@ -1,8 +1,11 @@
 {
-  "name": "spectrochempy-assistant-desktop-prototype",
-  "version": "0.0.1",
+  "name": "spectrochempy-assistant-desktop",
+  "version": "0.1.0-alpha.1",
+  "desktopName": "spectrochempy-assistant-desktop",
   "private": true,
-  "description": "Local SpectroChemPy specialization using JupyterLab Desktop LabView",
+  "description": "Local studies, notebooks and scientific context with SpectroChemPy",
+  "author": {"name": "SpectroChemPy developers"},
+  "homepage": "https://github.com/spectrochempy/spectrochempy_assistant",
   "main": "main.cjs",
-  "license": "BSD-3-Clause"
+  "license": "CECILL-B"
 }
