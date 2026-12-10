@@ -61,14 +61,11 @@ the application as root or disable Ubuntu's protections globally to launch it.
 - An empty studies list offers a preview of a synthetic FTIR spectrum. Open
   the preview with or without a workspace. **Copy to my workspace** creates an
   editable study with sample data once a workspace is ready.
-- **Start from a template…** creates a minimal notebook with study notes based
-  on an FTIR or UV–Vis gallery example. The notes link to the original example.
-  **View gallery example** opens that page in Desktop and returns to the
-  template form. Select **Import the gallery notebook** to copy the example
-  cells into the new study. **Import notebook** in the gallery toolbar
-  prepares a new study whenever a gallery page publishes its notebook. Outputs are cleared and external example data
-  must be supplied separately. Desktop opens a newly created study directly
-  in JupyterLab. If JupyterLab cannot open it, the study remains on Home.
+- **Start from a gallery example…** opens the gallery inside Desktop.
+  **Import notebook** is available on example pages that publish a notebook.
+  Choose a title to create a study from the example. Outputs are cleared and
+  external example data must be supplied separately. Desktop opens the new
+  notebook in JupyterLab. If opening fails, the study remains on Home.
 - **Documentation**, **GitHub** and **Report an issue** open inside the Desktop
   window. Use **Back to Assistant** to return to Home or **Open in browser** to
   continue in your usual browser. These pages require an Internet connection.

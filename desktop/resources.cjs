@@ -1,6 +1,7 @@
 const { WebContentsView, shell, net } = require('electron');
 
 const resources = Object.freeze({
+  gallery: { title: 'Gallery examples', url: 'https://www.spectrochempy.fr/latest/gettingstarted/examples/index.html' },
   documentation: { title: 'Documentation', url: 'https://www.spectrochempy.fr/' },
   github: { title: 'GitHub', url: 'https://github.com/spectrochempy/spectrochempy' },
   issues: { title: 'Report an issue', url: 'https://github.com/spectrochempy/spectrochempy/issues' },
@@ -57,7 +58,7 @@ function resourceView(win) {
     if (!view.webContents.isDestroyed()) view.webContents.close();
   }
 
-  function open(resource, templates = {}) {
+  function open(resource) {
     close();
     const origin = new URL(resource.url).origin;
     const allowed = value => {
@@ -68,10 +69,6 @@ function resourceView(win) {
         return false;
       }
     };
-    const imports = new Map(Object.entries(templates).map(([key, { url }]) => {
-      const page = new URL(url);
-      return [page.origin + page.pathname, key];
-    }));
     const view = new WebContentsView({
       webPreferences: {
         partition: 'scpy-resources-' + new URL(origin).hostname,
@@ -117,17 +114,14 @@ function resourceView(win) {
     const report = (next = message) => {
       message = next;
       if (current !== entry || win.isDestroyed()) return;
-      let importKey;
       const location = contents.getURL();
       if (loaded && allowed(location)) {
         const page = new URL(location);
         const identity = page.origin + page.pathname;
-        importKey = imports.get(identity);
         if (notebook?.page !== identity) notebook = entry.notebook = undefined;
       }
-      entry.importKey = importKey;
       win.webContents.send('scpy:resource-view', {
-        title: resource.title, message, back: contents.navigationHistory.canGoBack(), canImport: Boolean(importKey || notebook),
+        title: resource.title, message, back: contents.navigationHistory.canGoBack(), canImport: loaded && Boolean(notebook),
       });
     };
     for (const event of ['will-navigate', 'will-redirect']) {
@@ -152,7 +146,6 @@ function resourceView(win) {
     contents.on('did-start-loading', () => {
       loaded = false;
       notebook = entry.notebook = undefined;
-      entry.importKey = undefined;
       scan++;
       report('Loading…');
     });
@@ -200,7 +193,6 @@ function resourceView(win) {
 
   async function prepareImport() {
     const entry = current;
-    if (entry?.importKey) return { key: entry.importKey };
     if (!entry?.notebook) throw new Error('This page has no importable gallery notebook.');
     const { url, page, title } = entry.notebook;
     const notebook = await downloadNotebook(url);

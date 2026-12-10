@@ -87,21 +87,10 @@ function showLab(lab) {
   lab.view.webContents.focus();
 }
 
-function showResource(resource, templates) {
+function showResource(resource) {
   showHome(false);
   win.setTitle(`SpectroChemPy Assistant — ${resource.title}`);
-  webResources.open(resource, templates);
-}
-
-let galleryTemplates;
-async function readGalleryTemplates() {
-  galleryTemplates ??= (await backend('examples', '.')).templates;
-  return galleryTemplates;
-}
-
-async function showDocumentation() {
-  const templates = await readGalleryTemplates().catch(() => undefined);
-  showResource(resources.documentation, templates);
+  webResources.open(resource);
 }
 
 function rootRequired() {
@@ -300,7 +289,8 @@ async function openStudy(name) {
           if (widget) { widget.addClass('scpy-study-chat'); lab.shell.add(widget, 'right', {rank:600}); widget.fit(); }
         }
         const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
-        if (widget?.context) await widget.context.ready;
+        if (!widget?.context) return false;
+        await widget.context.ready;
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
         if (savedChats.rightPanel) {
@@ -422,16 +412,14 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = theme;
   });
   register('scpy:examples', () => backend('examples', '.'));
-  register('scpy:resource', async key => {
+  register('scpy:resource', key => {
     if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
-    if (key === 'documentation') await showDocumentation();
-    else showResource(resources[key]);
+    showResource(resources[key]);
   });
   let galleryDraft;
   register('scpy:prepare-gallery-import', async () => {
     const root = rootRequired();
     const prepared = await webResources.prepareImport();
-    if (prepared.key) return prepared;
     const id = crypto.randomUUID();
     galleryDraft = { id, root, source: prepared.source, notebook: prepared.notebook };
     return { id, title: prepared.title };
@@ -439,11 +427,6 @@ app.whenReady().then(async () => {
   register('scpy:resource-action', action => {
     if (action === 'home') showHome(false);
     else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
-  });
-  register('scpy:gallery', async key => {
-    const templates = await readGalleryTemplates();
-    if (!Object.hasOwn(templates, key)) throw new Error('Unknown gallery example.');
-    showResource({ title: 'Gallery example', url: templates[key].url }, templates);
   });
   register('scpy:pick-study', async () => {
     const root = rootRequired();
@@ -480,21 +463,17 @@ app.whenReady().then(async () => {
     else if (state.lastStudies[state.root]) return openStudy(state.lastStudies[state.root]);
   };
   register('scpy:resume-study', resumeStudy);
-  register('scpy:create-study', async (title, template, importNotebook = false, galleryId) => {
+  register('scpy:create-study', async (title, demo = false, galleryId) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
     const root = rootRequired();
     if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
-    if (template !== undefined && !['ftir', 'uvvis', 'demo'].includes(template)) throw new Error('Choose a supported study template.');
-    if (typeof importNotebook !== 'boolean' || (importNotebook && !['ftir', 'uvvis'].includes(template))) {
-      throw new Error('Choose a gallery notebook to import.');
-    }
+    if (typeof demo !== 'boolean') throw new Error('Choose a supported study type.');
     const draft = galleryId === undefined ? undefined : galleryDraft;
-    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.root !== root || template || importNotebook)) {
+    if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.root !== root || demo)) {
       throw new Error('Return to the gallery example and prepare the import again.');
     }
     const created = await backend('create', root, [
-      '--title', title, ...(template ? ['--template', template] : []),
-      ...(importNotebook ? ['--import-notebook'] : []), ...(draft ? ['--gallery-import'] : []),
+      '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
     ], draft && { source: draft.source, notebook: draft.notebook });
     if (draft) galleryDraft = undefined;
     try {
@@ -537,7 +516,7 @@ app.whenReady().then(async () => {
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
-      { label: 'Documentation', click: () => invoke(showDocumentation) },
+      { label: 'Documentation', click: () => invoke(() => showResource(resources.documentation)) },
       { label: 'GitHub', click: () => invoke(() => showResource(resources.github)) },
       { label: 'Report an issue', click: () => invoke(() => showResource(resources.issues)) },
     ] }

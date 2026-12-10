@@ -15,7 +15,7 @@ applyTheme();
 
 function controls() {
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
-  for (const id of ['create', 'start-study', 'start-template', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
+  for (const id of ['create', 'start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
   $('theme').disabled = busy;
   $('manage').disabled = busy || !selectedWorkspace;
   $('demo-card-workspace').hidden = ready;
@@ -95,7 +95,6 @@ for (const button of document.querySelectorAll('[data-resource]')) {
   button.onclick = () => perform('', () => window.assistant.openResource(button.dataset.resource));
 }
 let resourceReturnFocus;
-let returnToTemplate = false;
 let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
@@ -108,7 +107,6 @@ window.assistant.onResourceView?.(state => {
   screen.hidden = !state;
   document.body.classList.toggle('resource-open', Boolean(state));
   if (state) {
-    $('resource-home').textContent = returnToTemplate ? 'Back to template' : 'Back to Assistant';
     $('resource-title').textContent = state.title;
     $('resource-message').textContent = state.message;
     $('resource-back').disabled = !state.back;
@@ -121,23 +119,10 @@ window.assistant.onResourceView?.(state => {
     if (pendingImport) {
       const prepared = pendingImport;
       pendingImport = undefined;
-      if (prepared.key) {
-        if (returnToTemplate) studyDialog.showModal();
-        else showStudyDialog('Start from a template', 'template');
-        $('template').value = prepared.key;
-        $('import-notebook').checked = true;
-      } else {
-        const previousTitle = returnToTemplate ? $('title').value : '';
-        showStudyDialog('Import gallery notebook', 'gallery');
-        galleryDraftId = prepared.id;
-        $('title').value = previousTitle || prepared.title.slice(0, 160);
-      }
-      returnToTemplate = false;
+      showStudyDialog('Import gallery notebook', 'gallery');
+      galleryDraftId = prepared.id;
+      $('title').value = prepared.title.slice(0, 160);
       $('title').focus();
-    } else if (returnToTemplate) {
-      returnToTemplate = false;
-      studyDialog.showModal();
-      $('gallery-example').focus();
     } else {
       resourceReturnFocus?.focus();
     }
@@ -159,31 +144,18 @@ function showStudyDialog(title, mode) {
   galleryDraftId = undefined;
   $('study-dialog-heading').textContent = title;
   $('gallery-import-note').hidden = mode !== 'gallery';
-  $('template-field').hidden = mode !== 'template';
   $('new-study').dataset.mode = mode;
   $('title').value = mode === 'demo' ? 'Example FTIR study' : '';
   $('study-error').textContent = '';
-  $('import-notebook').checked = false;
   studyDialog.showModal();
 }
 $('start-study').onclick = () => showStudyDialog('New study', 'blank');
-async function loadTemplates() {
-  examples ??= await window.assistant.examples();
-  if (!$('template').options.length) {
-    $('template').replaceChildren(...Object.entries(examples.templates).map(([id, entry]) => new Option(entry.title, id)));
-  }
-}
-$('start-template').onclick = () => perform('Loading templates…', async () => {
-  await loadTemplates();
-  showStudyDialog('Start from a template', 'template');
-});
 $('resource-import').onclick = async () => {
   if (!ready || !resourceImportable) return;
   $('resource-import').disabled = true;
   $('resource-message').textContent = 'Preparing notebook…';
   try {
     pendingImport = await window.assistant.prepareGalleryImport();
-    if (pendingImport.key) await loadTemplates();
     await window.assistant.resourceAction('home');
   } catch (error) {
     pendingImport = undefined;
@@ -191,31 +163,17 @@ $('resource-import').onclick = async () => {
     $('resource-import').disabled = !ready;
   }
 };
-$('gallery-example').onclick = () => perform('', async () => {
-  $('study-error').textContent = '';
-  try {
-    studyDialog.close();
-    returnToTemplate = true;
-    await window.assistant.openGallery($('template').value);
-  } catch (error) {
-    returnToTemplate = false;
-    studyDialog.showModal();
-    $('study-error').textContent = error.message;
-  }
-});
 $('cancel-study').onclick = () => studyDialog.close();
 studyDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 $('new-study').onsubmit = event => {
   event.preventDefault();
   const mode = event.currentTarget.dataset.mode;
-  const template = mode === 'template' ? $('template').value : mode === 'demo' ? 'demo' : undefined;
   $('study-error').textContent = '';
   perform('Creating study and opening JupyterLab…', async () => {
     let result;
     try {
       result = await window.assistant.createStudy(
-        $('title').value, template, mode === 'template' && $('import-notebook').checked,
-        mode === 'gallery' ? galleryDraftId : undefined,
+        $('title').value, mode === 'demo', mode === 'gallery' ? galleryDraftId : undefined,
       );
     } catch (error) {
       $('study-error').textContent = error.message;

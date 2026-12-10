@@ -43,7 +43,7 @@
             <h2 id="start-heading">Start</h2>
             <div class="card-content start-actions">
               <button id="start-study" class="primary">New study</button>
-              <button id="start-template">Start from a template…</button>
+              <button data-resource="gallery">Start from a gallery example…</button>
               <button id="open-study">Open study…</button>
               <button id="resume" hidden>Resume study</button>
             </div>
@@ -74,10 +74,6 @@
     <dialog id="study-dialog" aria-labelledby="study-dialog-heading">
       <form id="new-study">
         <h2 id="study-dialog-heading">New study</h2>
-        <div id="template-field" hidden><label for="template">Template</label><select id="template"></select><p><button id="gallery-example" type="button">View gallery example</button></p>
-          <label class="check"><input id="import-notebook" type="checkbox"> Import the gallery notebook</label>
-          <p class="muted">Copies the example cells into the new study. Outputs are cleared, and any external example data must be added separately.</p>
-        </div>
         <p id="gallery-import-note" class="muted" hidden>Outputs are cleared. Add any required example data separately.</p>
         <label for="title">Study title</label><input id="title" required maxlength="160" autofocus>
         <p id="study-error" class="error" role="alert"></p>

@@ -1,24 +1,7 @@
 """Built-in Desktop starter studies. No scientific environment is needed for the preview."""
 
-import json
 import math
 import uuid
-from pathlib import Path
-
-GALLERY = "https://www.spectrochempy.fr/1.4.0/gettingstarted/examples/gallery/auto_examples_core/c_importer/"
-TEMPLATES = {
-    "ftir": {
-        "title": "FTIR import and visualization",
-        "url": GALLERY + "plot_read_IR_from_omnic.html",
-        "steps": "Choose an OMNIC SPA or SPG file. Read it with `scp.read_omnic()`, check the wavenumber coordinate and plot the spectrum. For a series, use a stacked plot.",
-    },
-    "uvvis": {
-        "title": "UV–Vis import and visualization",
-        "url": GALLERY + "plot_read_uvvis_jcamp.html",
-        "steps": "Choose a UV–Vis JCAMP-DX file. Read it with `scp.read_jcamp()`, check the wavelength and absorbance units and plot the spectrum.",
-    },
-}
-
 
 def demo_spectrum():
     """Return illustrative absorbances, with wavenumbers in inverse centimetres."""
@@ -62,11 +45,6 @@ def _notebook_cells(original):
     return cells
 
 
-def _gallery_cells(key):
-    path = Path(__file__).with_name("assets") / f"gallery-{key}.ipynb"
-    return _notebook_cells(json.loads(path.read_text(encoding="utf-8")))
-
-
 def downloaded_gallery_starter(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("source"), str):
         raise ValueError("Choose a gallery notebook to import.")
@@ -85,27 +63,12 @@ def downloaded_gallery_starter(payload):
     return add_material
 
 
-def study_starter(key, *, import_notebook=False):
-    """Supply additional files and notes during the normal study creation transaction."""
-    if import_notebook and key not in TEMPLATES:
-        raise ValueError("Choose a gallery notebook to import.")
-    if key is None:
-        return None
-
-    def add_material(folder, notebook):
-        if key == "demo":
-            (folder / "data" / "demo-ftir.jdx").write_text(demo_jcamp(), encoding="ascii")
-            notebook["cells"].append({
-                "id": uuid.uuid4().hex[:12], "cell_type": "code", "metadata": {},
-                "execution_count": None, "outputs": [],
-                "source": "spectrum = scp.read_jcamp('data/demo-ftir.jdx')\nspectrum.plot()\n",
-            })
-            return "\n## Example data\n\nThis FTIR spectrum is synthetic and included for demonstration.\n"
-        template = TEMPLATES[key]
-        notes = f"\n## Gallery starter\n\n{template['steps']}\n\n[Original gallery example]({template['url']})\n"
-        if import_notebook:
-            notebook["cells"] = _gallery_cells(key)
-            notes += "\nThe imported notebook contains the original example cells. Outputs were cleared. Add any required external data before running it.\n"
-        return notes
-
-    return add_material
+def add_demo_material(folder, notebook):
+    """Populate an editable copy of the bundled synthetic FTIR demo."""
+    (folder / "data" / "demo-ftir.jdx").write_text(demo_jcamp(), encoding="ascii")
+    notebook["cells"].append({
+        "id": uuid.uuid4().hex[:12], "cell_type": "code", "metadata": {},
+        "execution_count": None, "outputs": [],
+        "source": "spectrum = scp.read_jcamp('data/demo-ftir.jdx')\nspectrum.plot()\n",
+    })
+    return "\n## Example data\n\nThis FTIR spectrum is synthetic and included for demonstration.\n"

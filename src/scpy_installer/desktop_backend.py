@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from scpy_installer.core import DesktopCompatibilityError, launch, read_installation
-from scpy_installer.desktop_examples import TEMPLATES, demo_spectrum, downloaded_gallery_starter, study_starter
+from scpy_installer.desktop_examples import add_demo_material, demo_spectrum, downloaded_gallery_starter
 from scpy_installer.management import inspect_extensions
 from scpy_installer.restart import _bridge_request, running_servers, save_before_restart, stop_servers
 from scpy_installer.startup import wait_for_jupyter
@@ -166,8 +166,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
-    parser.add_argument("--template", choices=(*TEMPLATES, "demo"))
-    parser.add_argument("--import-notebook", action="store_true")
+    parser.add_argument("--demo", action="store_true")
     parser.add_argument("--gallery-import", action="store_true")
     parser.add_argument("--recovery")
     parser.add_argument("--port", type=int)
@@ -194,7 +193,7 @@ def main():
             elif args.action == "recovery-state":
                 result = recovery_state(args.root, args.recovery)
             elif args.action == "examples":
-                result = {"templates": TEMPLATES, "spectrum": demo_spectrum()}
+                result = {"spectrum": demo_spectrum()}
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open":
@@ -205,11 +204,11 @@ def main():
                 if not args.title:
                     raise ValueError("Enter a study title.")
                 if args.gallery_import:
-                    if args.template or args.import_notebook:
+                    if args.demo:
                         raise ValueError("Choose one gallery notebook to import.")
                     starter = downloaded_gallery_starter(json.load(sys.stdin))
                 else:
-                    starter = study_starter(args.template, import_notebook=args.import_notebook)
+                    starter = add_demo_material if args.demo else None
                 result = {"study": create_study(args.root, args.title, language="en", starter=starter).name}
             else:
                 result = stop_workspace(args.root, args.mode)
