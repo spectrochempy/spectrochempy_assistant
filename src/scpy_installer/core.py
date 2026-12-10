@@ -318,7 +318,7 @@ class Installer(CommandRunner):
         write_launchers(self.root, self.identity, self.shortcut)
 
 
-def launch(root, *, no_browser=False, port=None):
+def launch(root, *, no_browser=False, port=None, desktop=False):
     root = Path(root).resolve()
     ensure_save_bridge(root)
     from scpy_installer.mcp_connection import ensure_workspace_config
@@ -335,7 +335,7 @@ def launch(root, *, no_browser=False, port=None):
             launcher.write_text(previous.replace(retired_default, "--PersonaManager.default_persona_id="), encoding="utf-8")
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
         return subprocess.Popen(
-            [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else [])],
+            [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else []), *(["--desktop"] if desktop else [])],
             env=clean_environment(), cwd=root / "workspace", stdout=log, stderr=log,
         )
 

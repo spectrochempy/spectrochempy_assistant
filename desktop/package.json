@@ -1,0 +1,8 @@
+{
+  "name": "spectrochempy-assistant-desktop-prototype",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Local SpectroChemPy specialization using JupyterLab Desktop LabView",
+  "main": "main.cjs",
+  "license": "BSD-3-Clause"
+}

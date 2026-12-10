@@ -19,6 +19,7 @@ development
 releasing
 releases/index
 roadmap
+desktop
 rtd
 vscode
 ```

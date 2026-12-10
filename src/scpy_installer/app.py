@@ -155,7 +155,7 @@ def connector_dialog(window, root, manifest, on_install):
     return dialog
 
 
-def graphical(smoke_test=False):
+def graphical(smoke_test=False, *, initial_root=None, on_ready=None, desktop=False):
     import tkinter as tk
     from tkinter import filedialog
     from tkinter import font
@@ -205,7 +205,7 @@ def graphical(smoke_test=False):
     viewport.bind("<Configure>", resize_form)
     header = hero(frame, fonts)
     header.pack(fill="x", pady=(0, 8))
-    mode = tk.StringVar(value="manage" if not smoke_test and uninstall_candidate(None, default_root()) else "create")
+    mode = tk.StringVar(value="manage" if initial_root is not None or (not smoke_test and uninstall_candidate(None, default_root())) else "create")
     modes = ttk.Frame(frame, name="workspace_modes")
     modes.pack(fill="x", pady=(0, 10))
     create_mode = ttk.Radiobutton(modes, text="Create a workspace", variable=mode, value="create")
@@ -214,7 +214,7 @@ def graphical(smoke_test=False):
     manage_mode.pack(side="left")
     folder_label = ttk.Label(frame, text="Workspace folder")
     folder_label.pack(anchor="w")
-    destination = tk.StringVar(value=str(Path.cwd() / ".installer-smoke-empty" if smoke_test else default_root()))
+    destination = tk.StringVar(value=str(initial_root if initial_root is not None else Path.cwd() / ".installer-smoke-empty" if smoke_test else default_root()))
     location = ttk.Frame(frame)
     location.pack(fill="x", pady=(4, 10))
     entry = ttk.Entry(location, textvariable=destination)
@@ -574,7 +574,7 @@ def graphical(smoke_test=False):
 
         def worker():
             try:
-                result = apply_change(root, operation, servers, emit=phase, save_mode=save_mode)
+                result = apply_change(root, operation, servers, emit=phase, save_mode=save_mode, **({"desktop": True} if desktop else {}))
                 events.put(("change-finished", (root, success, result, bool(servers))))
             except Exception as exc:
                 events.put(("error", str(exc)))
@@ -891,6 +891,8 @@ def graphical(smoke_test=False):
             window.after(200, scientific_dialog)
 
         window.after(100, smoke_dialogs)
+    if on_ready is not None:
+        window.after_idle(on_ready)
     window.mainloop()
     return 0
 

@@ -1,0 +1,149 @@
+# Desktop feasibility prototype
+
+This developer prototype reuses JupyterLab Desktop's **LabView** and its
+navigation/authentication handling at revision
+`9107ff402a715a38eb82fc04e62a8802614b0b37`. A small SpectroChemPy entry point adds
+an English home page. It does not launch upstream's generic application, Conda
+manager, news feed or update service. Upstream sources and their BSD license
+remain in a separate, pinned build checkout; there is no remote fork.
+
+## Run locally
+
+Use a Python with the Assistant dependencies and Tk available. Preparation
+downloads the pinned upstream tree, installs its frozen Yarn lockfile using
+Node 24.15.0 and Yarn 1.22.22, and builds its components. Node is local to the npm
+execution; the machine's Node installation is not replaced.
+
+```sh
+python scripts/desktop.py prepare
+python scripts/desktop.py start --workspace /path/to/installed-workspace
+```
+
+Omit `--workspace` to choose one from Home. `--upstream` selects an existing
+pinned build checkout; `--profile` selects a disposable Electron profile for a
+trial. Set `TMPDIR` to disk-backed scratch for preparation. The default profile
+is separate from standard JupyterLab Desktop and stores workspace paths/ports,
+not connection tokens. The prototype is run from source, not a shipped installer.
+
+### Linux sandbox startup failure
+
+A source checkout can abort with `setuid_sandbox_host.cc` when the downloaded
+`chrome-sandbox` helper lacks root ownership/mode 4755 and the system restricts
+unprivileged user namespaces. The launcher keeps sandboxing enabled by default
+and never retries automatically without it or changes system permissions.
+
+For a disposable local trial with trusted content, explicitly use:
+
+```sh
+python scripts/desktop.py start --no-sandbox
+```
+
+This disables Chromium's process sandbox, including for the embedded Lab view.
+[Electron reserves this switch for testing](https://www.electronjs.org/docs/latest/tutorial/sandbox).
+It is a prototype workaround, not a distribution fix. A packaged release needs
+a supported sandbox setup qualified from an ordinary user session. Do not run
+the application as root or disable Ubuntu's protections globally to launch it.
+
+## Available slice
+
+- Home lists existing studies and installed core/plugin versions. Refresh after
+  making changes in the existing configurator opened by Manage software. Desktop
+  confirms that its native window opened and refreshes versions on normal close.
+  One manager per workspace is opened at a time; startup failures point to the
+  private Desktop profile's `software-manager.log`. Close that window before
+  creating or opening another study, so software changes cannot overlap a new launch.
+- New study uses the existing English scaffold. Select a study to launch through
+  the private Python launcher and open its metadata-defined notebook. Data links,
+  notes, guides and native chat remain the existing extension's responsibility.
+- Assistant → Home (`Alt+H`) retains the Lab view and its document/input models.
+  Resume study (`Alt+S`) returns without reloading a live session, or restarts
+  a workspace you explicitly stopped. After an orderly application
+  quit and relaunch, it reopens the last study and the original native chat files,
+  recovering unsent inputs through the authenticated restart receipt. It preserves
+  the visible right panel or a collapsed sidebar. Each workspace has
+  one retained Lab view and reuses an existing unique local server.
+- Stop workspace and Quit offer Save and continue / I have saved - continue /
+  Cancel. They reuse the existing protocol-7 browser checkpoint, detach and
+  guarded stop. Busy notebooks/replies or a failed handshake keep Desktop open.
+  Home remains available after stopping. Reopening requests the previous port
+  so the retained handover page can reconnect to the new server generation.
+  A software-management restart preserves the server's Desktop launch mode.
+
+The private Electron profile remembers workspace ports, study/chat paths and
+opaque recovery references. Chat history remains in its original `.chat` files;
+unsent input contents remain in the existing private server-side receipt store.
+No chat history, ACP session metadata or kernel objects are copied into Desktop's
+workspace JSON. Use the same profile when relaunching. A different `--profile`
+is a different client. Quit checkpoints before closing; a cancelled or failed
+checkpoint keeps the application open. Reopening does not execute notebook cells
+or submit a chat message. Kernels start afresh after a server stop.
+
+Opening a study does not execute its notebook or send an AI message. The desktop
+renderer has a small typed preload API; workspace paths come from a native
+directory picker and study names are revalidated by the Python backend.
+
+## Qualification still required
+
+This slice is not the completed acceptance in [the roadmap](roadmap.md).
+Independently qualify crash/power-loss recovery, dirty documents and chat drafts
+across multiple browser pages, actual package replacement/rollback,
+password-authenticated servers, missing environments and stale runtime records.
+The upstream Lab view expects the JupyterLab application to be exposed in the
+browser. Newly created workspaces in this checkout support a desktop launch flag;
+earlier installed launchers and already-running ordinary browser sessions need
+separate migration/compatibility work. Desktop must not restart their kernels
+merely to expose the application.
+Latest-channel startup updates still run in the current configurator, not Home.
+Preferences and software updates open the current configurator rather than a
+new desktop form. Windows/macOS packaging, signing and distribution are pending.
+
+Use disposable studies for development trials. Source inspection and mocked
+backend tests alone do not establish native chat recovery, scientific workflow
+validation or compatibility on another OS.
+
+## Local validation
+
+The initial Linux trial used Electron 42.5.0, private Python 3.13,
+SpectroChemPy 1.4.0, JupyterLab 4.6.7 and Jupyter AI 3.2.0 at 1120×820.
+It exercised the real home page, embedded notebook and Assistant extension,
+Home/resume with retained edits, cancellation, protocol-7 saving/detachment and
+guarded stop, and reconnection of the same view to a restarted server. No
+connector was installed or model request submitted. The automated Electron
+trial disables Chromium's sandbox. Default-sandbox startup was observed in an
+agent execution context, but subsequently failed in an ordinary Ubuntu terminal
+with the SUID helper error above. Sandboxed launch from the user's session is
+therefore not qualified. This does not qualify distribution security or other
+operating systems.
+
+A subsequent Linux trial used three complete application processes, two studies
+with distinct unsent drafts and an existing offline-seeded native chat message.
+It checked the original chat identities, both draft texts and unchanged message
+IDs/bodies, including a draft in a study left unopened through another quit.
+It also exercised the manager's guarded restart path with no package replacement.
+A separate native-window trial opened the real Tk configurator from Desktop,
+checked the selected workspace and software/preferences/recovery entry points,
+then checked version refresh on normal close. No provider message was submitted.
+
+Focused local checks:
+
+```sh
+python -m pytest tests/test_desktop_backend.py tests/test_studies.py tests/test_installer.py -q
+node --test desktop/lifecycle.test.cjs
+node --test desktop/session-state.test.cjs
+```
+
+`desktop/smoke.cjs` is a developer-only destructive lifecycle trial for an
+explicitly disposable installed workspace containing a study named Desktop trial.
+It edits that notebook and stops the fixture server. Set `SCPY_JLD_SOURCE`,
+`SCPY_DESKTOP_PYTHON`, `SCPY_DESKTOP_WORKSPACE`, `SCPY_DESKTOP_PROFILE`,
+`SCPY_DESKTOP_SMOKE_OUTPUT` and `PYTHONPATH=src` before invoking it with Node.
+Its screenshots/results remain local; they contain machine paths. Never point
+this trial at a personal study or workspace.
+
+`desktop/restart-smoke.cjs` uses two disposable studies named Desktop trial and
+Desktop second, an existing native chat file in the former and a **fresh** profile.
+It edits drafts, checks visible-chat/collapsed/Inspector sidebar restoration across
+application relaunches, and cycles the server through maintenance
+without replacing packages. `desktop/manager-smoke.cjs` opens the real configurator
+through a test-only Python wrapper that closes its window after readiness;
+it changes no packages. Both use the same explicit environment variables above.

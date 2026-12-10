@@ -1,0 +1,120 @@
+"""Private JSON command boundary for the local desktop feasibility prototype."""
+
+import argparse
+import contextlib
+import json
+import sys
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+from scpy_installer.core import launch, read_installation
+from scpy_installer.management import inspect_extensions
+from scpy_installer.restart import _bridge_request, running_servers, save_before_restart, stop_servers
+from scpy_installer.startup import wait_for_jupyter
+from scpy_installer.studies import create_study, list_studies, read_study
+from scpy_installer.study_files import study_documents
+
+
+def workspace_status(root):
+    root, manifest = read_installation(root)
+    result = {"root": str(root), "status": manifest.get("status"), "studies": [], "versions": []}
+    if result["status"] != "ready":
+        return result
+    result["studies"] = [
+        {"name": item["folder"].name, "title": item["title"]}
+        for item in list_studies(root)["studies"]
+    ]
+    try:
+        inventory = inspect_extensions(root, emit=lambda line: None)
+        wanted = {"spectrochempy", "jupyterlab"} | {item["id"] for item in inventory["plugins"]}
+        result["versions"] = [item for item in inventory["packages"] if item["name"] in wanted]
+    except Exception:
+        result["inventory_error"] = "Installed versions are unavailable. Open Manage software to inspect this workspace."
+    return result
+
+
+def open_study(root, name, port=None):
+    root, _ = read_installation(root)
+    folder = read_study(root, root / "workspace" / "studies" / name)
+    servers = running_servers(root)
+    if len(servers) > 1:
+        raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
+    if not servers:
+        started = time.time()
+        launcher = root / "start.py"
+        if '"--desktop"' not in launcher.read_text(encoding="utf-8"):
+            raise ValueError("This workspace needs the Desktop-compatible launcher from the current configurator.")
+        process = launch(root, no_browser=True, port=port, desktop=True)
+        wait_for_jupyter(root, process, started)
+        servers = running_servers(root)
+    if len(servers) != 1:
+        raise RuntimeError("A unique local JupyterLab connection could not be found. See logs/jupyter.log.")
+    server = servers[0]
+    if port is not None and server["port"] != port:
+        raise RuntimeError("The previous workspace port is unavailable. The server was left running; reopen it from the configurator.")
+    notebook = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix()
+    return {
+        "url": f"http://127.0.0.1:{server['port']}/lab?" + urlencode({"token": server["token"]}),
+        "notebook": notebook,
+        "root": str(root),
+        "port": server["port"],
+        "study": folder.name,
+    }
+
+
+def stop_workspace(root, mode):
+    if mode not in {"save", "manual"}:
+        raise ValueError("Choose Save and continue, I have saved - continue, or Cancel.")
+    servers = running_servers(root)
+    tickets = save_before_restart(servers, save=mode == "save", emit=lambda line: None)
+    try:
+        stop_servers(root, servers, tickets=tickets, emit=lambda line: None)
+    except Exception:
+        for server in servers:
+            with contextlib.suppress(Exception):
+                _bridge_request(server, "cancel")
+        raise
+    return {"stopped": True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("status", "open", "create", "stop", "manage"))
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--study")
+    parser.add_argument("--title")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--mode", choices=("save", "manual"))
+    args = parser.parse_args()
+    protocol_output = sys.stdout
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            if args.action == "manage":
+                from scpy_installer.app import graphical
+
+                graphical(initial_root=args.root, desktop=True, on_ready=lambda: print(json.dumps({"event": "ready"}), file=protocol_output, flush=True))
+                result = {}
+            elif args.action == "status":
+                result = workspace_status(args.root)
+            elif args.action == "open":
+                if not args.study:
+                    raise ValueError("Choose a study.")
+                result = open_study(args.root, args.study, args.port)
+            elif args.action == "create":
+                if not args.title:
+                    raise ValueError("Enter a study title.")
+                result = {"study": create_study(args.root, args.title, language="en").name}
+            else:
+                result = stop_workspace(args.root, args.mode)
+        print(json.dumps({"ok": True, "result": result}))
+        return 0
+    except Exception as exc:
+        if args.action == "manage":
+            print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(json.dumps({"ok": False, "error": "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

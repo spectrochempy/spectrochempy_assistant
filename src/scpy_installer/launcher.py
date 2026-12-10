@@ -65,6 +65,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--port", type=int, default=8888)
+    parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--agent-login", choices=("codex", "claude", "mistral", "opencode"))
     args = parser.parse_args()
@@ -98,6 +99,8 @@ def main():
         ]
         if args.no_browser:
             command.append("--no-browser")
+        if args.desktop:
+            command.append("--LabApp.expose_app_in_browser=True")
     result = subprocess.run(connector_command(command, env), env=env, cwd=root / "workspace", check=False)
     return result.returncode
 
