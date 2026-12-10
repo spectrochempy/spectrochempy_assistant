@@ -46,9 +46,13 @@ os.execv(${JSON.stringify(python)}, [${JSON.stringify(python)}, *sys.argv[1:]])
   const application = await _electron.launch({ executablePath:path.join(upstream,'node_modules/electron/dist/electron'), args:['--no-sandbox',__dirname], env:{...process.env,SCPY_DESKTOP_PYTHON:helper}, timeout:30000 });
   try {
     const page = await application.firstWindow();
-    await page.getByRole('button', {name:'Manage software…'}).waitFor({timeout:60000});
+    await page.getByRole('button', {name:'Workspace settings…'}).waitFor({timeout:60000});
     await page.waitForFunction(() => !document.getElementById('manage').disabled, null, {timeout:60000});
     await page.evaluate(() => document.getElementById('manage').click());
+    await page.waitForFunction(()=>!document.getElementById('refresh-settings').disabled);
+    await page.locator('[data-panel="workspace"]').click();
+    await page.getByText('Advanced maintenance',{exact:true}).click();
+    await page.locator('#legacy-configurator').click();
     await page.getByRole('status').filter({hasText:'Software manager opened'}).waitFor({timeout:45000});
     const expected = JSON.parse(fs.readFileSync(evidence,'utf8'));
     assert.deepEqual(expected,{workspace:true,scientific_software:true,preferences:true,recovery:true});

@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -66,24 +67,51 @@ def open_study(root, name, port=None):
     }
 
 
+
+def _session_servers(root):
+    root, manifest = read_installation(root)
+    servers = running_servers(root) if manifest.get("status") == "ready" else []
+    reachable = {Path(server["runtime"]).resolve() for server in servers if isinstance(server.get("runtime"), str)}
+    # A missing server record is the normal result of JupyterLab shutdown.
+    # An existing record with an unreachable API is ambiguous and must fail closed.
+    for record in (root / "config" / "runtime").glob("jpserver-*.json"):
+        if re.fullmatch(r"jpserver-[0-9]+\.json", record.name) and record.resolve() not in reachable:
+            raise DesktopCompatibilityError("JupyterLab has a server record but cannot confirm its state. Retry after shutdown finishes, or check its window and log. Desktop remains open.")
+    return servers
+
+
+def session_state(root):
+    return {"running": bool(_session_servers(root))}
+
 def stop_workspace(root, mode):
     if mode not in {"save", "manual"}:
         raise ValueError("Choose Save and continue, I have saved - continue, or Cancel.")
-    servers = running_servers(root)
-    tickets = save_before_restart(servers, save=mode == "save", emit=lambda line: None)
+    servers = _session_servers(root)
+    if not servers:
+        return {"stopped": True, "had_server": False}
+    try:
+        tickets = save_before_restart(servers, save=mode == "save", emit=lambda line: None)
+    except Exception:
+        if not _session_servers(root):
+            return {"stopped": True, "had_server": False}
+        raise
     try:
         stop_servers(root, servers, tickets=tickets, emit=lambda line: None)
+        if _session_servers(root):
+            raise DesktopCompatibilityError("JupyterLab is still running. Desktop remains open; retry after checking its window.")
     except Exception:
         for server in servers:
             with contextlib.suppress(Exception):
                 _bridge_request(server, "cancel")
+        if not _session_servers(root):
+            return {"stopped": True, "had_server": True}
         raise
-    return {"stopped": True}
+    return {"stopped": True, "had_server": True}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("status", "open", "create", "stop", "manage"))
+    parser.add_argument("action", choices=("status", "open", "create", "stop", "manage", "settings", "session-state"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
@@ -93,11 +121,21 @@ def main():
     protocol_output = sys.stdout
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            if args.action == "manage":
+            if args.action == "settings":
+                from scpy_installer.desktop_settings import execute
+
+                request = json.load(sys.stdin)
+                if not isinstance(request, dict):
+                    raise ValueError("Choose a supported workspace action")
+                result = execute(args.root, request.get("action"), request.get("values"), save_mode=request.get("save_mode"),
+                                 emit=lambda line: print(json.dumps({"event": "progress", "text": str(line)}), file=protocol_output, flush=True))
+            elif args.action == "manage":
                 from scpy_installer.app import graphical
 
                 graphical(initial_root=args.root, desktop=True, on_ready=lambda: print(json.dumps({"event": "ready"}), file=protocol_output, flush=True))
                 result = {}
+            elif args.action == "session-state":
+                result = session_state(args.root)
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open":
@@ -115,7 +153,11 @@ def main():
     except Exception as exc:
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
-        message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
+        if args.action == "settings":
+            print(f"Workspace settings failed: {type(exc).__name__}", file=sys.stderr)
+        message = str(exc) if isinstance(exc, DesktopCompatibilityError) or args.action == "settings" and isinstance(exc, ValueError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
+        if args.action == "settings" and not isinstance(exc, ValueError):
+            message = "Workspace settings failed. See operation details and workspace-management.log in the Desktop profile."
         print(json.dumps({"ok": False, "error": message}))
         return 1
 

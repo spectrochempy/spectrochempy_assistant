@@ -49,6 +49,8 @@ def test_ambiguous_live_servers_are_not_chosen_silently(workspace, monkeypatch):
 
 def test_stop_requires_explicit_choice_and_guarded_ticket(monkeypatch, tmp_path):
     servers = [{"port": 9123, "token": "private"}]
+    probes = iter([servers, []])
+    monkeypatch.setattr(desktop_backend, "_session_servers", lambda root: next(probes, []))
     calls = []
     monkeypatch.setattr(desktop_backend, "running_servers", lambda root: servers)
     monkeypatch.setattr(desktop_backend, "save_before_restart", lambda items, **kw: calls.append((items, kw["save"])) or {9123: {"ticket": "verified"}})
@@ -56,13 +58,14 @@ def test_stop_requires_explicit_choice_and_guarded_ticket(monkeypatch, tmp_path)
     with pytest.raises(ValueError):
         desktop_backend.stop_workspace(tmp_path, None)
     assert calls == []
-    assert desktop_backend.stop_workspace(tmp_path, "manual") == {"stopped": True}
+    assert desktop_backend.stop_workspace(tmp_path, "manual") == {"stopped": True, "had_server": True}
     assert calls == [(servers, False), {9123: {"ticket": "verified"}}]
 
 
 def test_failed_stop_cancels_checkpoint_and_propagates(monkeypatch, tmp_path):
     server = {"port": 9123, "token": "private"}
     cancelled = []
+    monkeypatch.setattr(desktop_backend, "_session_servers", lambda root: [server])
     monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [server])
     monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: {9123: {"ticket": "verified"}})
     def fail(*args, **kwargs):
@@ -126,3 +129,111 @@ def test_home_receives_actionable_compatibility_error_without_raw_exception(tmp_
     monkeypatch.setattr(desktop_backend, "open_study", unexpected)
     assert desktop_backend.main() == 1
     assert "private token value" not in capsys.readouterr().out
+
+
+
+def test_already_stopped_server_needs_no_browser_or_save_confirmation(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [])
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: pytest.fail("no server can confirm saving"))
+    assert desktop_backend.session_state(workspace) == {"running": False}
+    assert desktop_backend.stop_workspace(workspace, "save") == {"stopped": True, "had_server": False}
+
+
+def test_unreachable_server_record_does_not_authorize_unchecked_quit(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [])
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    (runtime / "jpserver-1234.json").write_text("{}")
+    with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+        desktop_backend.session_state(workspace)
+
+
+def test_mcp_record_is_not_a_live_jupyterlab_server(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [])
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    (runtime / "jpserver-mcp-1234.json").write_text("{}")
+    assert desktop_backend.session_state(workspace) == {"running": False}
+
+
+@pytest.mark.parametrize("retained_record", [False, True])
+def test_save_race_distinguishes_shutdown_from_unreachable_server(workspace, monkeypatch, retained_record):
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    record = runtime / "jpserver-1234.json"
+    if retained_record:
+        record.write_text("{}")
+    calls = []
+    server = {"port": 9123, "token": "private", "runtime": str(record)}
+    replies = iter([[server], []])
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: next(replies, []))
+    def interrupted(*a, **k):
+        calls.append("save attempted")
+        raise RuntimeError("server disconnected during saving")
+    monkeypatch.setattr(desktop_backend, "save_before_restart", interrupted)
+    monkeypatch.setattr(desktop_backend, "stop_servers", lambda *a, **k: pytest.fail("must not stop after failed saving"))
+    if retained_record:
+        with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+            desktop_backend.stop_workspace(workspace, "save")
+    else:
+        assert desktop_backend.stop_workspace(workspace, "save") == {"stopped": True, "had_server": False}
+    assert calls == ["save attempted"]
+
+
+@pytest.mark.parametrize("retained_record", [False, True])
+def test_server_disappearance_after_preparation_is_reconciled(workspace, monkeypatch, retained_record):
+    from scpy_installer import restart
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    record = runtime / "jpserver-1234.json"
+    if retained_record:
+        record.write_text("{}")
+    server = {"port": 9123, "token": "private", "runtime": str(record)}
+    probes = iter([[server], []])
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: next(probes, []))
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: {9123: {"ticket": "verified"}})
+    monkeypatch.setattr(restart, "running_servers", lambda root: [])
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {})
+    if retained_record:
+        with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+            desktop_backend.stop_workspace(workspace, "save")
+    else:
+        assert desktop_backend.stop_workspace(workspace, "save") == {"stopped": True, "had_server": True}
+
+
+@pytest.mark.parametrize("retained_record", [False, True])
+def test_guarded_stop_failure_is_reconciled_with_actual_shutdown(workspace, monkeypatch, retained_record):
+    from scpy_installer.restart import StopFailure
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    record = runtime / "jpserver-1234.json"
+    if retained_record:
+        record.write_text("{}")
+    server = {"port": 9123, "token": "private", "runtime": str(record)}
+    probes = iter([[server], []])
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: next(probes, []))
+    monkeypatch.setattr(desktop_backend, "save_before_restart", lambda *a, **k: {9123: {"ticket": "verified"}})
+    def interrupted(*a, **k):
+        raise StopFailure("Connection refused", [])
+    monkeypatch.setattr(desktop_backend, "stop_servers", interrupted)
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {})
+    if retained_record:
+        with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+            desktop_backend.stop_workspace(workspace, "save")
+    else:
+        assert desktop_backend.stop_workspace(workspace, "save") == {"stopped": True, "had_server": True}
+
+
+
+def test_reachable_server_does_not_hide_another_unreachable_runtime_record(workspace, monkeypatch):
+    runtime = workspace / "config/runtime"
+    runtime.mkdir(parents=True)
+    first = runtime / "jpserver-100.json"
+    second = runtime / "jpserver-200.json"
+    first.write_text("{}")
+    second.write_text("{}")
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "runtime": str(first)}])
+    with pytest.raises(core.DesktopCompatibilityError, match="cannot confirm its state"):
+        desktop_backend.session_state(workspace)
+    second.unlink()
+    assert desktop_backend.session_state(workspace) == {"running": True}

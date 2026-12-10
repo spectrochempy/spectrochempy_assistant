@@ -57,3 +57,32 @@ test('Home receives the safe compatibility explanation from the backend', async 
   vm.runInContext(source.slice(source.indexOf('function backend('), source.indexOf('function showHome(')), context);
   await assert.rejects(vm.runInContext('backend("open", "/fixture")', context), /Save and close the ordinary browser session/);
 });
+
+
+test('quit after JupyterLab shutdown needs neither renderer nor save dialog', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
+  let home = 0;
+  const context = vm.createContext({sessions:new Map([['/fixture',{}]]),
+    backend:async action=>{assert.equal(action,'session-state');return {running:false};},
+    showHome:()=>{home++;},dialog:{showMessageBox:()=>assert.fail('stopped server cannot save')},win:{}});
+  vm.runInContext(source.slice(source.indexOf('async function stopRoots('), source.indexOf('function register(')), context);
+  assert.equal(await vm.runInContext('stopRoots(["/fixture"])',context),true);
+  assert.equal(home,1);
+});
+
+
+for (const scenario of ['during-dialog','during-capture','unreachable-renderer']) test(`quit state recheck: ${scenario}`, async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
+  const replies = scenario === 'during-dialog' ? [true,false] : scenario === 'during-capture' ? [true,true,false] : [true,true,true];
+  let captured = 0;
+  const lab={view:{webContents:{executeJavaScript:()=>{captured++;throw new Error('renderer unavailable');}}}};
+  const context = vm.createContext({sessions:new Map([['/fixture',lab]]),state:{chatDocuments:{}},failedLoads:new Set(),withTimeout,
+    backend:async action=>{assert.equal(action,'session-state');return {running:replies.shift()};},
+    showHome:()=>{},dialog:{showMessageBox:async()=>({response:0})},win:{}});
+  vm.runInContext(source.slice(source.indexOf('async function stopRoots('), source.indexOf('function register(')), context);
+  const operation=vm.runInContext('stopRoots(["/fixture"])',context);
+  if(scenario==='unreachable-renderer') await assert.rejects(operation,/renderer unavailable/);
+  else assert.equal(await operation,true);
+  assert.equal(captured,scenario==='during-dialog'?0:1);
+  assert.equal(replies.length,0);
+});
