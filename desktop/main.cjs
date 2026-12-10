@@ -224,8 +224,6 @@ async function openStudy(name) {
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
   state.lastStudies[root] = name;
-  const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
-  state.recentStudies[root] = [{ name, opened: Date.now() }, ...previous.filter(item => item?.name !== name)].slice(0, 20);
   saveState();
   let lab = sessions.get(root);
   const restoreChats = !lab ? state.chatDocuments[root] : null;
@@ -260,8 +258,9 @@ async function openStudy(name) {
   const readinessError = 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
   if (navigation === requestedNavigation) showLab(lab);
   while (Date.now() < deadline) {
+    let opened = false;
     try {
-      const opened = await withTimeout(lab.view.webContents.executeJavaScript(`(async () => {
+      opened = await withTimeout(lab.view.webContents.executeJavaScript(`(async () => {
       window.scpyDesktopOpenRequest = ${request};
       const lab = window.jupyterapp || window.jupyterlab;
       if (lab) {
@@ -292,10 +291,13 @@ async function openStudy(name) {
       }
       return false;
       })()`), Math.max(1, deadline - Date.now()), readinessError);
-      if (opened) {
-        return '';
-      }
     } catch {}
+    if (opened) {
+      const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
+      state.recentStudies[root] = [{ name, opened: Date.now() }, ...previous.filter(item => item?.name !== name)].slice(0, 20);
+      saveState();
+      return '';
+    }
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   lab.view.webContents.executeJavaScript(`if (window.scpyDesktopOpenRequest === ${request}) window.scpyDesktopOpenRequest = null; 0;`).catch(() => {});

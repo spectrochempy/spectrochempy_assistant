@@ -105,7 +105,14 @@ $('start-template').onclick = () => perform('Loading templates…', async () => 
   $('template').replaceChildren(...Object.entries(examples.templates).map(([id, entry]) => new Option(entry.title, id)));
   showStudyDialog('Start from a template', 'template');
 });
-$('gallery-example').onclick = () => perform('', () => window.assistant.openGallery($('template').value));
+$('gallery-example').onclick = () => perform('', async () => {
+  $('study-error').textContent = '';
+  try {
+    await window.assistant.openGallery($('template').value);
+  } catch (error) {
+    $('study-error').textContent = error.message;
+  }
+});
 $('cancel-study').onclick = () => studyDialog.close();
 studyDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 $('new-study').onsubmit = event => {
