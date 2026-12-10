@@ -418,11 +418,30 @@ app.whenReady().then(async () => {
   });
   let galleryDraft;
   register('scpy:prepare-gallery-import', async () => {
-    const root = rootRequired();
-    const prepared = await webResources.prepareImport();
+    const download = webResources.captureImport();
+    let workspace = state.root ? await backend('status', state.root) : undefined;
+    let workspaceChanged = false;
+    if (workspace?.status !== 'ready') {
+      const choice = await dialog.showMessageBox(win, {
+        type: 'question',
+        title: 'Import notebook',
+        message: 'A ready workspace is needed to import this notebook.',
+        detail: 'Choose an installed workspace or create one to save the example as a study.',
+        buttons: ['Choose workspace…', 'Create workspace…', 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (choice.response === 1) return { action: 'create' };
+      if (choice.response !== 0) return { action: 'cancelled' };
+      workspace = await chooseWorkspace();
+      if (!workspace) return { action: 'cancelled' };
+      if (workspace.status !== 'ready') return { action: 'unready' };
+      workspaceChanged = true;
+    }
+    const prepared = await download();
     const id = crypto.randomUUID();
-    galleryDraft = { id, root, source: prepared.source, notebook: prepared.notebook };
-    return { id, title: prepared.title };
+    galleryDraft = { id, root: workspace.root, source: prepared.source, notebook: prepared.notebook };
+    return { id, title: prepared.title, workspaceChanged };
   });
   register('scpy:resource-action', action => {
     if (action === 'home') showHome(false);
@@ -449,27 +468,13 @@ app.whenReady().then(async () => {
   });
   async function chooseWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
-    if (result.canceled) return false;
+    if (result.canceled) return;
     const status = await backend('status', result.filePaths[0]);
     state.root = status.root;
     saveState();
-    return true;
+    return status;
   }
   register('scpy:choose-workspace', chooseWorkspace);
-  register('scpy:gallery-workspace', async () => {
-    const choice = await dialog.showMessageBox(win, {
-      type: 'question',
-      title: 'Import notebook',
-      message: 'A ready workspace is needed to import this notebook.',
-      detail: 'Choose an installed workspace or create one to save the example as a study.',
-      buttons: ['Choose workspace…', 'Create workspace…', 'Cancel'],
-      defaultId: 0,
-      cancelId: 2,
-    });
-    if (choice.response === 1) return 'create';
-    if (choice.response === 0 && await chooseWorkspace()) return 'chosen';
-    return 'cancelled';
-  });
   register('scpy:open-study', openStudy);
   const resumeStudy = async () => {
     if (failedLoads.has(state.root)) throw new Error('The study did not finish loading. Select its study card to retry.');

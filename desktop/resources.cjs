@@ -197,16 +197,20 @@ function resourceView(win) {
     }
   }
 
-  async function prepareImport() {
+  function captureImport() {
     const entry = current;
     if (!entry?.notebook) throw new Error('This page has no importable gallery notebook.');
     const { url, page, title } = entry.notebook;
-    const notebook = await downloadNotebook(entry.view.webContents.session, url);
-    if (entry !== current || entry.notebook?.url !== url) throw new Error('The example page changed. Try again.');
-    return { notebook, source: page, title };
+    const session = entry.view.webContents.session;
+    return async () => {
+      if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
+      const notebook = await downloadNotebook(session, url);
+      if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
+      return { notebook, source: page, title };
+    };
   }
 
-  return { open, close, layout, navigate, prepareImport };
+  return { open, close, layout, navigate, captureImport };
 }
 
 module.exports = { resources, resourceView };

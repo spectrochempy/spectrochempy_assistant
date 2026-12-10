@@ -162,22 +162,24 @@ $('resource-import').onclick = async () => {
   resourceImporting = true;
   controls();
   try {
-    if (!ready) {
-      const choice = await window.assistant.chooseGalleryWorkspace();
-      if (choice === 'create') {
-        await window.assistant.resourceAction('home');
-        window.openNewWorkspace();
-        return;
-      }
-      if (choice !== 'chosen') return;
-      await refresh();
-      if (!ready) {
-        $('resource-message').textContent = 'This workspace is not ready. Choose another or open Workspace settings.';
-        return;
-      }
-    }
     $('resource-message').textContent = 'Preparing notebook…';
-    pendingImport = await window.assistant.prepareGalleryImport();
+    const result = await window.assistant.prepareGalleryImport();
+    if (result.action === 'create') {
+      await window.assistant.resourceAction('home');
+      window.openNewWorkspace();
+      return;
+    }
+    if (result.action === 'cancelled') {
+      $('resource-message').textContent = ready ? '' : 'Choose or create a workspace to import.';
+      return;
+    }
+    if (result.action === 'unready') {
+      await refresh();
+      $('resource-message').textContent = 'This workspace is not ready. Choose another or open Workspace settings.';
+      return;
+    }
+    if (result.workspaceChanged) await refresh();
+    pendingImport = result;
     await window.assistant.resourceAction('home');
   } catch (error) {
     pendingImport = undefined;
