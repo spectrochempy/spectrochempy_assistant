@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
-const { checkpointFromURL } = require('./session-state.cjs');
+const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
 
 app.setName('SpectroChemPy Assistant');
@@ -198,6 +198,18 @@ async function openStudy(name) {
   if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') throw new Error('Choose a study from the list.');
   const root = rootRequired();
   if (managers.has(root)) throw new Error('Close Manage software before starting or opening a study.');
+  let recovery = state.recoveries[root];
+  if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
+    const result = await recoveryForOpen(root, state, backend, saveState, async () => {
+      const choice = await dialog.showMessageBox(win, {type:'warning', title:'Previous draft recovery unavailable',
+        message:'The previous unsent-draft recovery file is no longer available.',
+        detail:'It may already have been consumed by an earlier application version. Saved chats and notebooks are kept. Continue without restoring that old draft? Its reference will be kept for diagnosis.',
+        buttons:['Continue to study','Cancel'],defaultId:1,cancelId:1});
+      return choice.response === 0;
+    });
+    if (result.cancelled) return 'Study opening cancelled. Recovery reference kept.';
+    recovery = result.key;
+  }
   const extra = ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
   const connection = await backend('open', root, extra);
@@ -209,7 +221,6 @@ async function openStudy(name) {
   let lab = sessions.get(root);
   const restoreChats = !lab ? state.chatDocuments[root] : null;
   const navigationURL = new URL(connection.url);
-  const recovery = state.recoveries[root];
   if (typeof recovery === 'string' && /^[A-Za-z0-9_-]{32}$/.test(recovery)) navigationURL.searchParams.set('scpy-restart', recovery);
   if (!lab) {
     const { LabView } = require(path.join(upstream, 'build/out/main/labview/labview.js'));
@@ -358,7 +369,7 @@ app.whenReady().then(async () => {
     busy = true;
     stopRoots([...sessions.keys()]).then(stopped => {
       if (stopped) { allowClose = true; win.close(); }
-    }).catch(() => dialog.showErrorBox('Desktop remains open', 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
+    }).catch(error => dialog.showErrorBox('Desktop remains open', error.message || 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
   });
   register('scpy:status', async () => state.root ? { ...await backend('status', state.root), hasStudy: sessions.has(state.root) || Boolean(state.lastStudies[state.root]) } : {});
   register('scpy:choose-workspace', async () => {

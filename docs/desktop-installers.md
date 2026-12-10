@@ -76,9 +76,9 @@ screenshots are retained separately from the configurator's CI outputs.
 Local Linux evidence currently covers building the `.deb`, inspecting its native
 menu/icon entries, and launching its unpacked application with a fresh profile.
 That local trial explicitly disabled the Chromium sandbox; it does not qualify
-the installed Linux sandbox. Windows/macOS builds and installed-client smoke
-results remain pending until this workflow runs. The preview packages must not
-be described as tested on all three systems based on the older configurator CI.
+the installed Linux sandbox. Check the dedicated workflow results for actual
+installed Linux, Windows and macOS build/smoke status at the desired revision.
+The older configurator CI does not establish Desktop qualification.
 
 For a disposable local unpacked trial, set `SCPY_JLD_SOURCE` to the prepared
 checkout, `SCPY_PACKAGED_BINARY` to the packaged executable,

@@ -61,15 +61,15 @@ class RestartStore:
         for identity in consumed:
             record["inputs"].pop(identity, None)
         remaining = len(record["inputs"])
-        if remaining:
-            # Replace atomically: a crash must not leave partially written drafts.
-            temporary = self.save(record)
-            try:
-                os.replace(self.path(temporary), self.path(key))
-            finally:
-                self.path(temporary).unlink(missing_ok=True)
-        else:
-            self.path(key).unlink(missing_ok=True)
+        # Retain empty completion metadata so a persisted Desktop pointer or a
+        # retried acknowledgement can distinguish consumed inputs from lost data.
+        # No consumed draft bodies remain in this record.
+        record["consumed"] = not remaining
+        temporary = self.save(record)
+        try:
+            os.replace(self.path(temporary), self.path(key))
+        finally:
+            self.path(temporary).unlink(missing_ok=True)
         return remaining
 
     def recover(self, key, owner):

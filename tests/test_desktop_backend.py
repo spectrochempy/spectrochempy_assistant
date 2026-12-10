@@ -293,3 +293,23 @@ def test_non_posix_probe_never_uses_kill(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop_backend.os, "name", "nt")
     monkeypatch.setattr(desktop_backend.os, "kill", lambda *a: pytest.fail("unsafe on Windows"))
     assert not desktop_backend._record_process_exited(record)
+
+
+def test_recovery_probe_distinguishes_pending_complete_missing_without_exporting_drafts(workspace):
+    key = 'a' * 32
+    assert desktop_backend.recovery_state(workspace, key) == {'status': 'missing'}
+    folder = workspace / 'config/runtime/scpy-restart'
+    folder.mkdir(parents=True)
+    record = folder / (key + '.json')
+    original = json.dumps({'owner': 'scientist', 'inputs': {'chat': {'value': 'private draft'}}})
+    record.write_text(original)
+    assert desktop_backend.recovery_state(workspace, key) == {'status': 'pending'}
+    assert record.read_text() == original
+    record.write_text(json.dumps({'owner': 'scientist', 'inputs': {}, 'consumed': True}))
+    assert desktop_backend.recovery_state(workspace, key) == {'status': 'complete'}
+    assert record.exists()
+    record.write_text('broken')
+    with pytest.raises(core.DesktopCompatibilityError, match='cannot be read'):
+        desktop_backend.recovery_state(workspace, key)
+    with pytest.raises(core.DesktopCompatibilityError, match='Invalid draft'):
+        desktop_backend.recovery_state(workspace, '../outside')

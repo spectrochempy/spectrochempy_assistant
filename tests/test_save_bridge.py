@@ -316,7 +316,11 @@ def test_partial_recovery_consumption_survives_reload_without_resurrecting_draft
     assert fresh.load(key, 'scientist')['inputs'] == {'B':{'value':'unopened'}}
     assert fresh.consume(key, 'scientist', ['A']) == 1
     assert fresh.consume(key, 'scientist', ['B']) == 0
-    assert not list(tmp_path.iterdir())
+    assert fresh.load(key, 'scientist')['inputs'] == {}
+    assert fresh.load(key, 'scientist')['consumed'] is True
+    assert fresh.consume(key, 'scientist', ['B']) == 0
+    with pytest.raises(RuntimeError, match='different Jupyter user'):
+        fresh.consume(key, 'other', [])
 
 
 def test_next_handover_keeps_predecessor_until_recovery_then_retires_it(tmp_path):
@@ -336,4 +340,5 @@ def test_next_handover_keeps_predecessor_until_recovery_then_retires_it(tmp_path
     assert store.consume(current, 'scientist', ['A']) == 1
     assert store.load(current, 'scientist')['inputs'] == {'B':{'value':'pending'}}
     store.consume(current, 'scientist', ['B'])
-    assert not list(tmp_path.iterdir())
+    assert list(tmp_path.iterdir()) == [store.path(current)]
+    assert store.load(current, 'scientist')['inputs'] == {}

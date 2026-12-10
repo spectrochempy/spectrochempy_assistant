@@ -107,6 +107,32 @@ def _session_servers(root):
 def session_state(root):
     return {"running": bool(_session_servers(root))}
 
+
+def recovery_state(root, key):
+    """Return receipt status only; never export draft bodies to Desktop state."""
+    root, _ = read_installation(root)
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", key):
+        raise DesktopCompatibilityError("Invalid draft recovery reference. No files were changed.")
+    directory = root
+    for part in ("config", "runtime", "scpy-restart"):
+        directory = directory / part
+        if directory.is_symlink():
+            raise DesktopCompatibilityError("The draft recovery folder is linked. No files were changed.")
+    record = directory / (key + ".json")
+    if record.is_symlink():
+        raise DesktopCompatibilityError("The draft recovery record is linked. No files were changed.")
+    try:
+        if record.stat().st_size > 10 * 1024 * 1024:
+            raise ValueError("Oversized receipt")
+        value = json.loads(record.read_text(encoding="utf-8"))
+        if not isinstance(value, dict) or not isinstance(value.get("inputs"), dict):
+            raise ValueError("Invalid receipt")
+    except FileNotFoundError:
+        return {"status": "missing"}
+    except (OSError, ValueError):
+        raise DesktopCompatibilityError("The draft recovery record cannot be read. No files were changed.") from None
+    return {"status": "pending" if value["inputs"] else "complete"}
+
 def stop_workspace(root, mode):
     if mode not in {"save", "manual"}:
         raise ValueError("Choose Save and continue, I have saved - continue, or Cancel.")
@@ -135,10 +161,11 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("status", "open", "create", "stop", "manage", "settings", "session-state"))
+    parser.add_argument("action", choices=("status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
+    parser.add_argument("--recovery")
     parser.add_argument("--port", type=int)
     parser.add_argument("--mode", choices=("save", "manual"))
     args = parser.parse_args()
@@ -160,6 +187,8 @@ def main():
                 result = {}
             elif args.action == "session-state":
                 result = session_state(args.root)
+            elif args.action == "recovery-state":
+                result = recovery_state(args.root, args.recovery)
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open":
@@ -178,6 +207,11 @@ def main():
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
+        if args.action == "stop":
+            from scpy_installer.desktop_diagnostics import settings_error
+
+            message, detail = settings_error(exc)
+            print(detail, file=sys.stderr)
         if args.action == "settings":
             from scpy_installer.desktop_diagnostics import settings_error
 
