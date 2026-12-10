@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,6 +34,8 @@ let win;
 let active;
 let busy = false;
 let allowClose = false;
+let installationDestination;
+const startupRoots = new Set();
 
 function saveState() {
   fs.writeFileSync(`${stateFile}.new`, JSON.stringify(state), { mode: 0o600 });
@@ -54,12 +56,12 @@ function backend(action, root, extra = []) {
   });
 }
 
-function showHome() {
+function showHome(refresh = true) {
   navigation++;
   if (active) win.contentView.removeChildView(active.view);
   active = undefined;
   win.setTitle('SpectroChemPy Assistant — Home');
-  win.webContents.send('scpy:home');
+  if (refresh) win.webContents.send('scpy:home');
 }
 
 function showLab(lab) {
@@ -107,11 +109,87 @@ async function manageSoftware() {
       managers.delete(root);
       if (!confirmed) reject(new Error('The software manager did not open. See software-manager.log in the Desktop profile.'));
       else if (code !== 0 && !win.isDestroyed()) dialog.showErrorBox('Software manager', 'The software manager stopped unexpectedly. Your study remains open; see software-manager.log.');
-      if (!win.isDestroyed()) win.webContents.send('scpy:home');
+      if (!win.isDestroyed()) win.webContents.send('scpy:refresh');
     });
   });
   await withTimeout(ready, 45000, 'The software manager has not confirmed opening. Check its window or software-manager.log before retrying.');
   return 'Software manager opened for this workspace. Installed versions refresh when it closes.';
+}
+
+function settingsBackend(root, action, values = {}, saveMode) {
+  return new Promise((resolve, reject) => {
+    const log = fs.openSync(path.join(app.getPath('userData'), 'workspace-management.log'), 'a', 0o600);
+    let child;
+    try { child = spawn(python, ['-m', 'scpy_installer.desktop_backend', 'settings', root], {env:process.env, stdio:['pipe','pipe',log]}); }
+    finally {fs.closeSync(log);}
+    let buffer = '';
+    let result;
+    child.stdout.on('data', chunk => {
+      buffer += chunk.toString();
+      const lines = buffer.split('\n'); buffer = lines.pop();
+      for (const line of lines) {
+        try {
+          const item = JSON.parse(line);
+          if (item.event === 'progress' && typeof item.text === 'string') {
+            if (!win.isDestroyed()) win.webContents.send('scpy:progress', item.text.slice(0,16000));
+          } else if (typeof item.ok === 'boolean') result = item;
+        } catch {}
+      }
+    });
+    child.once('error', () => reject(new Error('Workspace management could not start. Check workspace-management.log in the Desktop profile.')));
+    child.once('close', code => {
+      if (code === 0 && result?.ok) resolve(result.result);
+      else reject(new Error(result?.error || 'Workspace management failed. See workspace-management.log in the Desktop profile.'));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify({action,values,save_mode:saveMode}));
+  });
+}
+
+async function settingsAction(action, values = {}) {
+  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','connector-check','login','restore','install','uninstall','startup']);
+  if (!allowed.has(action) || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Choose a workspace action.');
+  const root = action === 'install' ? installationDestination : rootRequired();
+  if (!root) throw new Error('Choose a new or empty workspace folder first.');
+  if (managers.has(root)) throw new Error('Close the separate configurator before using Desktop settings.');
+  let saveMode;
+  if (['scientific','extension','plugins','connectors','restore'].includes(action)) {
+    const running = (await backend('session-state', root)).running;
+    const confirmation = await dialog.showMessageBox(win, {type:'question',title:'Apply workspace changes',
+      message: action === 'restore' ? 'Restore the selected previous software?' : 'Apply these software changes?',
+      detail: root + '\n\nStudies and original data are kept.' + (running ? ' Running Lab pages must confirm saving before software changes. Busy computations or replies block restarting.' : ' JupyterLab is stopped; no save or restart is needed.'),
+      buttons:running ? ['Save and continue','I have saved - continue','Cancel'] : ['Apply changes','Cancel'],defaultId:running ? 2 : 1,cancelId:running ? 2 : 1});
+    if (running ? ![0,1].includes(confirmation.response) : confirmation.response !== 0) return {cancelled:true,message:'No software changes applied.'};
+    if (running) saveMode = confirmation.response === 0 ? 'save' : 'manual';
+  }
+  if (action === 'uninstall') {
+    const answer = await dialog.showMessageBox(win, {type:'warning',title:'Remove workspace software',message:'Remove Python, SpectroChemPy and JupyterLab?',
+      detail:root+'\n\nStudy notebooks, data and results in workspace/ are kept. This removes the managed scientific environment.',
+      buttons:['Cancel','Remove software'],defaultId:0,cancelId:0});
+    if (answer.response !== 1) return {cancelled:true,message:'Software removal cancelled.'};
+    if (!await stopRoots([root])) return {cancelled:true,message:'Software removal cancelled.'};
+  }
+  if (action === 'startup' && startupRoots.has(root)) return {message:''};
+  if (action === 'startup') startupRoots.add(root);
+  let result;
+  try {result = await settingsBackend(root, action, values, saveMode);}
+  catch (error) {if (action === 'startup') startupRoots.delete(root); throw error;}
+  if (action === 'install') {
+    if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
+    state.root = result.root; installationDestination = undefined; saveState();
+  }
+  if (action === 'uninstall') {
+    const lab = sessions.get(root);
+    if (lab) {if (active === lab) showHome(false); lab.view.webContents.close();}
+    sessions.delete(root); sessionConfigs.delete(root); failedLoads.delete(root);
+  }
+  return result;
+}
+
+function showSettings() {
+  if (busy) return;
+  showHome(false);
+  win.webContents.send('scpy:settings');
 }
 
 async function openStudy(name) {
@@ -206,32 +284,42 @@ async function openStudy(name) {
 
 async function stopRoots(roots) {
   if (!roots.length) return false;
+  const states = await Promise.all(roots.map(async root => [root, await backend('session-state', root)]));
+  const running = states.filter(([_root, status]) => status.running).map(([root]) => root);
+  if (!running.length) {showHome(); return true;}
   const choice = await dialog.showMessageBox(win, {
     type: 'question', title: 'Stop workspace',
     message: 'Save and safely stop these workspaces?',
-    detail: roots.join('\n') + '\n\nAll connected Lab pages participate. Busy computations or replies block stopping. Original data are preserved.',
+    detail: running.join('\n') + '\n\nAll connected Lab pages participate. Busy computations or replies block stopping. Original data are preserved.',
     buttons: ['Save and continue', 'I have saved - continue', 'Cancel'], defaultId: 2, cancelId: 2
   });
   if (choice.response === 2) return false;
-  for (const root of roots) {
+  for (const root of running) {
+    if (!(await backend('session-state', root)).running) continue;
     const lab = sessions.get(root);
     let chatDocuments = state.chatDocuments[root];
     if (lab && !failedLoads.has(root)) {
-      const saved = await withTimeout(lab.view.webContents.executeJavaScript(`(() => {
+      let saved;
+      try {
+        saved = await withTimeout(lab.view.webContents.executeJavaScript(`(() => {
         const lab = window.jupyterapp || window.jupyterlab;
         if (!lab) return null;
         const visible = [...lab.shell.widgets('right')].find(widget => widget.isVisible);
         return {rightPanel:visible ? {id:visible.id,path:visible.context?.path} : null,collapsed:lab.shell.rightCollapsed,paths:['main','right'].flatMap(area=>[...lab.shell.widgets(area)]).filter(widget=>widget.hasClass('scpy-study-chat')).map(widget=>widget.context?.path).filter(path=>typeof path==='string'),activeStudy:lab.shell.currentWidget?.context?.path?.split('/').slice(0,2)};
       })()`), 15000, 'Chat tabs could not be recorded. Desktop remains open.');
+      } catch (error) {
+        if (!(await backend('session-state', root)).running) continue;
+        throw error;
+      }
       if (saved) chatDocuments = saved;
     }
-    await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
+    const stopped = await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
     if (lab) {
       if (chatDocuments) {
         state.chatDocuments[root] = chatDocuments;
         if (chatDocuments.activeStudy?.[0] === 'studies' && /^[A-Za-z0-9_-]+$/.test(chatDocuments.activeStudy[1] || '')) state.lastStudies[root] = chatDocuments.activeStudy[1];
       }
-      state.recoveries[root] = checkpointFromURL(lab.view.webContents.getURL(), state.ports[root]);
+      if (stopped.had_server !== false) state.recoveries[root] = checkpointFromURL(lab.view.webContents.getURL(), state.ports[root]);
       saveState();
       await lab.view.webContents.session.cookies.flushStore();
       await lab.view.webContents.session.flushStorageData();
@@ -294,7 +382,26 @@ app.whenReady().then(async () => {
     return backend('create', root, ['--title', title]);
   });
   register('scpy:manage-software', manageSoftware);
-  register('scpy:stop-workspace', async () => await stopRoots([rootRequired()]) ? 'Workspace stopped safely. Home remains available.' : 'Stop cancelled.');
+  register('scpy:settings', settingsAction);
+  register('scpy:copy-connection', async () => {
+    const result = await settingsBackend(rootRequired(), 'connection');
+    const url = new URL(result.url);
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab') throw new Error('Invalid local connection.');
+    clipboard.writeText(url.href);
+    return 'Private local connection copied. Keep this link private.';
+  });
+  register('scpy:pick-folder', async purpose => {
+    if (!['workspace','data','source','plugin'].includes(purpose)) throw new Error('Choose a supported folder.');
+    const selected = await dialog.showOpenDialog(win, {title:purpose === 'workspace' ? 'Choose a new or empty workspace folder' : 'Choose a folder', properties:['openDirectory','createDirectory']});
+    if (selected.canceled) return null;
+    if (purpose === 'workspace') installationDestination = selected.filePaths[0];
+    return selected.filePaths[0];
+  });
+  register('scpy:pick-plugin', async () => {
+    const selected = await dialog.showOpenDialog(win, {title:'Choose a plugin wheel',properties:['openFile'],filters:[{name:'Python wheel',extensions:['whl']}]});
+    return selected.canceled ? null : selected.filePaths[0];
+  });
+  register('scpy:stop-workspace', async () => await stopRoots([rootRequired()]) ? 'Workspace stopped. Home remains available.' : 'Stop cancelled.');
   const invoke = operation => {
     if (busy) return;
     busy = true;
@@ -304,7 +411,7 @@ app.whenReady().then(async () => {
     { label: 'Assistant', submenu: [
       { label: 'Home', accelerator: 'Alt+H', click: showHome },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
-      { label: 'Manage software…', click: () => invoke(manageSoftware) },
+      { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' }
   ]));

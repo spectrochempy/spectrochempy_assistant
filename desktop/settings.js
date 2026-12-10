@@ -1,0 +1,196 @@
+(() => {
+  const element = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  let overview;
+  let currentPanel = 'software';
+  let preferenceState;
+  let preferenceRoot;
+  const scientificRows = new Map();
+  const rpc = (action, values) => window.assistant.settings(action, values);
+  function updateControls() { controls(); }
+  window.updateSettingsControls = (working, available, selected) => {
+    for (const control of document.querySelectorAll('#settings-screen input, #settings-screen select, #settings-screen textarea, #settings-screen button')) {
+      control.disabled = working || control.dataset.available === 'false' || control.dataset.locked === 'true' || (control.dataset.ready === 'true' && !available);
+    }
+    $('restore-software').disabled = working || !$('restore-point').value || !selected;
+    $('uninstall-workspace').disabled = working || !selected || overview?.status === 'uninstalled';
+    $('legacy-configurator').disabled = working || !selected;
+    $('apply-scientific').disabled = working || !available || ![...scientificRows.values()].some(row=>row.checked.checked);
+    $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
+    $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
+    $('copy-connection').disabled = working || !available;
+    for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && button.dataset.panel !== 'workspace');
+  };
+  function screen(settings) {
+    document.body.classList.toggle('settings-open',settings);
+    $('home-screen').hidden = settings;
+    $('settings-screen').hidden = !settings;
+  }
+  function channelFields() {
+    const value = $('installation-channel').value;
+    for (const [id, enabled] of [['installation-version',value==='pinned'],['installation-source',value==='source'],['choose-installation-source',value==='source'],['installation-ref',value==='github']]) {
+      $(id).dataset.locked = String(!enabled);
+      if ($(id).tagName === 'INPUT') $(id).required = enabled;
+    }
+    updateControls();
+  }
+  function showPanel(name) {
+    currentPanel = name;
+    for (const panel of document.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== 'panel-' + name;
+    for (const button of document.querySelectorAll('#settings-nav button')) {
+      if (button.dataset.panel === name) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
+    }
+    if (name === 'preferences' && preferenceRoot !== overview?.root) {
+      return perform('Reading preferences…', loadPreferences);
+    }
+  }
+  const actionButton = (text, callback, available=true) => {
+    const button = element('button',text);
+    button.type = 'button'; button.title = text;
+    button.dataset.available = String(available); button.dataset.ready = 'true';
+    button.onclick = callback;
+    return button;
+  };
+  async function loadPreferences() {
+    const result = await rpc('preferences');
+    preferenceState = result; preferenceRoot = overview.root;
+    $('preference-datadir').value = result.datadir;
+    const picker = $('preference-delimiter');
+    for (const legacy of picker.querySelectorAll('[data-legacy]')) legacy.remove();
+    if (![...picker.options].some(option=>option.value===result.csv_delimiter)) {
+      const option = element('option','Current separator'); option.value=result.csv_delimiter; option.dataset.legacy='true'; picker.append(option);
+    }
+    picker.value = result.csv_delimiter;
+    return '';
+  }
+  function choices() {
+    const result = {};
+    for (const [name,row] of scientificRows) if (row.checked.checked) {
+      result[name] = {channel:row.channel.value, ...(row.channel.value === 'pinned' ? {version:row.pin.value.trim()} : {})};
+    }
+    return result;
+  }
+  function scientificTable() {
+    scientificRows.clear(); $('scientific-rows').replaceChildren();
+    const installed = new Map(overview.inventory.packages.map(item=>[item.name.toLowerCase().replaceAll('_','-'),item.version]));
+    for (const [name,info] of Object.entries(overview.sources)) {
+      const row = element('tr'); const title = element('td'); const label = element('label',undefined,'check');
+      const checked=element('input'); checked.type='checkbox'; checked.setAttribute('aria-label','Change '+info.title);
+      label.append(checked,document.createTextNode(info.title)); title.append(label); row.append(title);
+      const policy = overview.policies[name] || {channel:'stable'};
+      row.append(element('td',(installed.get(name)||(overview.inventory_error?'Unavailable':'Not installed'))+(policy.revision?' @ '+policy.revision.slice(0,10):'')));
+      const channel=element('select'); channel.setAttribute('aria-label',info.title+' channel');
+      for(const [value,text] of [['stable','Stable'],['rc','RC'],['latest','Latest (master)'],['pinned','Pinned']]) {const option=element('option',text);option.value=value;channel.append(option);}
+      channel.value=policy.channel;
+      const cell=element('td');cell.append(channel);row.append(cell);
+      const pin=element('input');pin.type='text';pin.value=policy.version||installed.get(name)||'';pin.setAttribute('aria-label',info.title+' pinned version');pin.dataset.locked=String(channel.value!=='pinned');
+      const exact=element('td');exact.append(pin);row.append(exact);
+      const available=element('td','Not checked');row.append(available);
+      channel.onchange=()=>{checked.checked=true;pin.dataset.locked=String(channel.value!=='pinned');available.textContent='Checked when applying';updateControls();};
+      checked.onchange=updateControls;
+      pin.oninput=()=>{checked.checked=true;updateControls();};
+      scientificRows.set(name,{checked,channel,pin,available});$('scientific-rows').append(row);
+    }
+    $('automatic-latest').checked = overview.automatic;
+    $('inventory-warning').textContent = overview.inventory_error || '';
+  }
+  function maintenanceRow(item, kind) {
+    const row=element('div',undefined,'agent-row');row.append(element('h3',item.name||item.id),element('p',item.version||'Installed','muted'));
+    if(item.dependents?.length) row.append(element('p','Used by: '+item.dependents.join(', '),'muted'));
+    const actions=element('div',undefined,'actions');
+    actions.append(actionButton('Update…',()=>perform('Preparing extension update…',()=>window.updateInstalledExtension(item,kind,window.assistant,applyChange))));
+    actions.append(actionButton('Remove…',()=>change('extension',{kind,component:item.id,action:'uninstall'})));
+    row.append(actions);return row;
+  }
+  function render() {
+    $('settings-root').textContent=overview.root;
+    $('workspace-state').textContent='Workspace status: '+overview.status;
+    scientificTable();
+    $('installed-plugins').replaceChildren(...overview.inventory.plugins.map(item=>maintenanceRow(item,'plugins')));
+    $('agent-rows').replaceChildren();
+    const installed=new Map(overview.inventory.connectors.map(item=>[item.id,item]));
+    for(const [id,info] of Object.entries(overview.agents)) {
+      const row=element('div',undefined,'agent-row');const present=installed.get(id);
+      const label=element('label',undefined,'check');const input=element('input');input.type='checkbox';input.dataset.agent=id;input.onchange=updateControls;input.dataset.available=String(!present);input.title=present?'Already installed':'Select '+info.label+' to install';
+      label.append(input,document.createTextNode(info.label+(present?' — Installed':' — Not installed')));row.append(label,element('p',info.guidance,'muted'));
+      if(present) {
+        row.append(element('p',present.version,'muted'));
+        const fallback=element('p','Command in a workspace JupyterLab terminal: ','muted');fallback.append(element('code',info.login_command));row.append(fallback);
+        const actions=element('div',undefined,'actions');
+        actions.append(actionButton('Check executable',()=>perform('Checking local connector…',async()=>(await rpc('connector-check',{agent:id})).message)));
+        actions.append(actionButton('Sign in…',()=>perform('Opening sign-in terminal…',async()=>(await rpc('login',{agent:id})).message)));
+        actions.append(actionButton('Update…',()=>change('extension',{kind:'connectors',component:id,action:'update'})));
+        actions.append(actionButton('Remove…',()=>change('extension',{kind:'connectors',component:id,action:'uninstall'})));
+        row.append(actions);
+      }
+      $('agent-rows').append(row);
+    }
+    const snapshots=$('restore-point');snapshots.replaceChildren();
+    if(!overview.snapshots.length) {const option=element('option','No software restore points yet');option.value='';snapshots.append(option);}
+    for(const item of overview.snapshots) {const option=element('option',item.created.slice(0,19)+' UTC · '+item.label);option.value=item.id;snapshots.append(option);}
+    updateControls();
+  }
+  async function loadOverview() {overview=await rpc('overview');render();}
+  async function applyChange(action,values) {
+    const result=await rpc(action,values);
+    if(result.cancelled) return result.message;
+    await refresh(); await loadOverview();
+    return result.message || 'Workspace operation completed.';
+  }
+  async function change(action,values) {
+    return perform('Preparing workspace changes…',()=>applyChange(action,values));
+  }
+  window.openWorkspaceSettings = () => perform('Reading workspace settings…',async()=>{
+    await loadOverview();screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
+  });
+  window.openNewWorkspace = () => {screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();};
+  window.showWorkspaceHome=()=>screen(false);
+  window.refreshWorkspaceSettings=async()=>{if(!$('settings-screen').hidden) await loadOverview();};
+  $('settings-back').onclick=window.showWorkspaceHome;
+  for(const button of document.querySelectorAll('#settings-nav button')) button.onclick=()=>showPanel(button.dataset.panel);
+  $('check-versions').onclick=()=>perform('Checking published versions and official master commits…',async()=>{
+    const selected=choices();const status=await rpc('check-updates',{selections:Object.keys(selected).length?selected:null});
+    for(const item of status.components||[]) {
+      const row=scientificRows.get(item.package);if(row) row.available.textContent=item.error||item.available||item.revision?.slice(0,10)||'Unavailable';
+    }
+    return 'Version check completed. No software changed.';
+  });
+  $('apply-scientific').onclick=()=>change('scientific',{selections:choices(),automatic:$('automatic-latest').checked});
+  $('save-automatic').onclick=()=>perform('Saving update preference…',async()=>(await rpc('automatic',{enabled:$('automatic-latest').checked})).message);
+  const addPlugin=value=>{if(value)$('other-plugins').value+=($('other-plugins').value?'\n':'')+value;};
+  $('plugin-wheel').onclick=()=>perform('Choosing a wheel…',async()=>{addPlugin(await window.assistant.pickPlugin());return '';});
+  $('plugin-folder').onclick=()=>perform('Choosing plugin sources…',async()=>{addPlugin(await window.assistant.pickFolder('plugin'));return '';});
+  $('other-plugins').oninput=updateControls;
+  $('install-plugins').onclick=()=>change('plugins',{external:$('other-plugins').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)});
+  $('install-connectors').onclick=()=>change('connectors',{agents:[...document.querySelectorAll('[data-agent]:checked')].map(node=>node.dataset.agent)});
+  $('preferences-form').onsubmit=event=>{event.preventDefault();perform('Validating and saving preferences…',async()=>{
+    if(!preferenceState) throw Error('Read this workspace’s preferences before saving.');
+    preferenceState=await rpc('preferences-save',{values:{datadir:$('preference-datadir').value,csv_delimiter:$('preference-delimiter').value},revision:preferenceState.revision});
+    return 'Preferences saved for new kernels. Existing studies and running kernels were kept.';
+  });};
+  $('cancel-preferences').onclick=()=>perform('Reloading saved preferences…',loadPreferences);
+  $('browse-datadir').onclick=()=>perform('Choosing data folder…',async()=>{const folder=await window.assistant.pickFolder('data');if(folder)$('preference-datadir').value=folder;return '';});
+  $('restore-software').onclick=()=>change('restore',{id:$('restore-point').value});
+  $('refresh-settings').onclick=()=>perform('Reading restore points…',async()=>{await loadOverview();return '';});
+  $('copy-connection').onclick=()=>perform('Copying private local connection…',()=>window.assistant.copyConnection());
+  $('legacy-configurator').onclick=()=>perform('Opening separate configurator…',()=>window.assistant.manageSoftware());
+  $('uninstall-workspace').onclick=()=>change('uninstall',{});
+  $('choose-installation-folder').onclick=()=>perform('Choosing a destination…',async()=>{const folder=await window.assistant.pickFolder('workspace');if(folder)$('installation-folder').value=folder;return '';});
+  $('choose-installation-source').onclick=()=>perform('Choosing source folder…',async()=>{const folder=await window.assistant.pickFolder('source');if(folder)$('installation-source').value=folder;return '';});
+  $('installation-channel').onchange=channelFields;
+  $('workspace-install-form').onsubmit=event=>{event.preventDefault();perform('Installing a private scientific workspace…',async()=>{
+    const result=await rpc('install',{channel:$('installation-channel').value,version:$('installation-version').value.trim(),source:$('installation-source').value.trim(),ref:$('installation-ref').value.trim(),shortcut:$('installation-shortcut').checked});
+    await refresh();await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
+  });};
+  window.assistant.onSettings(()=>window.openWorkspaceSettings());
+  window.assistant.onProgress(text=>{
+    $('operation-log').hidden=false;
+    const output=$('operation-output');output.textContent=(output.textContent+'\n'+text).slice(-60000);output.scrollTop=output.scrollHeight;
+    $('status').textContent=text.split('\n').filter(Boolean).at(-1)||'Working…';
+  });
+  channelFields();
+})();

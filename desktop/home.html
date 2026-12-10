@@ -7,23 +7,81 @@
   <title>SpectroChemPy Assistant</title>
   <link rel="stylesheet" href="home.css">
   <script defer src="home.js"></script>
+  <script defer src="plugin-update.js"></script>
+  <script defer src="settings.js"></script>
 </head>
 <body>
   <main>
     <header><img class="logo" src="../src/scpy_installer/assets/scpy.png" alt=""><span class="eyebrow">LOCAL DESKTOP PROTOTYPE</span><h1>SpectroChemPy Assistant</h1><p>Your studies, notebooks and scientific context.</p></header>
+    <div id="home-screen">
     <section aria-labelledby="workspace-heading">
-      <div class="section-title"><h2 id="workspace-heading">Workspace</h2><button id="choose" title="Choose an installed scientific workspace">Choose workspace…</button></div>
+      <div class="section-title"><h2 id="workspace-heading">Workspace</h2><button id="choose" title="Choose an installed scientific workspace">Choose workspace…</button><button id="new-workspace" title="Install a separate private scientific environment in a new or empty folder">Create workspace…</button></div>
       <p id="workspace">Choose an installed workspace to begin.</p>
       <p id="versions" class="muted"></p>
-      <div class="actions"><button id="manage" title="Open the current configurator for this workspace">Manage software…</button><button id="refresh" title="Refresh installed versions and studies">Refresh</button></div>
+      <div class="actions"><button id="manage" title="Manage software, AI connectors, preferences and recovery in this window">Workspace settings…</button><button id="refresh" title="Refresh installed versions and studies">Refresh</button></div>
     </section>
     <section aria-labelledby="studies-heading">
       <div class="section-title"><h2 id="studies-heading">Studies</h2><button id="resume" hidden title="Return to the study without reloading its notebook or chat">Resume study</button></div>
       <div id="studies"></div>
       <form id="new-study"><label for="title">New study</label><div class="actions"><input id="title" required maxlength="160" placeholder="Study title"><button id="create" type="submit">Create study</button></div></form>
     </section>
+
+    <footer><button id="stop" title="Save or confirm saved work, detach Lab safely, then stop this workspace">Stop workspace…</button><p class="muted">Home keeps your study open. Settings stay in this application. No AI request is sent when opening a study.</p></footer>
+    </div>
+    <div id="settings-screen" hidden>
+      <div class="section-title"><h2>Workspace settings</h2><button id="settings-back" title="Return to studies without closing JupyterLab">Back to studies</button></div>
+      <p id="settings-root" class="muted"></p>
+      <nav id="settings-nav" aria-label="Workspace settings">
+        <button data-panel="software">Software</button><button data-panel="agents">AI connectors</button><button data-panel="preferences">Preferences</button><button data-panel="recovery">Recovery</button><button data-panel="workspace">Workspace</button>
+      </nav>
+      <section id="panel-software" class="settings-panel" aria-labelledby="software-title">
+        <h2 id="software-title">Scientific software</h2>
+        <p class="muted">Choose the components to change. Stable and RC use published releases; Latest follows official master; Pinned uses an exact version.</p>
+        <div class="actions settings-primary-actions"><button id="check-versions" data-ready="true">Check versions</button><button id="apply-scientific" data-ready="true" class="primary">Save and apply selected</button></div>
+        <div class="table-scroll"><table><thead><tr><th>Component</th><th>Installed</th><th>Channel</th><th>Pinned version</th><th>Available</th></tr></thead><tbody id="scientific-rows"></tbody></table></div>
+        <label class="check"><input type="checkbox" id="automatic-latest"> Automatically update Latest components when the app starts</label>
+        <div class="actions"><button id="save-automatic" data-ready="true">Save automatic-update preference</button></div>
+        <p id="inventory-warning" class="muted"></p>
+        <details><summary>Other plugins and installed-plugin maintenance</summary>
+          <label for="other-plugins">Other PyPI packages, wheel files or project folders (one per line)</label><textarea id="other-plugins" rows="3"></textarea>
+          <div class="actions"><button id="plugin-wheel">Choose wheel…</button><button id="plugin-folder">Choose project folder…</button><button id="install-plugins" data-ready="true">Install plugins</button></div>
+          <div id="installed-plugins"></div>
+        </details>
+      </section>
+      <section id="panel-agents" class="settings-panel" hidden aria-labelledby="agents-title">
+        <h2 id="agents-title">AI connectors</h2><p>Install a connector, sign in through its own terminal, then choose the agent in a study chat.</p>
+        <p class="muted">A local executable check does not verify account access. Opening settings or a chat sends no model request.</p><div id="agent-rows"></div>
+        <button id="install-connectors" data-ready="true" class="primary">Install selected connectors</button>
+      </section>
+      <section id="panel-preferences" class="settings-panel" hidden aria-labelledby="preferences-title">
+        <h2 id="preferences-title">SpectroChemPy preferences</h2><p class="muted">Defaults for new kernels. Existing studies retain their data paths and running kernels retain their current settings.</p>
+        <form id="preferences-form"><label for="preference-datadir">Default data folder</label><div class="actions"><input id="preference-datadir" required><button type="button" id="browse-datadir">Browse…</button></div>
+          <label for="preference-delimiter">CSV separator</label><select id="preference-delimiter"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value=" ">Space</option></select>
+          <div class="actions"><button id="save-preferences" data-ready="true" class="primary" type="submit">Save preferences</button><button type="button" id="cancel-preferences">Cancel edits</button></div>
+        </form>
+      </section>
+      <section id="panel-recovery" class="settings-panel" hidden aria-labelledby="recovery-title">
+        <h2 id="recovery-title">Restore previous software</h2><p>Restore the environment and Jupyter configuration from a saved restore point. Study notebooks, original data and account credentials are kept.</p>
+        <label for="restore-point">Software restore point</label><select id="restore-point"></select><div class="actions"><button id="restore-software" data-ready="true" class="primary">Restore selected…</button><button id="refresh-settings">Refresh restore points</button></div>
+      </section>
+      <section id="panel-workspace" class="settings-panel" hidden aria-labelledby="manage-workspace-title">
+        <h2 id="manage-workspace-title">Workspace</h2><p id="workspace-state"></p>
+        <details id="install-workspace-details"><summary>Create a separate workspace</summary><form id="workspace-install-form">
+          <label>New or empty destination folder</label><div class="actions"><input id="installation-folder" readonly placeholder="Choose a new or empty folder" required><button id="choose-installation-folder" type="button">Choose folder…</button></div>
+          <label for="installation-channel">SpectroChemPy source</label><select id="installation-channel"><option value="stable">Stable</option><option value="rc">RC</option><option value="latest">Latest (master)</option><option value="pinned">Pinned published version</option><option value="source">Local development folder</option><option value="github">Official GitHub branch, tag or commit</option></select>
+          <label for="installation-version">Pinned version</label><input id="installation-version" placeholder="For Pinned only">
+          <label for="installation-source">Local development source</label><div class="actions"><input id="installation-source" placeholder="For Local development folder only"><button id="choose-installation-source" type="button">Choose source folder…</button></div>
+          <label for="installation-ref">GitHub ref</label><input id="installation-ref" placeholder="For official GitHub source only">
+          <label class="check"><input id="installation-shortcut" type="checkbox"> Create a workspace JupyterLab shortcut (Linux)</label>
+          <button type="submit" id="install-workspace" class="primary">Install workspace</button>
+        </form></details>
+        <details><summary>Advanced maintenance</summary><p class="muted">Software removal preserves workspace/ with your studies and original data. Stop active work first.</p>
+          <div class="actions"><button id="copy-connection" title="Copy the private local browser connection without displaying its token">Copy browser connection…</button><button id="legacy-configurator" title="Open the previous Tk configurator for advanced troubleshooting">Open separate configurator…</button><button id="uninstall-workspace" class="danger">Remove workspace software…</button></div>
+        </details>
+      </section>
+    </div>
+    <details id="operation-log" hidden><summary>Operation details</summary><pre id="operation-output" tabindex="0"></pre></details>
     <p id="status" role="status" aria-live="polite"></p>
-    <footer><button id="stop" title="Save or confirm saved work, detach Lab safely, then stop this workspace">Stop workspace…</button><p class="muted">Home keeps your study open. Software management uses the existing configurator. No AI request is sent when opening a study.</p></footer>
   </main>
 </body>
 </html>

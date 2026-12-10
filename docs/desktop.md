@@ -46,12 +46,24 @@ the application as root or disable Ubuntu's protections globally to launch it.
 
 ## Available slice
 
-- Home lists existing studies and installed core/plugin versions. Refresh after
-  making changes in the existing configurator opened by Manage software. Desktop
-  confirms that its native window opened and refreshes versions on normal close.
-  One manager per workspace is opened at a time; startup failures point to the
-  private Desktop profile's `software-manager.log`. Close that window before
-  creating or opening another study, so software changes cannot overlap a new launch.
+- Home lists existing studies and installed core/plugin versions. Workspace settings
+  opens Software, AI connectors, Preferences, Recovery and Workspace panels in the
+  same window. The existing Python services remain authoritative for installation,
+  version channels, software snapshots and validation.
+- Scientific channels are independent per component. Check versions is explicit;
+  Save and apply selected affects only checked components. Installed plugins and
+  AI connectors can also be updated or removed. Other PyPI plugins, local wheels
+  and project folders use the existing plugin installer.
+- Preferences use Save/Cancel and revision checks. Reading or cancelling never
+  saves defaults, a failed save keeps the user's input visible, and no preference
+  edit restarts an existing kernel. AI sign-in opens the agent's own terminal;
+  Desktop does not collect credentials or submit test messages.
+- Workspace creation has its own new/empty-folder picker, scientific source options
+  and progress display. Software removal confirms the affected workspace and
+  safely stops Lab first; study documents and data remain in workspace/.
+- Advanced maintenance retains access to the separate configurator. Its native
+  readiness handshake and version refresh remain available for troubleshooting;
+  close it before applying changes in the integrated settings panels.
 - New study uses the existing English scaffold. Select a study to launch through
   the private Python launcher and open its metadata-defined notebook. Data links,
   notes, guides and native chat remain the existing extension's responsibility.
@@ -68,6 +80,9 @@ the application as root or disable Ubuntu's protections globally to launch it.
   Home remains available after stopping. Reopening requests the previous port
   so the retained handover page can reconnect to the new server generation.
   A software-management restart preserves the server's Desktop launch mode.
+  If JupyterLab was already shut down separately, Desktop quits without asking
+  that stopped server to confirm saving. An unreachable server with a retained
+  runtime record remains ambiguous and keeps quitting blocked.
 
 The private Electron profile remembers workspace ports, study/chat paths and
 opaque recovery references. Chat history remains in its original `.chat` files;
@@ -95,9 +110,10 @@ linked or different historical launchers are left unchanged and require manual
 compatibility review. A running ordinary browser server is not restarted: save
 and close it, then reopen the study in Desktop. Home displays the compatibility
 error directly.
-Latest-channel startup updates still run in the current configurator, not Home.
-Preferences and software updates open the current configurator rather than a
-new desktop form. Windows/macOS packaging, signing and distribution are pending.
+Saved Latest policies are checked once per selected workspace at application
+startup/selection. Automatic updates are deferred while a server is running;
+manual updates retain the save/manual/cancel choice. Opting out changes only that
+preference. Status and installed versions refresh after successful changes. Windows/macOS packaging, signing and distribution are pending.
 
 Use disposable studies for development trials. Source inspection and mocked
 backend tests alone do not establish native chat recovery, scientific workflow
@@ -149,3 +165,21 @@ application relaunches, and cycles the server through maintenance
 without replacing packages. `desktop/manager-smoke.cjs` opens the real configurator
 through a test-only Python wrapper that closes its window after readiness;
 it changes no packages. Both use the same explicit environment variables above.
+
+
+## Integrated settings trial
+
+The local Linux settings trial opens all five panels and checks the layout at
+1120×820 and 720×600. It runs the existing pinned-version check without registry
+access, cancels software/connector changes before mutation, saves and reloads a
+CSV preference through the private scientific Python, verifies Cancel writes
+nothing, and preserves visible edits after an external preference revision.
+Fixture configuration is restored after the trial. It does not sign in, send a
+model request, replace packages or execute notebooks. Real package replacement,
+rollback and additional Desktop platforms still require separate qualification.
+
+`desktop/integration-smoke.cjs` requires an explicitly disposable installed
+workspace with a regular private environment (preferences intentionally reject
+linked environments). It uses the same developer environment variables as the
+other trials. `desktop/shutdown-smoke.cjs` tests JupyterLab's ordinary shutdown
+API followed by Desktop Quit. Neither should target a personal workspace.

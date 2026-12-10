@@ -64,6 +64,8 @@ def stop_servers(root, servers, *, timeout=30, emit=print, tickets=None):
         for requested in servers:
             server = live.get(requested["runtime"])
             if server is None:
+                if Path(requested["runtime"]).exists():
+                    raise RuntimeError("JupyterLab has a server record but cannot confirm shutdown. No software changes were applied; check its window and retry.")
                 continue
             emit("Stopping this workspace's JupyterLab and kernels...")
             if tickets is None:

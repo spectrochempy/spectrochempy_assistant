@@ -22,11 +22,11 @@ save/restart choice. See [management](management.md) for limits and recovery.
 Custom local wheels/projects remain available through Other plugins and the
 existing source installation controls. Broader external Git sources can follow.
 
-## Next: specialized desktop feasibility prototype
+## Continue: specialized desktop prototype
 
 The chosen investigation direction is a SpectroChemPy Assistant application
-based on JupyterLab Desktop. This is a proposed integration, not an available
-desktop distribution or a replacement for the current configurator. Reuse the
+based on JupyterLab Desktop. A local source prototype is available, including integrated workspace settings;
+a packaged desktop distribution remains a subsequent step. Reuse the
 Python workspace manager and the existing JupyterLab extension rather than
 reimplementing installation, studies, guides or scientific processing.
 
@@ -64,9 +64,10 @@ The prototype passes only after checking these boundaries in the running app:
 4. An update and recovery in a disposable workspace leave the welcome page
    usable and preserve study documents and original data.
 
-Source inspection alone does not establish runtime compatibility. Embedded
-authentication, extension loading, browser restoration and lifecycle behavior
-remain untested. Windows/macOS builds, signing, distribution and the ongoing
+Source inspection alone does not establish runtime compatibility. Linux embedded
+authentication, extension loading, orderly chat/draft restoration and basic
+lifecycle boundaries have local fixture evidence in [Desktop](desktop.md).
+Actual package replacement/rollback in the embedded client remains unqualified. Windows/macOS builds, signing, distribution and the ongoing
 cost of maintaining upstream adaptations are subsequent decision gates.
 
 ## Continue: choose AI once

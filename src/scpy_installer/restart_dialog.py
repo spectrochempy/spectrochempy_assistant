@@ -10,7 +10,7 @@ def restart_choice_dialog(window, on_choice):
     dialog.transient(window)
     dialog.geometry("760x340")
     dialog.minsize(700, 320)
-    frame = ttk.Frame(dialog, padding=24)
+    frame = ttk.Frame(dialog, padding=20)
     frame.pack(fill="both", expand=True)
     heading = ttk.Label(frame, text="Before restarting JupyterLab", style="Title.TLabel", wraplength=700)
     heading.pack(anchor="w")
@@ -22,7 +22,7 @@ def restart_choice_dialog(window, on_choice):
               "Python variables are lost in both cases. Cancel returns to your work.",
               wraplength=700)
     description.pack(anchor="w", pady=12)
-    frame.bind("<Configure>", lambda event: [label.configure(wraplength=max(200, event.width - 48)) for label in (heading, description)])
+    frame.bind("<Configure>", lambda event: [label.configure(wraplength=max(200, event.width - 40)) for label in (heading, description)])
     actions = ttk.Frame(frame)
     actions.pack(fill="x", side="bottom", pady=(12, 0))
     finished = False

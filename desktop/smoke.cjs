@@ -72,7 +72,7 @@ async function poll(operation, timeout = 150000) {
     console.log('Cancel preserved the live study model (ordinary RTC autosave remains enabled).');
     await application.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0 }); });
     await page.getByRole('button', { name: 'Stop workspace…' }).click();
-    await page.getByRole('status').filter({ hasText: 'Workspace stopped safely.' }).waitFor({ timeout: 90000 });
+    await page.getByRole('status').filter({ hasText: 'Workspace stopped.' }).waitFor({ timeout: 90000 });
     const notebook = JSON.parse(fs.readFileSync(path.join(workspace, 'workspace/studies/desktop-trial/desktop-trial.ipynb'), 'utf8'));
     assert.equal(Array.isArray(notebook.cells[0].source) ? notebook.cells[0].source.join('') : notebook.cells[0].source, marker);
     console.log('Save/checkpoint/detach/guarded stop completed; notebook change saved.');
@@ -83,7 +83,7 @@ async function poll(operation, timeout = 150000) {
     console.log('Same embedded view reconnected after workspace restart.');
     await application.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items[0].click());
     await page.getByRole('button', { name: 'Stop workspace…' }).click();
-    await page.getByRole('status').filter({ hasText: 'Workspace stopped safely.' }).waitFor({ timeout: 90000 });
+    await page.getByRole('status').filter({ hasText: 'Workspace stopped.' }).waitFor({ timeout: 90000 });
     fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ platform: process.platform, home: true, embeddedLab: true, extensionLoaded: true, retainedDirtyModel: true, cancelledStop: true, savedGuardedStop: true, restartedView: true, authenticatedModelRequests: 0 }, null, 2));
   } catch (error) {
     console.error('Smoke failure:', error.message);

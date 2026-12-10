@@ -2,11 +2,14 @@ const $ = id => document.getElementById(id);
 let busy = false;
 let ready = false;
 let selectedWorkspace = false;
+let refreshRequested = false;
 
 function controls() {
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
   for (const id of ['create', 'stop']) $(id).disabled = busy || !ready;
   $('manage').disabled = busy || !selectedWorkspace;
+  $('resume').disabled = busy || !ready;
+  window.updateSettingsControls?.(busy, ready, selectedWorkspace);
 }
 
 async function perform(label, operation) {
@@ -22,6 +25,7 @@ async function perform(label, operation) {
   } finally {
     busy = false;
     controls();
+    if (refreshRequested) {refreshRequested = false; queueMicrotask(requestRefresh);}
   }
 }
 
@@ -48,14 +52,26 @@ async function refresh() {
   controls();
 }
 
-$('choose').onclick = () => perform('Reading workspace…', async () => { await window.assistant.chooseWorkspace(); await refresh(); });
+$('choose').onclick = () => perform('Reading workspace…', async () => { await window.assistant.chooseWorkspace(); await refresh(); return checkStartupUpdates(); });
 $('refresh').onclick = () => perform('Refreshing…', refresh);
-$('manage').onclick = () => perform('Opening software manager…', () => window.assistant.manageSoftware());
+$('manage').onclick = () => window.openWorkspaceSettings();
+$('new-workspace').onclick = () => window.openNewWorkspace();
 $('resume').onclick = () => perform('Returning to study…', () => window.assistant.resumeStudy());
 $('stop').onclick = () => perform('Preparing safe stop…', async () => { const result = await window.assistant.stopWorkspace(); await refresh(); return result; });
 $('new-study').onsubmit = event => {
   event.preventDefault();
   perform('Creating study…', async () => { await window.assistant.createStudy($('title').value); $('title').value = ''; await refresh(); return 'Study created. Select it to open.'; });
 };
-window.assistant.onHome(() => perform('Refreshing…', refresh));
-perform('Reading workspace…', refresh);
+function requestRefresh() {
+  if (busy) {refreshRequested = true; return;}
+  return perform('Refreshing…', async () => {await refresh(); await window.refreshWorkspaceSettings?.();});
+}
+window.assistant.onHome(() => {window.showWorkspaceHome?.(); requestRefresh();});
+window.assistant.onRefresh?.(requestRefresh);
+async function checkStartupUpdates() {
+  if (!selectedWorkspace || !window.assistant.settings) return '';
+  const result = await window.assistant.settings('startup');
+  if (result.changed) await refresh();
+  return result.message;
+}
+perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();});
