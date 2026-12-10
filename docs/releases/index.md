@@ -3,6 +3,12 @@
 These versions are prototypes for evaluation, with no stable-interface promise.
 Drafts are visible only to repository collaborators with the required access.
 
+## Desktop preview
+
+[Desktop 0.1.0-alpha.1](desktop-v0.1.0-alpha.1.md) provides native `.deb`, NSIS
+`.exe` and Apple Silicon `.dmg` assets under a separate `desktop-` tag. The
+repository stays private; this is distinct from the older configurator draft.
+
 ## Unreleased
 
 Study navigation alignment: [PR #7](https://github.com/spectrochempy/spectrochempy_assistant/pull/7).
@@ -50,4 +56,5 @@ Study workflow improvements: [PR #4](https://github.com/spectrochempy/spectroche
 :maxdepth: 1
 
 v0.1.0-alpha.1
+desktop-v0.1.0-alpha.1
 ```

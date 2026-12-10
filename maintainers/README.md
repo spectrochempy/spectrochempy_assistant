@@ -1,5 +1,11 @@
 # Maintainer references
 
+Start with the [Desktop/interface handoff](desktop-handoff.md) for the delivered
+baseline, Mac setup, source map, validation limits, remaining tasks and safe
+cross-machine task-record coordination. The
+[Desktop prerelease notes](../docs/releases/desktop-v0.1.0-alpha.1.md) describe
+the actual user download/install path.
+
 This implementation originated in the optional workspace-installer prototype,
 prepared against SpectroChemPy core commit
 `0b8b156d1ab8d61aea11bb80301055c9b4eea4fb`. It is independent of the legacy

@@ -26,7 +26,9 @@ existing source installation controls. Broader external Git sources can follow.
 
 The chosen investigation direction is a SpectroChemPy Assistant application
 based on JupyterLab Desktop. A local source prototype is available, including integrated workspace settings;
-a packaged desktop distribution remains a subsequent step. Reuse the
+native preview installers and installed-application smoke checks are also
+delivered; see [Desktop preview installers](desktop-installers.md) and the
+[Desktop prerelease](releases/desktop-v0.1.0-alpha.1.md). Reuse the
 Python workspace manager and the existing JupyterLab extension rather than
 reimplementing installation, studies, guides or scientific processing.
 
@@ -44,15 +46,15 @@ The initial source audit targets upstream revision
   must not replace our save/detach/guarded-stop protocol. The desktop controller
   must remain available independently of the scientific Python it updates.
 
-First implement a local Linux fixture trial: show the welcome page, select an
-existing managed workspace, launch through its existing Python launcher and
-open a fixture study in embedded, multi-document JupyterLab. Reuse one managed
+The local Linux fixture trial already shows the welcome page, selects an
+existing managed workspace, launches through its existing Python launcher and
+opens a fixture study in embedded, multi-document JupyterLab. Reuse one managed
 server for studies in the same workspace. Keep the current configurator usable.
 Use a distinct application identity and profile from standard JupyterLab Desktop;
 retain upstream licensing and keep server tokens out of displayed history/logs.
 Expose narrow typed desktop actions rather than arbitrary shell execution.
 
-The prototype passes only after checking these boundaries in the running app:
+Keep these boundaries checked as the native client evolves:
 
 1. The welcome page works with the scientific environment stopped or unavailable.
 2. Opening and reopening a study preserves notebook, notes, active guides,
@@ -67,8 +69,17 @@ The prototype passes only after checking these boundaries in the running app:
 Source inspection alone does not establish runtime compatibility. Linux embedded
 authentication, extension loading, orderly chat/draft restoration and basic
 lifecycle boundaries have local fixture evidence in [Desktop](desktop.md).
-Actual package replacement/rollback in the embedded client remains unqualified. Windows/macOS builds, signing, distribution and the ongoing
-cost of maintaining upstream adaptations are subsequent decision gates.
+Actual package replacement/rollback in the embedded client remains unqualified.
+Linux x64 sandbox-enabled `.deb`, Windows x64 NSIS and macOS ARM64 DMG
+installation/Home/controller smoke passed; full embedded scientific/chat
+lifecycle on macOS/Windows, signing, real downloaded-app security and the ongoing
+cost of maintaining upstream adaptations remain decision gates.
+
+JupyterLab panel organization is the next interface workstream, preserving its
+study/data/guide/chat contracts. A separate deferred Desktop welcome redesign
+will add System/Light/Dark themes, Recent studies and local/offline Help plus
+optional News/documentation links. The current product does not already
+implement that redesign. Maintainers can resume from `maintainers/desktop-handoff.md`.
 
 ## Continue: choose AI once
 
@@ -86,7 +97,8 @@ Codex/Claude/Mistral/OpenCode sessions separately from the offline UI fixtures.
 Execute representative general/NMR/IRIS guides against recorded package and
 data versions, compare raw and processed results, preserve data and qualify
 limitations. Test real coding-agent notebook creation in separate FR/EN sessions.
-Run and resolve native Linux/Windows/macOS CI, then real-user installation trials.
+Keep native Linux/Windows/macOS CI green, then qualify real-user downloaded
+installation and embedded scientific workflows on each platform.
 Add reproducible environment locking and improve interrupted-update recovery.
 
 ## Later: other clients and documentation

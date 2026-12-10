@@ -43,7 +43,15 @@ GitHub Actions definitions cover Linux, Windows and macOS. Their checks must be
 assessed for the pushed revision; a workflow definition alone is not validation.
 Routine CI checks unit tests, packaging and native GUI startup on each platform.
 Full scientific installation and real-user workflows on macOS/Windows still
-need qualification. A workflow definition alone does not establish a pass. Apple signing/notarization and Windows signing are not configured.
+need qualification. A workflow definition alone does not establish a pass.
+
+The separate Desktop installer matrix subsequently passed native installation,
+packaged Home/logo, frozen controller/uv and study-creation IPC on Linux x64
+(sandbox enabled), Windows x64 and macOS ARM64; see the
+[Desktop preview's exact evidence and limits](releases/desktop-v0.1.0-alpha.1.md).
+These are distinct from the configurator GUI checks and from full embedded
+scientific/agent workflows. Apple signing/notarization, Windows signing and
+real downloaded-app Gatekeeper/SmartScreen behavior remain unqualified.
 
 The configurator has pinned direct dependencies but does not yet ship a fully
 locked offline scientific environment. Development installs record their actual
