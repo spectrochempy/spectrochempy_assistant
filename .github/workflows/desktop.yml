@@ -19,7 +19,6 @@ jobs:
       run:
         shell: bash
     env:
-      TMPDIR: ${{ runner.temp }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +28,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.15.0'
+      - name: Use runner disk scratch
+        run: |
+          python - <<'PYTHON'
+          import os
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("TMPDIR=" + os.environ["RUNNER_TEMP"] + "\n")
+          PYTHON
       - name: Linux native prerequisites
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk libnss3 libgtk-3-0 libgbm1 libasound2t64
