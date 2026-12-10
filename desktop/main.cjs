@@ -47,6 +47,7 @@ function backend(action, root, extra = []) {
         try {
           const message = JSON.parse(stdout);
           if (message.ok && !error) return resolve(message.result);
+          if (!message.ok && typeof message.error === 'string') return reject(new Error(message.error));
         } catch {}
         reject(new Error('Workspace operation failed. Open Manage software or consult logs/jupyter.log.'));
       });

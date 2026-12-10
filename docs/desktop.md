@@ -89,10 +89,12 @@ Independently qualify crash/power-loss recovery, dirty documents and chat drafts
 across multiple browser pages, actual package replacement/rollback,
 password-authenticated servers, missing environments and stale runtime records.
 The upstream Lab view expects the JupyterLab application to be exposed in the
-browser. Newly created workspaces in this checkout support a desktop launch flag;
-earlier installed launchers and already-running ordinary browser sessions need
-separate migration/compatibility work. Desktop must not restart their kernels
-merely to expose the application.
+browser. When starting a stopped workspace, Desktop upgrades the exact known
+pre-Desktop bundled launcher and retains `start.py.before-desktop`. Customized,
+linked or different historical launchers are left unchanged and require manual
+compatibility review. A running ordinary browser server is not restarted: save
+and close it, then reopen the study in Desktop. Home displays the compatibility
+error directly.
 Latest-channel startup updates still run in the current configurator, not Home.
 Preferences and software updates open the current configurator rather than a
 new desktop form. Windows/macOS packaging, signing and distribution are pending.

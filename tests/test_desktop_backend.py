@@ -6,7 +6,8 @@ from scpy_installer import core, desktop_backend, study_files
 
 
 @pytest.fixture
-def workspace(tmp_path):
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {"desktop": True})
     root = tmp_path / "workspace"
     root.mkdir()
     (root / "workspace").mkdir()
@@ -99,3 +100,29 @@ def test_manager_ready_event_is_emitted_only_by_gui_ready_callback(tmp_path, mon
     lines = capsys.readouterr().out.splitlines()
     assert [json.loads(line) for line in lines] == [{"event": "ready"}, {"ok": True, "result": {}}]
     assert events == ["ready"]
+
+
+def test_ordinary_browser_server_is_not_restarted_for_desktop(workspace, monkeypatch):
+    study = study_files.create_study_files(workspace / "workspace", "Existing", [])
+    original = (workspace / "start.py").read_bytes()
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "token": "private"}])
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {"protocol": 7})
+    monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must not restart a working server"))
+    with pytest.raises(core.DesktopCompatibilityError, match="Save your work and close JupyterLab"):
+        desktop_backend.open_study(workspace, study.name)
+    assert (workspace / "start.py").read_bytes() == original
+
+
+def test_home_receives_actionable_compatibility_error_without_raw_exception(tmp_path, monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "open", str(tmp_path), "--study", "example"])
+    def fail(*a):
+        raise core.DesktopCompatibilityError("Close the browser session before retrying.")
+    monkeypatch.setattr(desktop_backend, "open_study", fail)
+    assert desktop_backend.main() == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "Close the browser session before retrying."
+    def unexpected(*a):
+        raise RuntimeError("private token value")
+    monkeypatch.setattr(desktop_backend, "open_study", unexpected)
+    assert desktop_backend.main() == 1
+    assert "private token value" not in capsys.readouterr().out

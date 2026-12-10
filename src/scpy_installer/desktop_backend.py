@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from scpy_installer.core import launch, read_installation
+from scpy_installer.core import DesktopCompatibilityError, launch, read_installation
 from scpy_installer.management import inspect_extensions
 from scpy_installer.restart import _bridge_request, running_servers, save_before_restart, stop_servers
 from scpy_installer.startup import wait_for_jupyter
@@ -42,15 +42,18 @@ def open_study(root, name, port=None):
         raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
     if not servers:
         started = time.time()
-        launcher = root / "start.py"
-        if '"--desktop"' not in launcher.read_text(encoding="utf-8"):
-            raise ValueError("This workspace needs the Desktop-compatible launcher from the current configurator.")
         process = launch(root, no_browser=True, port=port, desktop=True)
         wait_for_jupyter(root, process, started)
         servers = running_servers(root)
     if len(servers) != 1:
         raise RuntimeError("A unique local JupyterLab connection could not be found. See logs/jupyter.log.")
     server = servers[0]
+    try:
+        desktop = _bridge_request(server, "capabilities").get("desktop")
+    except RuntimeError:
+        desktop = False
+    if not desktop:
+        raise DesktopCompatibilityError("This workspace is running without Desktop support. Save your work and close JupyterLab, then reopen the study here. No server or kernel was restarted.")
     if port is not None and server["port"] != port:
         raise RuntimeError("The previous workspace port is unavailable. The server was left running; reopen it from the configurator.")
     notebook = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix()
@@ -112,7 +115,8 @@ def main():
     except Exception as exc:
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print(json.dumps({"ok": False, "error": "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."}))
+        message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
+        print(json.dumps({"ok": False, "error": message}))
         return 1
 
 
