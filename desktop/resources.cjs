@@ -50,13 +50,13 @@ function resourceView(win) {
     current.view.setBounds({ x: 0, y: toolbarHeight, width, height: Math.max(0, height - toolbarHeight) });
   }
 
-  function close(notify = true) {
+  function close(notify = true, resumeDialog = false) {
     if (!current) return;
     const { view } = current;
     current = undefined;
     if (!win.isDestroyed()) {
       win.contentView.removeChildView(view);
-      if (notify) win.webContents.send('scpy:resource-view', null);
+      if (notify) win.webContents.send('scpy:resource-view', null, resumeDialog);
     }
     if (!view.webContents.isDestroyed()) view.webContents.close();
   }

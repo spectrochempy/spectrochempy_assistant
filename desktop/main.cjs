@@ -66,8 +66,8 @@ function backend(action, root, extra = [], input) {
   });
 }
 
-function showHome(refresh = true) {
-  webResources?.close();
+function showHome(refresh = true, resumeDialog = false) {
+  webResources?.close(true, resumeDialog);
   leaveLab();
   win.setTitle('SpectroChemPy Assistant — Home');
   if (refresh) win.webContents.send('scpy:home');
@@ -93,7 +93,6 @@ function leaveLab() {
 }
 
 function showResource(resource) {
-  gallerySetupPage = undefined;
   leaveLab();
   win.setTitle(`SpectroChemPy Assistant — ${resource.title}`);
   webResources.open(resource);
@@ -101,7 +100,9 @@ function showResource(resource) {
 
 function resumeGallerySetup() {
   if (!gallerySetupPage) return false;
-  showResource({ title: 'Gallery example', url: gallerySetupPage, fromWorkspaceSetup: true });
+  const url = gallerySetupPage;
+  gallerySetupPage = undefined;
+  showResource({ title: 'Gallery example', url, fromWorkspaceSetup: true });
   return true;
 }
 
@@ -466,7 +467,7 @@ app.whenReady().then(async () => {
     return { id, title: prepared.title };
   });
   register('scpy:resource-action', (action, draftId) => {
-    if (action === 'back-to-assistant') showHome();
+    if (action === 'back-to-assistant') showHome(!gallerySetupPage, true);
     else if (action === 'home') showHome(false);
     else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
       const url = galleryDraft.source;
@@ -568,7 +569,7 @@ app.whenReady().then(async () => {
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
-      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(); }) },
+      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(true, true); }) },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
