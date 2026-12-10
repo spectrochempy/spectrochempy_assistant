@@ -1,6 +1,7 @@
 import { ILayoutRestorer } from '@jupyterlab/application';
-import { Dialog, ICommandPalette, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
+import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
+import { IMainMenu } from '@jupyterlab/mainmenu';
 import { ActiveGuides, inspectDatasets, resolveDataset, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
@@ -9,6 +10,8 @@ import { LabIcon } from '@jupyterlab/ui-components';
 import { Widget } from '@lumino/widgets';
 import logo from '../src/scpy_installer/assets/scpy.png';
 import './assistant-panel.css';
+import { addAssistantResources, createAssistantHome, element } from './assistant-home';
+import { installSidebarMode } from './assistant-sidebar';
 import { StudyNavigation } from './study-navigation';
 import { otherStudyDocuments, prepareStudyClose, studySaveRestriction } from './study-tabs';
 
@@ -17,16 +20,8 @@ const assistantIcon = new LabIcon({
   svgstr: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path class="jp-icon3" fill="#616161" d="M3 3h18v2H5v14h16v2H3z"/><path class="jp-icon3" fill="none" stroke="#616161" stroke-width="2" stroke-linejoin="round" d="M6 15h3l2-8 3 10 2-5h5"/></svg>'
 });
 
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  if (tag === 'button') {node.type = 'button'; node.title = text || '';}
-  return node;
-}
-
 class StudyForm extends Widget {
-  constructor(platform, browseDirectories, defaultDataDir) {
+  constructor(platform, browseDirectories, defaultDataDir, demo) {
     super({node: element('div', 'scpy-study-form')});
     const field = (label, input) => {
       const container = element('label', 'scpy-study-field', label);
@@ -46,6 +41,12 @@ class StudyForm extends Widget {
       this.language.appendChild(option);
     }
     field('Notebook and study notes language', this.language);
+    this.demo = demo;
+    if (demo) {
+      this.studyTitle.value = 'Example FTIR study';
+      this.node.appendChild(element('p', 'scpy-assistant-muted', 'The study includes a synthetic FTIR dataset.'));
+      return;
+    }
     this.data = document.createElement('input');
     this.data.name = 'data_dir';
     this.data.value = defaultDataDir || '';
@@ -131,6 +132,7 @@ class StudyForm extends Widget {
     this.node.appendChild(element('p', 'scpy-assistant-muted', 'Links do not make originals read-only. For unsupported links or Windows network folders, uncheck this option to use the external path only.'));
   }
   getValue() {
+    if (this.demo) return {title: this.studyTitle.value.trim(), language: this.language.value, demo: true};
     return {title: this.studyTitle.value.trim(), language: this.language.value,
       data_dir: this.data.value.trim() || null, link_data: this.link.checked};
   }
@@ -140,7 +142,8 @@ export const assistantPlugin = {
   id: 'scpy-assistant:panel',
   autoStart: true,
   requires: [IDocumentManager, ICommandPalette, IRenderMimeRegistry, ILayoutRestorer, IFileBrowserFactory],
-  activate: (app, manager, palette, rendermime, restorer, browsers) => {
+  optional: [IMainMenu, IMovableSectionRegistry],
+  activate: (app, manager, palette, rendermime, restorer, browsers, menu, sections) => {
     const settings = app.serviceManager.serverSettings;
     const endpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/studies';
     const panel = new Widget({node: element('section', 'scpy-assistant-panel')});
@@ -151,8 +154,11 @@ export const assistantPlugin = {
     panel.title.closable = false;
     const header = element('header', 'scpy-assistant-header');
     const image = document.createElement('img'); image.src = logo; image.alt = 'SpectroChemPy';
-    header.append(image, element('h2', '', 'SpectroChemPy Assistant'));
-    panel.node.append(header, element('p', 'scpy-assistant-intro', 'A home for your studies, notebooks and scientific context.'));
+    const homeButton = element('button', 'scpy-assistant-home-button', 'Home');
+    const homeCommand = 'scpy-assistant:home';
+    homeButton.onclick = () => app.commands.execute(homeCommand);
+    header.append(image, element('h2', '', 'SpectroChemPy Assistant'), homeButton);
+    panel.node.append(header);
     const controls = element('div', 'scpy-assistant-controls');
     const create = element('button', 'scpy-assistant-primary', 'New study');
     const refresh = element('button', '', 'Refresh');
@@ -188,7 +194,7 @@ export const assistantPlugin = {
     ]) button.title = hint;
     const chatHelp = element('p', 'scpy-assistant-muted'); card.appendChild(chatHelp);
     const studyBody = element('div', 'scpy-assistant-study-body');
-    studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use the study notes for context, decisions and construction history.'));
+    studyBody.append(card);
     const tabs = element('div', 'scpy-assistant-tabs'); tabs.setAttribute('role', 'tablist');
     const studiesTab = element('button', '', 'Studies'); studiesTab.setAttribute('role', 'tab');
     const guidesTab = element('button', '', 'Guides'); guidesTab.setAttribute('role', 'tab');
@@ -282,12 +288,15 @@ export const assistantPlugin = {
     let lastStudyMain = null;
     let platform = 'posix';
     let defaultDataDir = '';
+    let home;
+    let nmr = false;
     let workspacePath = '';
     let busy = false;
     let summary = '';
     const selected = () => inventory.find(item => item.folder === select.value);
     const render = () => {
       const item = selected();
+      home?.update(inventory, status.textContent, !!workspacePath, busy);
       title.textContent = item ? item.title : 'Choose a study';
       detail.textContent = item ? `${item.language === 'fr' ? 'French' : 'English'} documents · ${
         item.data_mode === 'external-path' ? 'External data path (not shown in the file browser)' :
@@ -330,6 +339,12 @@ export const assistantPlugin = {
       await Promise.all(inventory.map(item=>persistence.load(item.folder,activeGuides.forStudy(item.folder))));
       defaultDataDir = result.default_data_dir || '';
       workspacePath = result.workspace_path || '';
+      if (nmr !== !!result.nmr) {
+        nmr = !!result.nmr;
+        for (const id of ['nmr-docs', 'nmr-github', 'nmr-issues']) {
+          app.commands.notifyCommandChanged('scpy-assistant:resource-' + id);
+        }
+      }
       select.replaceChildren();
       if (!inventory.length) {
         const option = element('option', '', 'No studies yet'); option.value = ''; select.appendChild(option);
@@ -646,17 +661,18 @@ export const assistantPlugin = {
         await showDialog({title:'Copy study context', body, buttons:[Dialog.okButton({label:'Close'})], focusNodeSelector:'textarea'});
       }
     }));
-    create.addEventListener('click', () => run(async () => {
+    const createStudy = (demo = false) => run(async () => {
       const directoryEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/directories';
-      const result = await showDialog({title: 'New SpectroChemPy study', body: new StudyForm(platform,
-        path => request('POST', {path}, directoryEndpoint), defaultDataDir),
+      const result = await showDialog({title: demo ? 'Create FTIR example study' : 'New SpectroChemPy study',
+        body: new StudyForm(platform, path => request('POST', {path}, directoryEndpoint), defaultDataDir, demo),
         buttons: [Dialog.cancelButton(), Dialog.okButton({label: 'Create study'})], focusNodeSelector: 'input[name="title"]'});
       if (!result.button.accept) {status.textContent = summary; return;}
       status.textContent = 'Creating your study...';
       const item = await request('POST', result.value);
       await load(item.folder);
       await navigation.go(item, {notebook:true});
-    }));
+    });
+    create.addEventListener('click', () => createStudy());
     const guideDetails = async () => {
       const study = selected();
       return request('GET', undefined, guideEndpoint + '/' + currentGuide().id + (study ? '?study=' + encodeURIComponent(study.folder) : ''));
@@ -730,7 +746,27 @@ export const assistantPlugin = {
     const command = 'scpy-assistant:show';
     app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(async () => {await load(); if (selected()) await navigation.go(selected());});}});
     palette.addItem({command, category: 'SpectroChemPy'});
+    app.commands.addCommand(homeCommand, {
+      label: 'SpectroChemPy Assistant Home',
+      execute: () => {
+        if (!home || home.widget.isDisposed) {
+          home = createAssistantHome({
+            create: () => createStudy(),
+            demo: () => createStudy(true),
+            gallery: () => app.commands.execute('scpy-assistant:resource-gallery'),
+            openStudy: study => run(() => navigation.go(study, {notebook: true})),
+          });
+          app.shell.add(home.widget, 'main');
+        }
+        render();
+        app.shell.activateById(home.widget.id);
+      },
+    });
+    palette.addItem({command: homeCommand, category: 'SpectroChemPy'});
+    addAssistantResources(app, menu, homeCommand, () => nmr);
+    const applyDesktopSidebar = installSidebarMode(app, sections, menu, palette);
     const initialization = app.restored.then(async () => {
+      applyDesktopSidebar();
       await run(() => load());
       const restoredStudy = selected();
       const restoredPath = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget)?.path;

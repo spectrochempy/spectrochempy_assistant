@@ -259,6 +259,8 @@ async function openStudy(name) {
     config.workingDirectory = path.join(root, 'workspace');
     sessionConfigs.set(root, config);
     lab = new LabView({ parent: { window: win }, sessionConfig: config, isDarkTheme: false });
+    const contents = lab.view.webContents;
+    contents.setUserAgent(contents.getUserAgent() + ' SpectroChemPyAssistantDesktop/1');
     sessions.set(root, lab);
     failedLoads.add(root);
   }

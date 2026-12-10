@@ -1,8 +1,18 @@
 # Studies and external data
 
-In JupyterLab, click the SpectroChemPy logo in the left sidebar, then **New
-study**. Enter a title, choose English or French, and optionally select an
-external data folder. The configurator also offers New study/Open study.
+In JupyterLab, open **SpectroChemPy Assistant** from the left sidebar. Choose
+**Home** in the panel or **SpectroChemPy Assistant Home** in the **Help** menu.
+Home opens in a JupyterLab tab alongside your notebooks. It provides **New study**,
+a copy of the synthetic FTIR example, the gallery and a list of existing studies.
+
+To create a study, enter a title, choose English or French, and optionally select
+an external data folder. The configurator also offers New study/Open study.
+
+Assistant Desktop opens with a compact left sidebar. The file browser includes
+the native sections for open tabs and running sessions. Use
+**View → Compact Assistant sidebar** to show the full set of panels or return to
+the compact layout. In a regular JupyterLab session, the same option is available
+from **View**, with the full sidebar shown by default.
 
 Each study lives below `workspace/studies/<name>/`:
 

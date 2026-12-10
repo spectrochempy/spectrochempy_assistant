@@ -79,3 +79,48 @@
 .scpy-context-summary span {display:block;overflow-wrap:anywhere;}
 .scpy-context-dataset {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;margin:6px 0;}
 .scpy-context-dataset .scpy-context-change {border:0;background:transparent;color:var(--jp-brand-color1);padding:2px;cursor:pointer;text-decoration:underline;font-size:inherit;}
+
+.scpy-assistant-panel { padding: 0 12px 12px; }
+.scpy-assistant-header {
+  position: sticky; top: 0; z-index: 1;
+  background: #3486ba; color: white; margin: 0 -12px 12px; padding: 11px 10px; gap: 7px;
+}
+.scpy-assistant-header img { width: 28px; height: 28px; }
+.scpy-assistant-header h2 { font-size: 13px; overflow-wrap: anywhere; }
+.scpy-assistant-panel .scpy-assistant-home-button {
+  margin-left: auto; padding: 5px 8px; background: var(--jp-layout-color0); font-weight: 600;
+}
+.scpy-assistant-controls { gap: 6px; flex-wrap: wrap; }
+.scpy-assistant-status { margin: 8px 0; min-height: 0; }
+.scpy-assistant-card { margin-top: 10px; padding: 10px; }
+.scpy-assistant-panel .scpy-assistant-card button { padding: 6px 9px; }
+.scpy-assistant-tabs { margin-top: 10px; }
+.scpy-study-form { min-width: min(400px, 75vw); }
+.scpy-assistant-home { box-sizing: border-box; padding: 28px clamp(16px, 4vw, 42px); overflow: auto; }
+.scpy-assistant-home h1 { font-size: 25px; margin: 0 0 18px; }
+.scpy-assistant-home h2 { font-size: 16px; margin: 0 0 8px; }
+.scpy-home-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.scpy-home-card {
+  background: var(--jp-layout-color1); border: 1px solid var(--jp-border-color2); border-top: 3px solid #3486ba;
+  padding: 14px; border-radius: 6px; display: flex; flex-direction: column; align-items: flex-start;
+}
+.scpy-home-card:nth-child(2) { border-top-color: #488562; }
+.scpy-home-card:nth-child(3) { border-top-color: #af8433; }
+.scpy-home-card p { margin: 0 0 12px; color: var(--jp-ui-font-color2); }
+.scpy-assistant-home button {
+  background: var(--jp-layout-color2); color: var(--jp-ui-font-color1); border: 1px solid var(--jp-border-color1);
+  border-radius: 5px; padding: 7px 9px; font: inherit; cursor: pointer;
+}
+.scpy-assistant-home button:disabled { opacity: .6; cursor: default; }
+.scpy-assistant-home button:focus-visible { outline: 2px solid var(--jp-brand-color1); }
+.scpy-home-card button { margin-top: auto; }
+.scpy-home-card:first-child button:not(:disabled) { background: #276a97; color: white; }
+.scpy-home-studies ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+.scpy-home-studies button { text-align: left; width: 100%; }
+.scpy-resource-page { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.scpy-resource-page .jp-IFrame { flex: 1; }
+
+.scpy-compact-sidebar :is(.jp-SideBar.jp-mod-left, .jp-SideArea[data-side="left"] .jp-SideBar)
+  .lm-TabBar-tab:not([data-id="filebrowser"], [data-id="scpy-assistant-panel"], [data-id="jp-running-sessions"]),
+.scpy-compact-sidebar.scpy-sessions-in-files :is(.jp-SideBar.jp-mod-left, .jp-SideArea[data-side="left"] .jp-SideBar)
+  .lm-TabBar-tab[data-id="jp-running-sessions"] { display: none; }

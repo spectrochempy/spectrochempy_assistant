@@ -33,6 +33,21 @@ def test_create_then_list_returns_relative_notebook_and_notes(service):
     assert service.list()["spectrochempy"] == "1.4.0"
 
 
+def test_create_ftir_example_writes_only_study_local_data(service, tmp_path):
+    original = tmp_path / "measurements"
+    original.mkdir()
+    with pytest.raises(ValueError, match="own synthetic data"):
+        service.create({"title": "FTIR example", "demo": True, "data_dir": str(original)})
+    assert not list(original.iterdir())
+    assert not (service.workspace / "studies").exists()
+
+    item = service.create({"title": "FTIR example", "demo": True})
+    notebook = json.loads((service.workspace / item["notebook"]).read_text())
+    assert "read_jcamp('data/demo-ftir.jdx')" in notebook["cells"][-1]["source"]
+    assert notebook["cells"][-1]["outputs"] == []
+    assert (service.workspace / item["data"] / "demo-ftir.jdx").is_file()
+
+
 @pytest.mark.parametrize("value", [None, [], {"title": 123}, {"title": "x", "language": []}, {"title": "x", "link_data": "yes"}, {"title": "x", "data_dir": 123}, {"title": "x", "folder": "../outside"}])
 def test_api_options_are_validated_before_writing(service, value):
     with pytest.raises(ValueError):
@@ -77,6 +92,7 @@ def test_distribution_contains_the_exact_shared_file_engine():
     files = save_bridge.bridge_files()
     assert files["scpy_installer_save_bridge/study_files.py"] == (save_bridge.ASSETS.parent.parent / "study_files.py").read_bytes()
     assert "scpy_installer_save_bridge/assistant_service.py" in files
+    assert "scpy_installer_save_bridge/desktop_examples.py" in files
 
 
 def test_directory_browse_lists_external_subfolders_without_reading_measurements(service, tmp_path):

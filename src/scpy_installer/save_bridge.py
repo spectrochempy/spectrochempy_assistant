@@ -15,7 +15,8 @@ ASSETS = Path(__file__).parent / "assets" / "save_bridge"
 def bridge_files():
     files = {"scpy_installer_save_bridge/__init__.py": (ASSETS / "__init__.py").read_bytes()}
     files["scpy_installer_save_bridge/restart.html"] = (ASSETS / "restart.html").read_bytes()
-    for name in ("study_files", "assistant_service", "guide_service", "mcp_connection", "mcp_persona_manager", "active_context"):
+    for name in ("study_files", "assistant_service", "desktop_examples", "guide_service",
+                 "mcp_connection", "mcp_persona_manager", "active_context"):
         files[f"scpy_installer_save_bridge/{name}.py"] = (Path(__file__).parent / (name + ".py")).read_bytes()
     guide_assets = Path(__file__).parent / "assets/workflow_guides"
     for path in sorted(guide_assets.rglob("*")):
