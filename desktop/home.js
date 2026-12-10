@@ -174,8 +174,7 @@ $('resource-import').onclick = async () => {
       return;
     }
     if (result.action === 'unready') {
-      await refresh();
-      $('resource-message').textContent = 'This workspace is not ready. Choose another or open Workspace settings.';
+      $('resource-message').textContent = 'The chosen workspace is not ready. Choose another workspace or create one.';
       return;
     }
     if (result.workspaceChanged) await refresh();

@@ -433,12 +433,13 @@ app.whenReady().then(async () => {
       });
       if (choice.response === 1) return { action: 'create' };
       if (choice.response !== 0) return { action: 'cancelled' };
-      workspace = await chooseWorkspace();
+      workspace = await pickWorkspace();
       if (!workspace) return { action: 'cancelled' };
       if (workspace.status !== 'ready') return { action: 'unready' };
       workspaceChanged = true;
     }
     const prepared = await download();
+    if (workspaceChanged) selectWorkspace(workspace.root);
     const id = crypto.randomUUID();
     galleryDraft = { id, root: workspace.root, source: prepared.source, notebook: prepared.notebook };
     return { id, title: prepared.title, workspaceChanged };
@@ -466,15 +467,24 @@ app.whenReady().then(async () => {
     }
     return openStudy(name);
   });
-  async function chooseWorkspace() {
+  async function pickWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
-    if (result.canceled) return;
-    const status = await backend('status', result.filePaths[0]);
-    state.root = status.root;
-    saveState();
-    return status;
+    if (!result.canceled) return backend('status', result.filePaths[0]);
   }
-  register('scpy:choose-workspace', chooseWorkspace);
+  function selectWorkspace(root) {
+    const previous = state.root;
+    state.root = root;
+    try {
+      saveState();
+    } catch (error) {
+      state.root = previous;
+      throw error;
+    }
+  }
+  register('scpy:choose-workspace', async () => {
+    const workspace = await pickWorkspace();
+    if (workspace) selectWorkspace(workspace.root);
+  });
   register('scpy:open-study', openStudy);
   const resumeStudy = async () => {
     if (failedLoads.has(state.root)) throw new Error('The study did not finish loading. Select its study card to retry.');
