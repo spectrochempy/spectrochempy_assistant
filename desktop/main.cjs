@@ -36,6 +36,7 @@ const managers = new Map();
 let navigation = 0;
 let win;
 let webResources;
+let gallerySetupPage;
 let active;
 let busy = false;
 let allowClose = false;
@@ -67,9 +68,7 @@ function backend(action, root, extra = [], input) {
 
 function showHome(refresh = true) {
   webResources?.close();
-  navigation++;
-  if (active) win.contentView.removeChildView(active.view);
-  active = undefined;
+  leaveLab();
   win.setTitle('SpectroChemPy Assistant — Home');
   if (refresh) win.webContents.send('scpy:home');
 }
@@ -87,10 +86,23 @@ function showLab(lab) {
   lab.view.webContents.focus();
 }
 
+function leaveLab() {
+  navigation++;
+  if (active) win.contentView.removeChildView(active.view);
+  active = undefined;
+}
+
 function showResource(resource) {
-  showHome(false);
+  gallerySetupPage = undefined;
+  leaveLab();
   win.setTitle(`SpectroChemPy Assistant — ${resource.title}`);
   webResources.open(resource);
+}
+
+function resumeGallerySetup() {
+  if (!gallerySetupPage) return false;
+  showResource({ title: 'Gallery example', url: gallerySetupPage, fromWorkspaceSetup: true });
+  return true;
 }
 
 function rootRequired() {
@@ -417,7 +429,6 @@ app.whenReady().then(async () => {
     showResource(resources[key]);
   });
   let galleryDraft;
-  let gallerySetupPage;
   register('scpy:prepare-gallery-import', async () => {
     const clicked = webResources.captureImport();
     const previousRoot = state.root;
@@ -436,9 +447,15 @@ app.whenReady().then(async () => {
         gallerySetupPage = clicked.page;
         return { action: 'create' };
       }
-      if (choice.response !== 0) return { action: 'cancelled' };
+      if (choice.response !== 0) {
+        clicked.restorePage();
+        return { action: 'cancelled' };
+      }
       workspace = await pickWorkspace();
-      if (!workspace) return { action: 'cancelled' };
+      if (!workspace) {
+        clicked.restorePage();
+        return { action: 'cancelled' };
+      }
       if (workspace.status !== 'ready') return { action: 'unready' };
     }
     const prepared = await clicked.download();
@@ -455,11 +472,8 @@ app.whenReady().then(async () => {
       const url = galleryDraft.source;
       galleryDraft = undefined;
       showResource({ title: 'Gallery example', url });
-    } else if (action === 'resume-gallery' && gallerySetupPage) {
-      const url = gallerySetupPage;
-      gallerySetupPage = undefined;
-      showResource({ title: 'Gallery example', url });
-    } else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
+    } else if (action === 'resume-gallery') return resumeGallerySetup();
+    else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
   });
   register('scpy:pick-study', async () => {
     const root = rootRequired();
@@ -554,7 +568,7 @@ app.whenReady().then(async () => {
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
-      { label: 'Home', accelerator: 'Alt+H', click: showHome },
+      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(); }) },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }

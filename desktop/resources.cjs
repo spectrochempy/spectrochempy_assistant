@@ -50,19 +50,19 @@ function resourceView(win) {
     current.view.setBounds({ x: 0, y: toolbarHeight, width, height: Math.max(0, height - toolbarHeight) });
   }
 
-  function close() {
+  function close(notify = true) {
     if (!current) return;
     const { view } = current;
     current = undefined;
     if (!win.isDestroyed()) {
       win.contentView.removeChildView(view);
-      win.webContents.send('scpy:resource-view', null);
+      if (notify) win.webContents.send('scpy:resource-view', null);
     }
     if (!view.webContents.isDestroyed()) view.webContents.close();
   }
 
   function open(resource) {
-    close();
+    close(false);
     const origin = new URL(resource.url).origin;
     const allowedOrigins = docsOrigins.has(origin) ? docsOrigins : new Set([origin]);
     const allowed = value => {
@@ -127,7 +127,8 @@ function resourceView(win) {
         if (notebook?.page !== identity) notebook = entry.notebook = undefined;
       }
       win.webContents.send('scpy:resource-view', {
-        title: resource.title, message, back: contents.navigationHistory.canGoBack(), canImport: loaded && Boolean(notebook),
+        title: resource.title, message, back: contents.navigationHistory.canGoBack(),
+        canImport: loaded && Boolean(notebook), fromWorkspaceSetup: Boolean(resource.fromWorkspaceSetup),
       });
     };
     for (const event of ['will-navigate', 'will-redirect']) {
@@ -204,6 +205,13 @@ function resourceView(win) {
     const session = entry.view.webContents.session;
     return {
       page,
+      restorePage() {
+        const location = entry.view.webContents;
+        if (entry === current && !location.isDestroyed() &&
+            location.getURL().split(/[?#]/, 1)[0] !== page) {
+          void location.loadURL(page).catch(() => {});
+        }
+      },
       async download() {
         if (entry !== current) throw new Error('The gallery was closed. Open the example and try again.');
         const notebook = await downloadNotebook(session, url);

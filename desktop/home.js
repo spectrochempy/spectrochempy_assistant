@@ -105,13 +105,7 @@ let resumeResourceDialog = false;
 let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
-let returnToGallerySetup = false;
-window.resumeGallerySetup = async () => {
-  if (!returnToGallerySetup) return false;
-  await window.assistant.resourceAction('resume-gallery');
-  returnToGallerySetup = false;
-  return true;
-};
+window.resumeGallerySetup = () => window.assistant.resourceAction('resume-gallery');
 window.assistant.onResourceView?.(state => {
   const screen = $('resource-screen');
   if (state && screen.hidden) {
@@ -123,6 +117,7 @@ window.assistant.onResourceView?.(state => {
   screen.hidden = !state;
   document.body.classList.toggle('resource-open', Boolean(state));
   if (state) {
+    if (state.fromWorkspaceSetup) window.showWorkspaceHome?.();
     $('resource-title').textContent = state.title;
     resourceBackAvailable = state.back;
     $('resource-message').textContent = state.message || (
@@ -184,7 +179,6 @@ $('resource-import').onclick = async () => {
     const result = await window.assistant.prepareGalleryImport();
     if (result.action === 'create') {
       await window.assistant.resourceAction('home');
-      returnToGallerySetup = true;
       window.openNewWorkspace();
       return;
     }
