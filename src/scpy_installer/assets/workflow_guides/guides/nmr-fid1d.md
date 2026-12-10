@@ -26,10 +26,10 @@ Also read [the shared guidance](../COMMON.md).
 
 ## Steps
 
-1. Read the FID and record corrections applied during import.
-2. Choose apodization and transform size.
-3. Process through scp.nmr.Experiment and verify phase and axes.
-4. Retain raw data and the result for comparison and saving.
+1. Inspect the live kernel and notebook provenance. Reuse the raw FID from the preceding guide when source and import corrections match. Read only if no suitable raw object exists; never substitute a processed spectrum.
+2. Review or edit the enabled processing steps and choose explicit apodization, FFT size and phase settings. Preserve the raw FID.
+3. Create or update the processing cells using the verified raw variable and scp.nmr.Experiment. Recompute affected outputs from raw when a processing setting changes; do not reread unchanged input.
+4. Inspect the spectrum, phase and axes, compare with the raw signal when useful, and record effective parameters. Retain a notebook executable from a fresh kernel.
 
 ## Checks and limitations
 
@@ -40,7 +40,7 @@ Also read [the shared guidance](../COMMON.md).
 ## Ready-to-use agent request
 
 ```text
-Read AGENTS.md and the catalogue’s shared guidance. Help me turn this 1D NMR FID into a spectrum with explicit processing and checks of digital-filter correction and phase. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.
+Read AGENTS.md and the catalogue’s shared guidance. Help me turn this 1D NMR FID into a spectrum with explicit processing and checks of digital-filter correction and phase. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.
 ```
 
 ## Documentation and examples

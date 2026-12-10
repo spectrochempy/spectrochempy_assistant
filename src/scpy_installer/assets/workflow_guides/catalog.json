@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "content_version": "2026-12-08.1",
+  "content_version": "2026-12-09.2",
   "language": "en",
   "notice": "Guides prepared against sources; workspace execution remains to be verified. Variants are conditional, never automatic treatments.",
   "domains": [
@@ -70,7 +70,7 @@
         "Do not invent time, pressure, or concentration from indices.",
         "For a large series, prefer a map or a selection over an unreadable legend."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my spectral file and choose a suitable display without applying a treatment. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my spectral file and choose a suitable display without applying a treatment. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "import",
@@ -151,7 +151,7 @@
         "Check negative peaks, boundaries, and area distortions.",
         "Do not increase polynomial degree to follow peaks."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare suitable baseline corrections and apply the one we choose. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare suitable baseline corrections and apply the one we choose. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "baseline",
@@ -224,7 +224,7 @@
         "An area has intensity × coordinate units; it is not automatically a concentration.",
         "Check sensitivity to bounds and neighbouring bands."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me measure the band areas I specify, showing the windows and background assumptions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me measure the band areas I specify, showing the windows and background assumptions. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "peak integration",
@@ -289,7 +289,7 @@
         "Derivatives amplify noise and change the measured quantity.",
         "Check that the selected version provides the operation."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me decide whether smoothing, differentiation, or normalization is useful and show the effect of the chosen operation. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me decide whether smoothing, differentiation, or normalization is useful and show the effect of the chosen operation. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "smoothing",
@@ -362,7 +362,7 @@
         "Do not discard an outlier without a reason.",
         "Record preprocessing and remaining variance."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this series with PCA and interpret scores, loadings, and residuals cautiously. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this series with PCA and interpret scores, loadings, and residuals cautiously. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "pca",
@@ -427,7 +427,7 @@
         "Training error is not future prediction performance.",
         "Preserve units, concentration domain, and extrapolation limits."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a PLS calibration with leakage-free splitting and an independent evaluation. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a PLS calibration with leakage-free splitting and an independent evaluation. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "pls",
@@ -492,7 +492,7 @@
         "Numerical convergence does not establish chemical relevance.",
         "Do not silently change constraints to obtain a desired result."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this mixture with MCR-ALS, making constraints and ambiguities explicit. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore this mixture with MCR-ALS, making constraints and ambiguities explicit. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "mcr als",
@@ -565,7 +565,7 @@
         "Saving a file does not establish workflow reproducibility.",
         "Identify external inputs without implicitly embedding private data."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me save this analysis and verify that it can be resumed in a fresh context. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me save this analysis and verify that it can be resumed in a fresh context. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "export",
@@ -585,7 +585,7 @@
     {
       "id": "nmr-open",
       "domain": "nmr",
-      "title": "Open raw or processed NMR data",
+      "title": "Open and display an NMR FID or processed spectrum",
       "goal": "Identify the data domain and obtain a faithful display.",
       "path": "guides/nmr-open.md",
       "status": "source_checked",
@@ -623,17 +623,16 @@
         }
       ],
       "steps": [
-        "Choose scp.nmr.read and keep the complete experiment folder.",
-        "Inspect domain, dimensions, complex components, and metadata.",
-        "Check axis units and referencing.",
-        "Display without Fourier-transforming an already processed spectrum."
+        "Inspect the selected acquisition path and the live kernel. Reuse an existing raw dataset only when source, domain, coordinates and import options match; otherwise choose the supported reader and load once.",
+        "For a FID, inspect the time axis and show the untransformed signal. For processed data, display the spectrum without applying another Fourier transform.",
+        "Keep the raw variable unchanged and record its source, import options and kernel identity for the following guide."
       ],
       "checks": [
         "Distinguish carrier-relative frequency from referenced chemical shift.",
         "Successful reading does not qualify every processing path for the format.",
         "Verify supported profiles before offering a transformation."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my NMR data and determine whether they are raw, processed, or a series before computing anything. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me open my NMR data and determine whether they are raw, processed, or a series before computing anything. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "reading data",
@@ -656,7 +655,13 @@
         "notebook",
         "script_on_request"
       ],
-      "estimated_difficulty": "guided"
+      "estimated_difficulty": "guided",
+      "workflow": {
+        "input": "selected_acquisition_or_existing_dataset",
+        "output": "verified_raw_fid_or_processed_spectrum",
+        "continuation": "nmr-fid1d",
+        "reuse": "verify_live_kernel_and_source"
+      }
     },
     {
       "id": "nmr-fid1d",
@@ -700,17 +705,17 @@
         }
       ],
       "steps": [
-        "Read the FID and record corrections applied during import.",
-        "Choose apodization and transform size.",
-        "Process through scp.nmr.Experiment and verify phase and axes.",
-        "Retain raw data and the result for comparison and saving."
+        "Inspect the live kernel and notebook provenance. Reuse the raw FID from the preceding guide when source and import corrections match. Read only if no suitable raw object exists; never substitute a processed spectrum.",
+        "Review or edit the enabled processing steps and choose explicit apodization, FFT size and phase settings. Preserve the raw FID.",
+        "Create or update the processing cells using the verified raw variable and scp.nmr.Experiment. Recompute affected outputs from raw when a processing setting changes; do not reread unchanged input.",
+        "Inspect the spectrum, phase and axes, compare with the raw signal when useful, and record effective parameters. Retain a notebook executable from a fresh kernel."
       ],
       "checks": [
         "Never correct the receiver delay twice.",
         "Example phase angles belong to the example data.",
         "Zero filling samples a denser grid without creating acquired resolution."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me turn this 1D NMR FID into a spectrum with explicit processing and checks of digital-filter correction and phase. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me turn this 1D NMR FID into a spectrum with explicit processing and checks of digital-filter correction and phase. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "processing 1d",
@@ -733,7 +738,14 @@
         "notebook",
         "script_on_request"
       ],
-      "estimated_difficulty": "guided"
+      "estimated_difficulty": "guided",
+      "workflow": {
+        "input": "verified_raw_fid",
+        "output": "processed_spectrum",
+        "prerequisite": "nmr-open",
+        "reuse": "same_kernel_source_import_options",
+        "invalidation": "changed_processing_settings_recompute_from_raw"
+      }
     },
     {
       "id": "nmr-quantify",
@@ -786,7 +798,7 @@
         "Do not automatically convert an area to concentration or population.",
         "Do not apply SNIP without inspection when negative peaks carry information."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me correct the background and measure these NMR resonances, justifying windows and quantitative limitations. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me correct the background and measure these NMR resonances, justifying windows and quantitative limitations. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "baseline",
@@ -863,7 +875,7 @@
         "Ordinary transforms may produce Hz offsets without establishing a ppm reference.",
         "Access RR/RI/IR/II through the public facade."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this 2D NMR acquisition after checking quadrature, sampling, and components. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this 2D NMR acquisition after checking quadrature, sampling, and components. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "processing 2d",
@@ -948,7 +960,7 @@
         "A recovery-delay axis is not an indirect Fourier dimension.",
         "Preserve signs required by the response law and distinguish measured areas from fitted T1."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build an NMR recovery curve and, if metadata support it, estimate an apparent T1. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build an NMR recovery curve and, if metadata support it, estimate an apparent T1. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "relaxation t1",
@@ -1025,7 +1037,7 @@
         "Check scan counts, recycle delay, and receiver scaling.",
         "Parameters describe effective model timescales rather than unique chemical assignments."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me analyze this CP series using actual contact times and compare models without changing the measured areas between fits. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me analyze this CP series using actual contact times and compare models without changing the measured areas between fits. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "cp buildup",
@@ -1093,7 +1105,7 @@
         "Check D units and sequence conventions.",
         "A single apparent D does not separate overlapping components."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me estimate a PFG diffusion coefficient for a selected band and inspect residuals before interpreting it. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me estimate a PFG diffusion coefficient for a selected band and inspect residuals before interpreting it. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "diffusion pfg",
@@ -1169,7 +1181,7 @@
         "Distribution widths depend on noise and regularization.",
         "Preserve relative intensities throughout the series."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a DOSY map and check reconstruction, residuals, and stability before assigning features. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me build a DOSY map and check reconstruction, residuals, and stability before assigning features. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "diffusion dosy",
@@ -1246,7 +1258,7 @@
         "Axis conventions affect the interpretation of shear.",
         "Check signs and phase before measuring volumes."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this MQMAS acquisition with explicit coherence order, shear, and axis references. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me process this MQMAS acquisition with explicit coherence order, shear, and axis references. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "mqmas",
@@ -1319,7 +1331,7 @@
         "Distinguish transformation from referencing.",
         "Preserve data before shear for comparison."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare STMAS processing after verifying indirect timing and acquisition-specific conventions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare STMAS processing after verifying indirect timing and acquisition-specific conventions. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "stmas",
@@ -1392,7 +1404,7 @@
         "Channel count and recorded cycle determine selection.",
         "F1 shifts are acquisition-specific."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me select a coherence from this Multiplex SPAM acquisition and process it using the documented conventions. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me select a coherence from this Multiplex SPAM acquisition and process it using the documented conventions. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "multiplex spam",
@@ -1469,7 +1481,7 @@
         "The convention and units of q depend on the kernel; state them.",
         "Distribution width alone does not establish model-independent physical heterogeneity."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare IRIS analysis of this adsorption series, checking pressures, kernel, and reconstruction. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me prepare IRIS analysis of this adsorption series, checking pressures, kernel, and reconstruction. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "iris",
@@ -1546,7 +1558,7 @@
         "An L-curve bend does not establish a unique physical solution.",
         "Record the solver because changes can affect results."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore IRIS regularization on an explicit grid and compare several solutions rather than automatically choosing an attractive map. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me explore IRIS regularization on an explicit grid and compare several solutions rather than automatically choosing an attractive map. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "iris",
@@ -1623,7 +1635,7 @@
         "Simultaneous growth and disappearance may reveal only net changes.",
         "Do not automatically interpret a distribution as a reaction mechanism."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me check whether first-order IRIS inversion is appropriate for this kinetic series before fitting it. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me check whether first-order IRIS inversion is appropriate for this kinetic series before fitting it. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "iris",
@@ -1691,7 +1703,7 @@
         "More grid points do not create experimental resolution.",
         "workers and optional solvers are not interchangeable; verify backend and dependencies."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare IRIS assumptions with fixed input data and explicit kernels, grids, regularization, and solvers. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me compare IRIS assumptions with fixed input data and explicit kernels, grids, regularization, and solvers. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "iris",
@@ -1768,7 +1780,7 @@
         "Do not treat T1/T2 as built-in kernels without checking the API.",
         "This advanced workflow needs specific qualification; a converged inversion does not validate the response law."
       ],
-      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me specify a custom IRIS kernel with units, limiting-case checks, and a synthetic example before analyzing my data. Use English unless I request another language, and respect my preferred explanation level. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. Create a notebook through Jupyter MCP, run it in a fresh kernel, inspect outputs, and save it. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed.",
+      "prompt": "Read AGENTS.md and the catalogue’s shared guidance. Help me specify a custom IRIS kernel with units, limiting-case checks, and a synthetic example before analyzing my data. Use English unless I request another language, and keep notebook Markdown minimal unless I explicitly request more explanation. Before processing, check versions, capabilities, and metadata; ask the missing questions in this guide. Present relevant variants without silently choosing scientific parameters. Preserve raw data. When I request notebook construction or a scientific change, edit through Jupyter MCP, run the affected cells, inspect outputs, and save. For a requested reproducibility check, prefer a separate validation kernel; never restart the active working kernel without explicit authorization. For an API or explanation question, answer it without rerunning this guide. If I request a script, verify it with the workspace Python instead. Link the documentation used and summarize choices in STUDY.md when present. Explicitly identify any step that was not executed. Inspect existing notebook cells and live kernel objects first; reuse verified prerequisites rather than repeating earlier steps.",
       "references": [
         {
           "title": "iris",

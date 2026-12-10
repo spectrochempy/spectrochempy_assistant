@@ -20,9 +20,8 @@ colorbar is universally preferable; do not replace one solely because the
 other needs fewer lines of code. A technically valid first plot may still
 need a presentation choice from the user.
 
-When the desired Markdown detail is unknown, ask whether the notebook should
-be concise (titles and essentials) or detailed (steps, reasons and scientific
-limitations). Bundle this with the display question if both are unresolved.
+Keep notebook Markdown minimal by default: short headings and essential
+assumptions/units. Add detailed steps or discussion only on explicit request.
 Reuse answers already given in the conversation. These are preference
 questions, not requests to reauthorize already requested work. Continue
 independent inspection while waiting, but leave dependent edits pending until
@@ -122,7 +121,7 @@ series, choose an appropriate display rather than an unreadable legend.
 ## Explain and verify
 
 Separate the purpose, import/inspection and display/treatment into readable
-cells as needed. Match Markdown detail to the user's choice. In concise mode,
+cells as needed. Keep Markdown minimal by default; use detailed explanations only on explicit request. In concise mode,
 use short headings and only essential context; do not narrate every API call,
 plot argument, import decision or verification step. In detailed mode, explain
 the workflow and scientific choices more fully. In both modes, preserve units,
@@ -133,12 +132,20 @@ dataset and briefly indicate that no treatment was applied when needed to
 avoid ambiguity. Keep operational verification details in the final report
 rather than expanding notebook Markdown unless the user requests them.
 
+The current request defines the scope: an API/explanation question about an
+existing notebook requires an answer, not notebook edits, execution, dataset
+selection or a new validation cycle. Active guides do not reactivate finished work.
+
 Create and edit `.ipynb` content exclusively through the available Jupyter MCP
 tools. Never fall back to generic notebook-file writes. Run cells, inspect
-outputs and errors, and visually inspect the plot. Verify a complete run in a
-fresh kernel before calling the notebook reproducible. Save via Jupyter.
+outputs and errors, and visually inspect the plot when constructing or changing
+the notebook. Before claiming fresh-kernel reproducibility, verify a complete run
+in a separate validation kernel when requested. Never restart or shut down the
+active working kernel just to complete a guide. Ask before clearing it unless the
+current request explicitly authorizes that restart. If separate validation is
+unavailable, state that it was not performed. Save via Jupyter.
 
-Run the read-only local check:
+For notebook construction or edits, run the read-only local check:
 
 ```sh
 python skills/spectrochempy-notebooks/scripts/check_notebook.py Affichage_IR.ipynb --strict
@@ -223,3 +230,13 @@ Do not increase iteration budgets, retune constraints, clip negative values or
 add an arbitrary offset merely to force convergence or silence a diagnostic.
 Keep non-convergence and its consequences visible. Such changes require a
 scientific justification and agreement when they alter the established protocol.
+
+## Active guides and live datasets
+
+Before continuing, retrieve the active study context with the available MCP tool.
+Use its selected data and enabled/edited steps. Inspect the live kernel and the
+notebook before loading: reuse a matching raw FID already present, preserve it,
+and process that object into a separate spectrum. Verify source and import
+options, not only the variable name. After a kernel restart inspect again; after
+a processing change recompute affected results from unchanged raw data. Keep
+notebook Markdown minimal unless the user explicitly requests more explanation.

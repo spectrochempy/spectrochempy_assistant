@@ -142,7 +142,7 @@ class GuideService:
             prompt = context + guide["prompt"] + "\n\nUse the following guide and shared guidance as context; they are source-checked, not executed or scientifically qualified for my data:\n\n" + view
         if study:
             prompt = prompt.replace("STUDY.md", notes_name)
-        return {"id": identifier, "title": guide["title"], "markdown": view, "prompt": prompt,
+        return {"id": identifier, "title": guide["title"], "markdown": view, "prompt": prompt, "steps": guide["steps"],
                 "study_copy": copy.relative_to(self.studies.workspace).as_posix() if copy else None,
                 "content_version": catalog["content_version"], "prerequisites": check,
                 "status": guide["status"], "execution_status": guide["execution_status"]}

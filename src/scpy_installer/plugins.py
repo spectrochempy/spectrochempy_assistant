@@ -107,6 +107,8 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
             )
             runner.run_command([python_path(root), check], workspace_environment(root, base=env))
             installed = json.loads((root / "checks" / "plugins.json").read_text())
+            for _, package in requests:
+                manifest.get("scientific_channels", {}).pop(re.sub(r"[-_.]+", "-", package).lower(), None)
             manifest["scientific_plugins"] = installed["entries"]
             (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)

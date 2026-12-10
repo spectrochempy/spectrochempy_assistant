@@ -1,63 +1,59 @@
 # SpectroChemPy workflow catalogue
 
 Open [the catalogue](INDEX.md), choose a guide, and use its ready-to-use agent
-request. The three collections cover general spectroscopy, NMR, and IRIS.
-English is the default; users may request another conversation or document
-language without needing a separate copy of every guide.
+request. The collections cover general spectroscopy, NMR, and IRIS. English
+is the default; users may request another conversation or document language.
 
-This standalone content package is intended for the configurator, JupyterLab,
-and a future VS Code integration. It changes no installation and adds no MCP
-server. It is not yet integrated into the interface.
+This directory is the single maintained editorial source in the Assistant
+repository. It is also packaged directly for the configurator and JupyterLab
+panel, with no external catalogue to synchronize.
 
-## Delivery status
+## Editing and generation
 
-Guides were prepared against local sources identified by revision and SHA256.
-Structural and provenance checks are recorded in `VALIDATION.json`.
-The workflows were not executed as part of this delivery. Web references
-have their own check status: a verified local source does not prove that a
-deployed page is available. Qualifying variants on a particular environment
-is separate from preparing these guides.
-
-## Interface integration
-
-`catalog.json` is the editable content source. `guides/*.md` and `INDEX.md`
-are generated. The versioned schema gives each guide a stable ID, collection,
-prerequisites, questions, conditional variants, steps, checks, an agent
-request, and references.
-
-Show general workflows first. For NMR and IRIS, check the distribution and
-the listed public `capabilities` using the workspace Python. These symbols
-are capability criteria, not arbitrary JSON code to evaluate. Their presence
-does not qualify every instrument profile. Check additional variant-specific
-capabilities before offering that branch. If a plugin is missing or fails to
-load, explain the prerequisite. Recheck after environment changes; do not
-install packages automatically.
-
-`latest` URLs are reading links, not compatibility guarantees. Use versioned
-documentation matching the installation where available; retain pinned source
-links for provenance. No universal package-version-to-documentation-URL mapping
-is assumed.
-
-Start integration with listing guides, opening a guide, and copying its
-request. Generation and execution stay with the agent and workspace tools.
-Do not add another scientific computation engine to the panel.
-
-## Editing and checks
-
-Edit `catalog.json`, then regenerate and check with Python:
+Edit `catalog.json` for individual guide content and `COMMON.md` for shared
+scientific guidance. `guides/*.md` and `INDEX.md` are generated views and must
+not be edited independently. From the repository root, run:
 
 ```sh
-python tools/render_catalog.py
-python tools/validate_catalog.py
+python scripts/render_guides.py
+python scripts/validate_guides.py
 ```
 
-The default check verifies package consistency. To verify source fingerprints
-as well:
+When removing a catalogue entry, remove its obsolete generated Markdown file
+as well. The validator rejects stale, missing, or extra generated files. CI
+checks that the committed views match the catalogue before packaging.
+The [contribution guide](../../../../CONTRIBUTING.md#workflow-guide-sources)
+describes the workflow. Existing study adaptations remain independent and are
+never overwritten by a reference update.
+
+## Provenance and scientific status
+
+`SOURCE_MANIFEST.json` records scientific documentation paths, pinned revisions,
+and SHA256 fingerprints. `VALIDATION.json` preserves the original preparation
+checks; it is historical evidence, not proof that later edits were tested.
+For current structural checks, run the validator above. Optional provenance
+checks use the recorded Git revisions rather than the current working files:
 
 ```sh
-python tools/validate_catalog.py --core-root /path/to/core-checkout --nmr-root /path/to/nmr-checkout
+python scripts/validate_guides.py --core-root /path/to/core-checkout --nmr-root /path/to/nmr-checkout
 ```
 
-`SOURCE_MANIFEST.json` contains repository-relative paths, revisions, and
-fingerprints, not scientific data. Each repository remains the authority for
-its code and licence. Examples and datasets are not redistributed here.
+The workflows are source-checked, not scientifically qualified by these tools.
+Execution in a fresh kernel and real-data verification remain separate steps.
+Web references retain their own check status. A verified source does not prove
+that a deployed page is available. The `latest` pages evolve; compare their API
+with the installed version and use matching versioned documentation if available.
+
+## Consumers
+
+`catalog.json` has stable guide IDs, prerequisites, questions, conditional
+variants, steps, checks, agent requests, and references. Consumers must check
+plugin distribution and public API capabilities in the actual workspace Python.
+A detected symbol does not qualify every acquisition profile. Missing plugins
+may be explained and managed explicitly, never installed implicitly.
+
+The panel lists the guides, opens read-only references, copies requests, and
+creates editable study adaptations. Scientific computation remains in
+SpectroChemPy and its plugins. No new MCP server or second computation engine
+is introduced by this catalogue. Original examples and datasets remain in
+their source repositories and are not redistributed here.

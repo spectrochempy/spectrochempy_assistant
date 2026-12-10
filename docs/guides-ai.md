@@ -1,30 +1,80 @@
 # Guides and optional AI
 
-## Browse, copy and adapt a guide
+## Activate complementary guides
 
 Open the **Guides** tab in the SpectroChemPy Assistant panel. Select General,
-NMR or IRIS and choose a guide. The bundled snapshot contains 24 guides.
+NMR or IRIS, choose a guide and click **Use as context**. Activate several guides
+for successive operations. The **Active context** section lists them in order.
+Expand a guide to edit, add, remove, reorder or disable its treatment steps.
+Active guides, their order, edited/enabled steps and the selected source are saved
+automatically in `assistant-context.local.json` inside the study. They are restored
+after closing the browser or restarting JupyterLab, including a different local
+port. The panel shows saving or failure status; a failed restore is never silently
+overwritten. Another window's newer context is protected against stale writes.
+Keep final scientific choices in the notebook and study notes. Each study retains
+its own context. The saved file contains source paths; exclude it when sharing
+older studies (new studies ignore it in Git automatically).
 
-- **Open guide** opens its reference Markdown and common guidance read-only.
-- **Copy request** copies a self-contained request with the selected study and
-  preferred output language. Paste it into the AI interface you use. If browser
-  clipboard access is blocked, copy from the fallback dialog.
-- **Adapt in study** copies `guide.md`, `COMMON.md` and `source.json` into
-  `guides/<guide-id>/` in the selected study, then opens the editable guide.
-  The provenance file records the catalogue version, source hash and requirements.
+Kernel objects, object identities and the manual live-variable choice are not
+saved: the notebook kernel is inspected again when context is requested. Restoring
+the plan does not reload data or execute cells. A restored file-browser layout does
+not replace the source saved with the study; explicitly selecting another file or
+folder does.
 
-Existing study adaptations are reopened without overwriting your edits. Save an
-adapted guide before copying its request; dirty open guide files block the copy
-with a message. Catalogue updates do not overwrite study adaptations. Reference
-guides remain English; requests ask for notebook explanations in the study's
-chosen language. You can freely edit the copied request.
+For the first NMR workflow, activate **Open and display an NMR FID or processed
+spectrum**, then **Turn a FID into a 1D NMR spectrum**. Select the acquisition in
+the file browser. A single selected data item is included automatically; selecting
+a notebook, chat or guide document does not replace the last data selection.
+Before each message, the notebook kernel is inspected automatically without loading
+or transforming data. A unique NDDataset matching the selected file or folder is
+selected automatically, including sources reached through study data links. If
+several datasets match, their names and summaries accompany the request without
+opening a dialog or choosing one arbitrarily. The agent asks only if the requested
+computation requires a choice that cannot safely be inferred. Explanations and API
+questions do not require a dataset choice.
+A folder can match several acquisitions or a series. If none match, the source
+is supplied as data to load. **Change…** in **Active context** remains available for an explicit
+choice through a dialog, including readers that do not retain source paths. Choices are invalidated
+when the source, kernel or live object changes.
+
+Active guides are reference context rather than instructions to repeat finished
+work. A question about the API does not request notebook execution or validation.
+For a requested reproducibility check, prefer a separate validation kernel. The
+agent must not restart the working kernel merely to finish a guide; if that
+restart is necessary, it needs explicit authorization. A check that was not run
+must be reported as such, rather than claiming fresh-kernel reproducibility.
+
+In managed study chats, send an ordinary short request, such as "Display the FID"
+or "Now transform it". The originating browser supplies the selected dataset,
+active guides, edited steps and live kernel identity. The managed persona router
+attaches this context to the request sent to the agent without filling the chat
+input or replacing the stored user message. The same context is available through
+**get_active_study_context** on the existing Jupyter MCP server. The tool refuses
+calls without a managed study-chat identity rather than broadcasting to other tabs.
+If context cannot be retrieved, the model request is not sent and the chat explains
+what to fix. Custom persona-manager configurations are preserved; their own routing
+must implement context attachment if the managed router is not used.
+
+The agent must inspect the notebook and verify source, raw/processed domain,
+coordinates and import options before reusing a FID. A restarted kernel invalidates
+remembered objects. Changing processing settings should recompute the affected
+spectrum from the preserved raw FID, rather than importing again or processing an
+already transformed spectrum. Editable steps are instructions, not an execution
+ledger or an automatic dependency engine. Selecting a guide or file does not run
+an analysis. Notebook Markdown is minimal unless more explanation is requested.
+
+**Open guide** opens the read-only reference. **Copy request** remains available
+for external chat clients. **Adapt in study** optionally creates an editable
+`guide.md`, `COMMON.md` and provenance `source.json` in `guides/<guide-id>/`.
+Existing adaptations are never overwritten by catalogue updates. Save an adapted
+guide before using it as context. Improvements to a study copy do not automatically
+change the reference catalogue; promote them through editorial review.
 
 Prerequisite messages check the server environment and plugin API availability.
 They do not certify another notebook kernel or scientifically validate an
-analysis. A missing plugin does not prevent reading a guide and is never
-installed automatically. Parameter ranges, baseline choices and interpretation
-must be established for your data. The current snapshot is source-checked;
-its scientific workflows have not been executed as a qualification campaign.
+analysis. A missing plugin never triggers an implicit installation. No authenticated
+model trial is claimed by the automated tests; inspect actual notebook results
+and verify a full run in a fresh kernel before scientific use.
 
 ## Connect an AI agent
 
@@ -36,7 +86,7 @@ its scientific workflows have not been executed as a qualification campaign.
 4. Use **Check local connector** to verify its local executable. This checks the
    command/version; it does not prove account access or a successful model call.
 5. Reopen JupyterLab after changing its extensions. Select the corresponding
-   agent/persona in the installed AI interface, then paste a guide request.
+   agent/persona in the installed AI interface, then activate guides and send your request.
 
 Installing a connector does not create an account or provide model access.
 Credentials belong to the provider's own login/configuration, not notebooks or
@@ -50,6 +100,16 @@ interface. Requests need not match a fixed sentence. Guides are editable startin
 points, not a restriction to a closed list of scenarios. A coding agent needs
 appropriate Jupyter editing/execution tools to actually build and execute cells;
 copying a request alone performs no notebook processing.
+
+## Maintaining the reference guides
+
+The reference catalogue is maintained in this Assistant repository under
+`src/scpy_installer/assets/workflow_guides/`. Its `catalog.json` is the editable
+source for individual guides; `COMMON.md` supplies their shared guidance.
+Markdown guide files and the index are generated from that source. Contributors
+run `python scripts/render_guides.py`, then `python scripts/validate_guides.py`
+from the repository root. No separately maintained catalogue is required.
+Updating these references does not replace existing adaptations in studies.
 
 ## If the chat cannot see the open notebook
 

@@ -1,7 +1,7 @@
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
-import { appendSelectedData } from './selected-data';
+import { ActiveGuides, inspectDatasets, resolveDataset, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -21,6 +21,7 @@ function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
+  if (tag === 'button') {node.type = 'button'; node.title = text || '';}
   return node;
 }
 
@@ -168,11 +169,23 @@ export const assistantPlugin = {
     card.append(title, detail);
     const open = element('button', 'scpy-assistant-primary', 'Open notebook');
     const notes = element('button', '', 'Open study notes');
-    const data = element('button', '', 'Open data folder');
-    const useData = element('button', '', 'Use selected data...');
+    const data = element('button', '', 'Browse data');
     const chat = element('button', '', 'Open study chat');
     const copyContext = element('button', '', 'Copy study context');
-    for (const button of [open, notes, data, useData, chat, copyContext]) { button.type = 'button'; card.appendChild(button); }
+    for (const button of [open, notes, data, chat]) card.appendChild(button);
+    const more = element('details', 'scpy-study-more');
+    const moreLabel = element('summary', '', 'More…');
+    moreLabel.title = 'Additional study actions for use with other AI clients.';
+    more.append(moreLabel, copyContext); card.appendChild(more);
+    for (const [button, hint] of [
+      [create, 'Create a study with a minimal notebook and separate study notes.'],
+      [refresh, 'Refresh the study list without changing notebooks or data.'],
+      [open, 'Open or reveal this study’s notebook without running any cells.'],
+      [notes, 'Open this study’s notes, decisions and construction history.'],
+      [data, 'Browse the study’s data folder without loading data. Select a file or folder to include it in chat context.'],
+      [chat, 'Open this study’s conversation. Opening chat sends no message.'],
+      [copyContext, 'Copy study context for an external AI client. Managed study chats receive context automatically.']
+    ]) button.title = hint;
     const chatHelp = element('p', 'scpy-assistant-muted'); card.appendChild(chatHelp);
     const studyBody = element('div', 'scpy-assistant-study-body');
     studyBody.append(card, element('p', 'scpy-assistant-footnote', 'Keep the method and results in your notebook. Use the study notes for context, decisions and construction history.'));
@@ -192,15 +205,37 @@ export const assistantPlugin = {
     const guides = document.createElement('select'); guides.setAttribute('aria-label', 'Scientific guide'); guideLabel.appendChild(guides);
     const guideCard = element('div', 'scpy-assistant-card');
     const guideTitle = element('h3', '', 'Choose a guide');
+    const activeGuides = new ActiveGuides((study,state)=>persistence.changed(study,state));
+    const contextCard = element('section', 'scpy-active-context');
+    const contextSummary = element('div', 'scpy-assistant-muted scpy-context-summary');
+    const contextDataset = element('span', '', 'Dataset: automatic on next message');
+    const contextSaveStatus = element('p','scpy-assistant-muted');
+    contextSaveStatus.setAttribute('role','status');
+    contextCard.appendChild(contextSaveStatus);
+    const activeList = element('div', 'scpy-active-guides');
+    const inspectButton = element('button', 'scpy-context-change', 'Change…');
+    inspectButton.title = 'Override automatic selection with a dataset already loaded in this notebook’s kernel. No data are loaded or processed.';
+    inspectButton.setAttribute('aria-label', 'Change loaded dataset');
+    const datasetRow = element('div', 'scpy-context-dataset');
+    datasetRow.append(contextDataset, inspectButton);
+    contextCard.append(element('h3','','Active context'), contextSummary, datasetRow, activeList);
+    panel.node.appendChild(contextCard);
+    const activateGuide = element('button', 'scpy-assistant-primary', 'Use as context');
     const guideGoal = element('p', 'scpy-assistant-muted');
     const validation = element('p', 'scpy-guide-validation', 'Sources checked · Not executed');
     const prerequisite = element('p', 'scpy-assistant-muted');
     const viewGuide = element('button', '', 'Open guide');
     const copyRequest = element('button', '', 'Copy request');
     const adaptGuide = element('button', 'scpy-assistant-primary', 'Adapt in study');
-    guideCard.append(guideTitle, guideGoal, validation, prerequisite, viewGuide, copyRequest, adaptGuide);
+    guideCard.append(guideTitle, guideGoal, validation, prerequisite, activateGuide, viewGuide, copyRequest, adaptGuide);
     guideBody.append(domainLabel, guideLabel, guideCard, element('p', 'scpy-assistant-footnote',
-      'Open a reference, copy its request to your AI chat, or adapt an editable copy in the selected study. Save your edits before copying the request. No analysis is run by these buttons.'));
+      'Activate complementary guides as chat context. Edit or disable their steps below. No analysis runs on selection; Copy request remains available for external clients.'));
+    for (const [button, hint] of [
+      [activateGuide, 'Include this guide and its editable steps in subsequent study-chat requests.'],
+      [viewGuide, 'Read the selected guide without sending it to the agent.'],
+      [copyRequest, 'Copy a guide request for an external AI client. Managed study chats use active guides automatically.'],
+      [adaptGuide, 'Create or open a study-specific guide copy without changing the catalogue.']
+    ]) button.title = hint;
     const chooseTab = value => {
       studyBody.hidden = value !== 'studies'; guideBody.hidden = value !== 'guides';
       studiesTab.setAttribute('aria-selected', String(value === 'studies'));
@@ -220,6 +255,7 @@ export const assistantPlugin = {
       prerequisite.textContent = guide ? 'Workspace check: ' + guide.prerequisites.reason : '';
       prerequisite.dataset.state = guide?.prerequisites.state || '';
       viewGuide.disabled = copyRequest.disabled = !guide || busy;
+      activateGuide.disabled = !guide || !selected() || busy;
       adaptGuide.disabled = !guide || !selected() || busy;
       domains.disabled = guides.disabled = busy;
     };
@@ -246,6 +282,7 @@ export const assistantPlugin = {
     let lastStudyMain = null;
     let platform = 'posix';
     let defaultDataDir = '';
+    let workspacePath = '';
     let busy = false;
     let summary = '';
     const selected = () => inventory.find(item => item.folder === select.value);
@@ -259,20 +296,28 @@ export const assistantPlugin = {
       data.disabled = !item || !item.data || !item.data_available || busy;
       const chatAvailable = app.commands.hasCommand('jupyterlab-chat:open');
       chat.disabled = !item || !chatAvailable || busy;
-      copyContext.disabled = useData.disabled = !item || busy;
-      chatHelp.textContent = chatAvailable ? 'One saved conversation per study, beside the notebook. Opening it does not send a message. Copy the study context when needed.' :
+      copyContext.disabled = !item || busy;
+      renderActiveContext();
+      chatHelp.textContent = chatAvailable ? 'Active guides and selected data accompany each message in managed study chats. No copy/paste is needed. Opening chat sends nothing.' :
         'Install the optional AI interface to enable study chats. You can still copy context for another AI client.';
       create.disabled = refresh.disabled = select.disabled = busy;
       renderGuide();
     };
-    const request = async (method = 'GET', value, url = endpoint) => {
+    const request = async (method = 'GET', value, url = endpoint, options = {}) => {
       const response = await ServerConnection.makeRequest(url, {
-        method, ...(value === undefined ? {} : {body: JSON.stringify(value), headers: {'Content-Type': 'application/json'}})
+        ...options, method, ...(value === undefined ? {} : {body: JSON.stringify(value), headers: {'Content-Type': 'application/json'}})
       }, settings);
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || `Request failed (${response.status})`);
       return result;
     };
+    const contextEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/active-context';
+    const persistence = new StudyContextPersistence(
+      study=>request('GET',undefined,contextEndpoint+'?study='+encodeURIComponent(study)),
+      (study,value)=>request('PUT',{study,...value},contextEndpoint,{keepalive:true}),
+      (study,entry)=>{if(selected()?.folder===study){contextSaveStatus.textContent=entry.message;contextSaveStatus.dataset.state=entry.error?'missing':'';}}
+    );
+    window.addEventListener('pagehide',()=>{persistence.flushAll();});
     const load = async preferred => {
       const result = await request();
       const currentContext = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget);
@@ -282,7 +327,9 @@ export const assistantPlugin = {
       const activeStudy = activePath && result.studies.find(item => activePath.startsWith(item.folder + '/'));
       const previous = preferred || activeStudy?.folder || select.value;
       inventory = result.studies; platform = result.platform;
+      await Promise.all(inventory.map(item=>persistence.load(item.folder,activeGuides.forStudy(item.folder))));
       defaultDataDir = result.default_data_dir || '';
+      workspacePath = result.workspace_path || '';
       select.replaceChildren();
       if (!inventory.length) {
         const option = element('option', '', 'No studies yet'); option.value = ''; select.appendChild(option);
@@ -298,6 +345,151 @@ export const assistantPlugin = {
       filterGuides();
       render();
     };
+    const selectedFile = (capture = false) => {
+      const browser = browsers.tracker.currentWidget || browsers.defaultBrowser;
+      const items = browser ? [...browser.selectedItems()] : [];
+      const study=selected();if(!study)return null;
+      const state=activeGuides.forStudy(study.folder);
+      if(!capture)return state.selectedDataset || null;
+      if(items.length>1){
+        if(capture && state.selectedDataset){state.selectedDataset=null;activeGuides.changed(study.folder);}
+        return null;
+      }
+      if(items.length===1){
+        const path=items[0].path;
+        if(path!==study.folder && !/\.(ipynb|chat|md|json|py)$/i.test(path) && state.selectedDataset?.path!==path){
+          state.selectedDataset={path};activeGuides.changed(study.folder);
+        }
+      }
+      return state.selectedDataset||null;
+    };
+    function renderActiveContext() {
+      const study = selected();
+      contextCard.hidden = !study;
+      if (!study) return;
+      const state = activeGuides.forStudy(study.folder);
+      const saved=persistence.entries.get(study.folder);
+      contextSaveStatus.textContent=saved?.message || "Loading saved context…";
+      contextSaveStatus.dataset.state=saved?.error?"missing":"";
+      const source = selectedFile();
+      const sourceText = source?.path || 'Select a file or folder in the browser';
+      contextSummary.replaceChildren(element('span', '', `${state.guides.length} active guide(s)`), element('span', '', `Source: ${sourceText}`));
+      contextSummary.title = sourceText;
+      contextDataset.textContent = `Dataset: ${state.datasetChoice?.source === sourcePath(source) && state.datasetVariable ? state.datasetVariable : state.datasetCandidateSource===sourcePath(source) && state.datasetCandidates?.length>1 ? `${state.datasetCandidates.length} matching datasets` : 'automatic on next message'}`;
+      activeList.replaceChildren();
+      for (const guide of state.guides) {
+        const details = element('details','scpy-active-guide');
+        details.appendChild(element('summary','',guide.title));
+        for (const [label, action] of [['Move up',()=>activeGuides.move(study.folder,guide.id,-1)],['Move down',()=>activeGuides.move(study.folder,guide.id,1)],['Remove',()=>activeGuides.remove(study.folder,guide.id)]]) {
+          const button=element('button','',label);button.addEventListener('click',()=>{action();renderActiveContext();});details.appendChild(button);
+        }
+        const drawSteps = () => {
+          const container=element('div','scpy-treatment-steps');
+          for (const [index,step] of guide.steps.entries()) {
+            const row=element('div','scpy-treatment-step');
+            const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=step.enabled;enabled.setAttribute('aria-label',`Enable step ${index+1}`);
+            enabled.addEventListener('change',()=>{step.enabled=enabled.checked;activeGuides.changed(study.folder);});
+            const text=document.createElement('textarea');text.rows=2;text.value=step.text;text.maxLength=2000;text.setAttribute('aria-label',`Treatment step ${index+1}`);
+            text.addEventListener('input',()=>{step.text=text.value;activeGuides.changed(study.folder);});
+            row.append(enabled,text);
+            for (const [label,offset] of [['Up',-1],['Down',1]]) {
+              const button=element('button','',label);button.addEventListener('click',()=>{
+                const target=index+offset;if(target>=0&&target<guide.steps.length){[guide.steps[index],guide.steps[target]]=[guide.steps[target],guide.steps[index]];activeGuides.changed(study.folder);container.replaceWith(drawSteps());}
+              });row.appendChild(button);
+            }
+            const remove=element('button','','Remove step');remove.disabled=guide.steps.length===1;
+            remove.addEventListener('click',()=>{guide.steps.splice(index,1);activeGuides.changed(study.folder);container.replaceWith(drawSteps());});row.appendChild(remove);
+            container.appendChild(row);
+          }
+          const add=element('button','','Add step');add.disabled=guide.steps.length>=32;
+          add.addEventListener('click',()=>{guide.steps.push({text:'Describe this step before enabling it.',enabled:false});activeGuides.changed(study.folder);container.replaceWith(drawSteps());});container.appendChild(add);
+          return container;
+        };
+        details.appendChild(drawSteps());activeList.appendChild(details);
+      }
+      inspectButton.disabled = busy;
+    }
+    const sourcePath = source => !source ? null : /^(\/|[A-Za-z]:[\\/])/.test(source.path)
+      ? source.path : workspacePath ? workspacePath.replace(/[\\/]$/, '') + '/' + source.path : null;
+    const chooseDataset = async candidates => {
+      const picker = document.createElement('select');
+      picker.setAttribute('aria-label', 'Dataset to use');
+      for (const object of candidates) {
+        const option = element('option', '', `${object.name} · ${object.shape.join(' × ')} · ${object.axis_units}`);
+        option.value = object.name; picker.appendChild(option);
+      }
+      const result = await showDialog({title:'Choose the dataset to use', body:new Widget({node:picker}),
+        buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Use dataset'})]});
+      if (!result.button.accept) throw new Error('Dataset selection cancelled. Your message was not sent.');
+      return candidates.find(object => object.name === picker.value);
+    };
+    const updateDataset = async (study, source, manual = false) => {
+      const kernel = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
+      if (selected()?.folder !== study.folder) throw new Error('Study changed during dataset selection. Retry your message.');
+      const state = activeGuides.forStudy(study.folder);
+      if (manual) {
+        if (kernel.status !== 'idle' || !kernel.objects.length) throw new Error('No live datasets available. Connect an idle notebook kernel first.');
+        const choice = await chooseDataset(kernel.objects);
+        state.datasetVariable = choice.name;
+        state.datasetChoice = {source:sourcePath(source),kernel:kernel.id,name:choice.name,identity:choice.identity};
+      } else {
+        // Explicit choices can include datasets whose reader omitted source metadata.
+        const prior = state.datasetChoice;
+        const live = kernel.objects.find(object => object.name === prior?.name && object.identity === prior?.identity);
+        if (prior?.source !== sourcePath(source) || prior?.kernel !== kernel.id || !live) {
+          await resolveDataset(state, kernel, sourcePath(source));
+        }
+      }
+      const current = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
+      state.datasetCandidateSource=sourcePath(source);
+      state.datasetCandidates=current.objects.filter(object=>(current.matches||[]).includes(object.name)).map(object=>object.name);
+      const choice = state.datasetChoice;
+      if (choice && (current.id !== kernel.id || !current.objects.some(object => object.name === choice.name && object.identity === choice.identity))) {
+        state.datasetVariable = null; state.datasetChoice = null;
+        if(manual)throw new Error('The dataset or kernel changed during selection. Retry your request.');
+        await resolveDataset(state,current,sourcePath(source));
+      }
+      renderActiveContext();
+      return current;
+    };
+    let datasetSelection = Promise.resolve();
+    inspectButton.addEventListener('click',()=>run(async()=>{
+      const study=selected();if(!study)return;
+      const operation=updateDataset(study,selectedFile(),true);
+      datasetSelection=operation.catch(()=>{});
+      await operation;
+    }));
+    activateGuide.addEventListener('click',()=>run(async()=>{
+      const study=selected(),guide=currentGuide();if(!study||!guide)return;
+      const detail=await request('GET',undefined,guideEndpoint+'/'+guide.id+'?study='+encodeURIComponent(study.folder));
+      if(selected()?.folder!==study.folder)return;
+      activeGuides.add(study.folder,detail);status.textContent='Guide active for this study chat. Edit its steps below if needed.';
+    }));
+    app.commands.addCommand('scpy-assistant:active-context',{label:'Read active SpectroChemPy study context',execute:async args=>{
+      const study=selected();if(!study||study.folder!==args.study)throw new Error('Select the study belonging to this chat before sending.');
+      const state=activeGuides.forStudy(study.folder);
+      const revision=navigation.revision;
+      for(const widget of app.shell.widgets('main')){
+        const context=manager.contextForWidget(widget);
+        if(context?.path.startsWith(study.folder+'/guides/')&&context.model.dirty)throw new Error('Save the adapted guide or discard its edits before sending.');
+      }
+      await datasetSelection;
+      const source=selectedFile();
+      await persistence.flush(study.folder);
+      const kernel=await updateDataset(study,source);
+      if(JSON.stringify(selectedFile())!==JSON.stringify(source))throw new Error('Selected source changed. Retry your message.');
+      if(selected()?.folder!==study.folder||revision!==navigation.revision)throw new Error('Study changed during context inspection. Retry your message.');
+      return {study:study.folder,notebook:study.notebook,guides:state.guides,selected_dataset:source,dataset_variable:state.datasetVariable,kernel};
+    }});
+    const observedBrowsers=new WeakSet();
+    const observeBrowser=browser=>{
+      if(!browser?.node||observedBrowsers.has(browser))return;
+      observedBrowsers.add(browser);
+      browser.node.addEventListener('click',()=>queueMicrotask(()=>{selectedFile(true);renderActiveContext();}));
+      browser.node.addEventListener('keyup',()=>queueMicrotask(()=>{selectedFile(true);renderActiveContext();}));
+    };
+    browsers.tracker.forEach(observeBrowser);
+    browsers.tracker.widgetAdded.connect((_,browser)=>observeBrowser(browser));
     const run = async action => {
       if (busy) return;
       busy = true; render();
@@ -323,50 +515,6 @@ export const assistantPlugin = {
     data.addEventListener('click', () => run(async () => {
       const item = selected(); if (item?.data) await app.commands.execute('filebrowser:go-to-path', {path: item.data});
       status.textContent = summary;
-    }));
-    useData.addEventListener('click', () => run(async () => {
-      const study = selected(); if (!study) return;
-      const revision = navigation.revision;
-      const current = () => selected()?.folder === study.folder && navigation.revision === revision;
-      const browser = browsers.tracker.currentWidget || browsers.defaultBrowser;
-      const selection = [...browser.selectedItems()];
-      const form = new Widget({node:element('div', 'scpy-study-form')});
-      const pathLabel = element('label', 'scpy-study-field', 'File or folder on the Jupyter server');
-      const pathInput = document.createElement('input'); pathInput.setAttribute('aria-label', 'Selected data path');
-      pathInput.value = selection.length === 1 ? selection[0].path : '';
-      pathLabel.appendChild(pathInput);
-      form.node.append(element('p', '', `Target: ${study.title} — ${study.notebook}`), pathLabel,
-        element('p', 'scpy-assistant-muted', 'Select one item in the file browser first, or enter an absolute server path for external data. Nothing is copied.'));
-      const result = await showDialog({title:'Use data in study notebook', body:form,
-        buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Preview cells'})]});
-      if (!result.button.accept || !current()) return;
-      const path = pathInput.value.trim();
-      const fromBrowser = selection.length === 1 && path === selection[0].path;
-      const plan = await request('POST', {study:study.folder, path, source:fromBrowser ? 'browser' : 'server'},
-        settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/selected-data');
-      if (!current()) throw new Error('The selected study changed. Choose the data again.');
-      const body = new Widget({node:element('div', 'scpy-study-form')});
-      body.node.append(element('p', '', `Add two cells to ${study.title} (${plan.notebook}).`),
-        element('p', '', `${plan.kind}: ${plan.path}`));
-      const readerLabel = element('label', 'scpy-study-field', 'Reading option');
-      const reader = document.createElement('select'); reader.setAttribute('aria-label','Reading option');
-      for (const option of plan.options) {const node=element('option','',option.label);node.value=option.id;reader.appendChild(node);}
-      readerLabel.appendChild(reader);
-      const code=element('pre','scpy-data-preview');
-      const option = () => plan.options.find(value => value.id === reader.value);
-      const preview = () => {code.textContent=option().code;}; reader.addEventListener('change',preview);preview();
-      body.node.append(readerLabel,code,element('p','scpy-assistant-muted',
-        'Append only: existing cells, results and unsaved edits are kept. No cells are run or saved by this action. The kernel should run from the study folder.'));
-      const confirmed=await showDialog({title:'Add selected data to notebook?',body,
-        buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Add cells'})]});
-      if (!confirmed.button.accept || !current()) return;
-      const widget=manager.openOrReveal(plan.notebook,undefined,undefined,{activate:false});
-      if (!widget) throw new Error('The study notebook could not be opened.');
-      await widget.revealed;
-      await widget.context.ready;
-      appendSelectedData(widget,plan,option(),current);
-      app.shell.activateById(widget.id);
-      status.textContent='Data cells added. Review and run them when ready; save the notebook to keep your changes.';
     }));
     const chatEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/study-chat';
     const visibleRight = () => [...app.shell.widgets('right')].find(widget => widget.isVisible);

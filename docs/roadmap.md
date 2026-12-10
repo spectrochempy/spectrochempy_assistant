@@ -11,15 +11,16 @@ choices and local software recovery. JupyterLab offers a SpectroChemPy Assistant
 panel for studies, external data and 24 editable workflow guides. English and
 French study scaffolds are available. See [validation](validation.md) for limits.
 
-## Next: development plugin sources
+## Scientific sources and update tracking
 
-For each official plugin, offer a released version, an official GitHub
-branch/tag/commit or a local source directory. Resolve and record the actual
-commit, build a wheel and check dependencies against the installed core.
-Use private Git when necessary. Do not silently upgrade the core to satisfy a
-plugin. A managed replacement needs a restore point and the normal explicit
-save/restart flow. Test returning to the earlier plugin version and preserving
-studies/data. External Git sources can follow after the official-plugin path.
+The configurator offers Stable, RC, Latest (official master) and pinned channels
+for the core and official plugins. It records exact commits and wheel digests,
+checks compatibility without an implicit core upgrade for a plugin-only request,
+and creates a restore point before replacement. Latest tracking updates at
+configurator startup by default; open JupyterLab sessions retain the explicit
+save/restart choice. See [management](management.md) for limits and recovery.
+Custom local wheels/projects remain available through Other plugins and the
+existing source installation controls. Broader external Git sources can follow.
 
 ## Next: choose AI once
 

@@ -1,0 +1,214 @@
+"""Scientific channel resolution and transactional updates preserve the workspace."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from scpy_installer import core, scientific_updates as updates
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    root = tmp_path / "installation"
+    for name in ("env", "checks", "logs", "workspace"):
+        (root / name).mkdir(parents=True)
+    marker = {"kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready"}
+    (root / core.MARKER).write_text(json.dumps(marker))
+    (root / "workspace" / "analysis.ipynb").write_text("unique notebook")
+    return root
+
+
+def inventory(core_version="1.0.0", plugin="0.1.0", source="PyPI"):
+    return {
+        "packages": [
+            {"name": "spectrochempy", "version": core_version},
+            {"name": "spectrochempy-nmr", "version": plugin},
+            {"name": "jupyterlab", "version": "4.6.7"},
+        ],
+        "plugins": [
+            {"id": "spectrochempy-nmr", "name": "nmr", "version": plugin, "source": source}
+        ],
+        "connectors": [],
+    }
+
+
+def test_release_resolution_excludes_yanked_development_and_non_rc_prereleases(monkeypatch):
+    versions = {
+        value: [{"yanked": False}]
+        for value in ("1.0", "1.1rc1", "1.1rc2", "1.2b1", "1.3.dev2", "legacy_bad")
+    }
+    versions["2.0"] = [{"yanked": True}]
+    monkeypatch.setattr(updates, "_json", lambda url: {"releases": versions})
+    assert updates.published_version("spectrochempy", "stable") == "1.0"
+    assert updates.published_version("spectrochempy", "rc") == "1.1rc2"
+    monkeypatch.setattr(updates, "_json", lambda url: {"releases": {"1.0": [{"yanked": False}]}})
+    with pytest.raises(ValueError, match="No RC"):
+        updates.published_version("spectrochempy", "rc")
+
+
+def test_startup_checks_commit_even_when_version_number_did_not_change(workspace, monkeypatch):
+    data = json.loads((workspace / core.MARKER).read_text())
+    data["scientific_channels"] = {
+        "spectrochempy-nmr": {"channel": "latest", "revision": "a" * 40, "version": "0.1.0"}
+    }
+    (workspace / core.MARKER).write_text(json.dumps(data))
+    monkeypatch.setattr(updates, "master_revision", lambda repo: "b" * 40)
+    monkeypatch.setattr(updates, "published_version", lambda *args: "1.0.0")
+    checked = updates.check_updates(workspace, inventory=inventory())
+    assert updates.startup_selection(checked) == {"spectrochempy-nmr": {"channel": "latest"}}
+    checked["auto_update_latest"] = False
+    assert updates.startup_selection(checked) == {}
+    summary = updates.workspace_summary(inventory(), "closed", checked)
+    assert "nmr 0.1.0 [latest] @ aaaaaaaaaa" in summary
+    assert "bbbbbbbbbb" in summary and "SpectroChemPy 1.0.0" in summary
+
+
+def test_offline_check_is_not_reported_as_up_to_date(workspace, monkeypatch):
+    monkeypatch.setattr(
+        updates, "published_version", lambda *args: (_ for _ in ()).throw(OSError("offline"))
+    )
+    checked = updates.check_updates(workspace, inventory=inventory())
+    assert all(row.get("error") for row in checked["components"])
+    assert updates.startup_selection(checked) == {}
+    assert "update check unavailable" in updates.workspace_summary(inventory(), "closed", checked)
+
+
+def test_switching_from_wheel_to_stable_replaces_same_version(workspace, monkeypatch):
+    monkeypatch.setattr(updates, "published_version", lambda *args: "0.1.0")
+    checked = updates.check_updates(
+        workspace, {"spectrochempy-nmr": {"channel": "stable"}}, inventory=inventory(source="wheel")
+    )
+    assert checked["components"][0]["needs_update"]
+
+
+def configure_transaction(workspace, monkeypatch, *, fail=False):
+    calls = []
+    original = (workspace / core.MARKER).read_bytes()
+    monkeypatch.setattr("scpy_installer.restart.running_servers", lambda root: [])
+    monkeypatch.setattr(
+        updates,
+        "inspect_extensions",
+        lambda root, **kwargs: (
+            inventory(plugin="0.2.0")
+            if any("--dry-run" not in call and "install" in call for call in calls)
+            else inventory()
+        ),
+    )
+    monkeypatch.setattr(updates, "published_version", lambda *args: "0.2.0")
+    snapshots, restores = [], []
+    monkeypatch.setattr(
+        "scpy_installer.recovery.create_snapshot",
+        lambda *args, **kwargs: snapshots.append("snapshot-id") or "snapshot-id",
+    )
+
+    def restore(root, identifier, **kwargs):
+        assert not (root / ".connectors-install.lock").exists()
+        assert identifier == "snapshot-id"
+        restores.append(identifier)
+        (root / core.MARKER).write_bytes(original)
+
+    monkeypatch.setattr("scpy_installer.recovery.restore_snapshot", restore)
+
+    def run(command, env, capture=False):
+        values = [str(part) for part in command]
+        calls.append(values)
+        if fail and "check" in values:
+            raise RuntimeError("incompatible plugin")
+        return "spectrochempy==1.0.0\n" if "freeze" in values else ""
+
+    monkeypatch.setattr(
+        updates, "CommandRunner", lambda *args, **kwargs: SimpleNamespace(run_command=run)
+    )
+    return calls, snapshots, restores
+
+
+def test_plugin_only_update_keeps_core_and_other_components_constrained(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    updates.update_scientific(
+        workspace, {"spectrochempy-nmr": {"channel": "rc"}}, uv="uv", emit=lambda text: None
+    )
+    constraints = (workspace / "checks/scientific-constraints.txt").read_text()
+    assert "spectrochempy==1.0.0" in constraints and "jupyterlab==4.6.7" in constraints
+    assert "spectrochempy-nmr==" not in constraints
+    assert snapshots == ["snapshot-id"] and not restores
+    installs = [call for call in calls if "install" in call]
+    assert "--dry-run" in installs[0] and "--dry-run" not in installs[1]
+    assert "--reinstall-package" in installs[1]
+    assert (workspace / "workspace/analysis.ipynb").read_text() == "unique notebook"
+    assert (
+        json.loads((workspace / core.MARKER).read_text())["scientific_channels"][
+            "spectrochempy-nmr"
+        ]["channel"]
+        == "rc"
+    )
+
+
+def test_failed_install_validation_restores_software_and_releases_lock(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch, fail=True)
+    with pytest.raises(RuntimeError, match="incompatible plugin"):
+        updates.update_scientific(
+            workspace, {"spectrochempy-nmr": {"channel": "rc"}}, uv="uv", emit=lambda text: None
+        )
+    assert snapshots and restores == ["snapshot-id"]
+    assert not (workspace / ".connectors-install.lock").exists()
+    assert (workspace / "workspace/analysis.ipynb").read_text() == "unique notebook"
+
+
+def test_open_jupyter_and_external_venv_are_not_modified(workspace, tmp_path, monkeypatch):
+    monkeypatch.setattr("scpy_installer.restart.running_servers", lambda root: [{"port": 8888}])
+    with pytest.raises(ValueError, match="Close JupyterLab"):
+        updates.update_scientific(workspace, {"spectrochempy": {"channel": "latest"}})
+    (workspace / "env").rmdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    (workspace / "env").symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError, match="managed workspace"):
+        updates.update_scientific(workspace, {"spectrochempy": {"channel": "latest"}})
+    assert external.is_dir() and not (workspace / ".connectors-install.lock").exists()
+
+
+def test_automatic_preference_can_be_saved_without_touching_packages(workspace):
+    before = (workspace / "workspace/analysis.ipynb").read_bytes()
+    updates.save_automatic_updates(workspace, False)
+    assert json.loads((workspace / core.MARKER).read_text())["auto_update_latest"] is False
+    assert (workspace / "workspace/analysis.ipynb").read_bytes() == before
+
+
+def test_unchanged_selected_latest_core_is_not_re_resolved_from_index(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    marker = json.loads((workspace / core.MARKER).read_text())
+    marker["scientific_channels"] = {
+        "spectrochempy": {"channel": "latest", "revision": "a" * 40, "version": "1.0.0"}
+    }
+    (workspace / core.MARKER).write_text(json.dumps(marker))
+    monkeypatch.setattr(
+        updates, "master_revision", lambda repo: "a" * 40 if repo == updates.CORE_REPO else "b" * 40
+    )
+    built = []
+
+    def build(root, name, revision, *args):
+        built.append(name)
+        return root / "new-nmr.whl", {"channel": "latest", "revision": revision, "version": "0.2.0"}
+
+    monkeypatch.setattr(updates, "_build", build)
+    updates.update_scientific(
+        workspace,
+        {"spectrochempy": {"channel": "latest"}, "spectrochempy-nmr": {"channel": "latest"}},
+        uv="uv",
+        emit=lambda text: None,
+    )
+    assert built == ["spectrochempy-nmr"]
+    assert "spectrochempy==1.0.0" in (workspace / "checks/scientific-constraints.txt").read_text()
+    install = next(call for call in calls if "install" in call and "--dry-run" not in call)
+    upgrades = [
+        install[index + 1] for index, value in enumerate(install) if value == "--upgrade-package"
+    ]
+    reinstalls = [
+        install[index + 1] for index, value in enumerate(install) if value == "--reinstall-package"
+    ]
+    assert upgrades == reinstalls == ["spectrochempy-nmr"]
+    record = json.loads((workspace / core.MARKER).read_text())["scientific_channels"][
+        "spectrochempy"
+    ]
+    assert record["revision"] == "a" * 40 and record["version"] == "1.0.0"

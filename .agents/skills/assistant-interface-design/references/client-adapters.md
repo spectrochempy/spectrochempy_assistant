@@ -79,13 +79,24 @@ widgets or input models, retaining their drafts and identities for reopening.
 Keep manual access and do not force a sidebar open when the user left it
 collapsed or on a different panel.
 
-Selected-data actions use the host file-browser selection and show the study,
-notebook, path and reader preview before appending cells to the live notebook.
-Preserve dirty cells and outputs; do not save or execute automatically. Keep path
-selection separate from scientific format interpretation; unknown/ambiguous
-inputs default to a path-only cell. Use the existing data_dir mapping for linked
-or external measurements. New studies prefill scp.preferences.datadir but allow
-another location; never reset an existing study's data folder on refresh.
+Browse data opens the host file browser. A selected file or acquisition folder
+is context for the next managed chat request, not an instruction to append cells.
+Persist the guide plan and selected source in assistant-context.local.json via
+scoped, authenticated backend requests. Restore it before using the study, show
+save/restore errors, and protect newer edits from another window. Keep raw kernel
+objects and identities ephemeral. Browser layout restoration is not a new source
+selection. Verify a fresh browser and a fully restarted server, not just tab reuse.
+Use automatic selection for a unique live match. Context collection remains
+non-modal: send multiple matches as ambiguous context rather than blocking a
+message with a dialog. Keep the dialog under Change… for explicit manual override.
+The current request controls whether processing or an input clarification is
+needed; a later API question must not rerun active guides or restart the kernel. Keep Copy study context under More… for external
+clients. Desktop controls have descriptive hover titles and keyboard access.
+New notebooks contain a title and SCP import only; agents should reuse or update
+existing loading cells and prefer notebook-relative data/ paths, including links
+to external originals. Keep configuration JSON out of notebook boilerplate.
+Preserve dirty notebooks and outputs. New studies prefill scp.preferences.datadir
+but allow another location; never reset existing data folders on refresh.
 Folder lists in dialogs need an explicit usable minimum height under host CSS.
 
 For managed configuration restarts, preserve the explicit save/manual/cancel

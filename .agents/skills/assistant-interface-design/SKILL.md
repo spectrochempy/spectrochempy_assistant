@@ -31,11 +31,31 @@ Preserve these established product decisions unless the user changes them:
 - Creating a workspace and managing an existing workspace are distinct flows.
   Workspace means the installed scientific environment; study means a research
   folder containing a notebook, context/history and results.
+- Design the current panel primarily for desktop use, with useful hover tooltips.
+  Keep Browse data visible; manual live-dataset selection belongs under Change…
+  in Active context and copying context for other clients belongs under More….
+  Do not offer a parallel button that blindly appends loading cells.
+- New study notebooks start with a title and SpectroChemPy import only, without
+  JSON setup or placeholder readers. Use source-specific relative paths where
+  possible and update existing reading cells rather than appending duplicates.
+  Preserve existing notebooks; configuration mapping remains internal.
 - A study offers a concise notebook and separate study notes for detailed context;
   resolve both filenames from study.json.
   External data can stay outside the workspace; a link is access, not a copy or
   read-only protection. Keep that distinction visible where the user chooses it.
-- Guides are readable references and editable study copies. Updating the
+- Guides are readable references and editable study copies. Multiple active
+  guides and editable treatment steps accompany managed study-chat requests via
+  the existing MCP integration, without filling the chat input. Dataset context
+  must reflect the originating study/browser and actual kernel. Unique live datasets matching a selected file or folder are chosen automatically;
+  context collection never opens a dataset dialog. Multiple matches are included
+  as ambiguity in the agent context; ask only when the current computation needs
+  an input choice. Change… retains the explicit manual selection dialog.
+  API/explanation questions must not trigger processing or kernel validation.
+  Keep fresh-kernel reproducibility checks separate from the working kernel.
+  Save active guide choices, edited steps and source in the study, across browser
+  and server restarts. Show save failures and protect newer edits in another
+  window. Never persist kernel identity as evidence that data are still loaded. Selection never
+  executes an analysis. Notebook Markdown is minimal unless explicitly requested. Updating the
   catalogue must not overwrite an adaptation. Guide availability and detected
   prerequisites are not scientific validation.
 
@@ -44,6 +64,14 @@ appear to do the same thing. Installation, provider sign-in and opening a chat
 are different actions; explain their relationship rather than duplicating an
 unexplained selector. Keep advanced version/source options accessible without
 making them prerequisites for ordinary use.
+
+Scientific update channels are per component: Stable and RC are published
+versions, Latest follows the official master commit, and Pinned is exact. Show
+installed plugin versions and tracked commits in the initial workspace summary.
+Latest tracking authorizes automatic startup updates by default when JupyterLab
+is closed; a running session still requires its save/manual/cancel choice. Keep
+an opt-out, verified restore points and recovery after failed validation. Never
+silently upgrade the core to satisfy a plugin-only selection.
 
 ## Show state and consequences
 

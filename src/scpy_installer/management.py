@@ -147,6 +147,7 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
             if kind == "plugins":
                 if action == "update" and not any(entry["id"] == component for entry in updated["plugins"]):
                     raise RuntimeError("The updated package no longer declares a SpectroChemPy plugin")
+                manifest.get("scientific_channels", {}).pop(normalize(component), None)
                 manifest["scientific_plugins"] = [{"package": entry["id"], **entry} for entry in updated["plugins"]]
                 versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)
                 (root / "requirements-installed.txt").write_text(versions, encoding="utf-8")

@@ -10,3 +10,13 @@ The initial import retains the configurator, JupyterLab panel, shared study
 engine, bundled guides and tests. Machine-specific migration receipts and early
 prototype logs are retained locally and excluded from this repository.
 See [the provisional roadmap](../docs/roadmap.md) for active product direction.
+
+Guide content and its rendering/validation tools are maintained here. The
+canonical editorial source is
+[`catalog.json`](../src/scpy_installer/assets/workflow_guides/catalog.json),
+with shared rules in
+[`COMMON.md`](../src/scpy_installer/assets/workflow_guides/COMMON.md).
+The [contribution guide](../CONTRIBUTING.md#workflow-guide-sources) describes
+generation and validation. The former external catalogue is retired; it is not
+a second source to synchronize. Scientific documentation remains owned by the
+core and plugin repositories recorded in the provenance manifest.

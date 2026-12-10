@@ -25,9 +25,13 @@ def workspace(tmp_path, monkeypatch):
 def test_study_has_notebook_context_versions_and_separate_results(workspace, language, heading):
     folder = studies.create_study(workspace, "Étude polymères", language=language)
     assert folder.name == "etude-polymeres"
-    notebook = json.loads((folder / f"{folder.name}.ipynb").read_text())
+    notebook = json.loads((folder / f"{folder.name}.ipynb").read_text(encoding="utf-8"))
     assert notebook["metadata"]["kernelspec"]["name"] == "spectrochempy"
-    assert notebook["cells"][1]["outputs"] == []
+    assert [cell["cell_type"] for cell in notebook["cells"]] == ["markdown", "code"]
+    assert notebook["cells"][0]["source"] == "# Étude polymères\n"
+    code = notebook["cells"][1]
+    assert code["source"] == "import spectrochempy as scp\n"
+    assert code["outputs"] == [] and code["execution_count"] is None
     assert heading in (folder / f"{folder.name}-study.md").read_text()
     assert (folder / "results").is_dir() and (folder / "data").is_dir()
     assert "spectrochempy==1.4.0" in (folder / "environment.txt").read_text()
@@ -57,9 +61,13 @@ def test_external_path_fallback_needs_no_link(workspace, tmp_path):
 def test_existing_study_is_never_overwritten(workspace):
     folder = studies.create_study(workspace, "Existing")
     (folder / f"{folder.name}-study.md").write_text("unique history")
+    notebook = folder / f"{folder.name}.ipynb"
+    notebook.write_text('{"cells": [{"source": "my existing reading cell", "outputs": ["my result"]}]}')
+    original = notebook.read_bytes()
     with pytest.raises(ValueError, match="already exists"):
         studies.create_study(workspace, "Existing")
     assert (folder / f"{folder.name}-study.md").read_text() == "unique history"
+    assert notebook.read_bytes() == original
 
 
 @pytest.mark.parametrize("title", ["", "...", "CON", "lpt1", "line\nbreak"])

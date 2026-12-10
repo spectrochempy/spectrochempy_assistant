@@ -66,3 +66,16 @@
 /* Jupyter dialogs wrap every select in a fixed-height single-line container. */
 .scpy-directory-browser .jp-select-wrapper { height: auto; min-height: 166px; }
 .scpy-directory-browser .jp-select-wrapper > span { display: none; }
+
+.scpy-active-context {border-top:1px solid var(--jp-border-color2);padding:10px 0;}
+.scpy-active-context select {max-width:100%;}
+.scpy-active-guide {margin:8px 0;}
+.scpy-active-guide summary {cursor:pointer;font-weight:600;}
+.scpy-treatment-step {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;}
+.scpy-treatment-step textarea {flex:1;min-width:100px;background:var(--jp-layout-color0);color:var(--jp-ui-font-color1);}
+
+.scpy-study-more {margin-top:12px;}
+.scpy-study-more summary {cursor:pointer;color:var(--jp-ui-font-color2);}
+.scpy-context-summary span {display:block;overflow-wrap:anywhere;}
+.scpy-context-dataset {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;margin:6px 0;}
+.scpy-context-dataset .scpy-context-change {border:0;background:transparent;color:var(--jp-brand-color1);padding:2px;cursor:pointer;text-decoration:underline;font-size:inherit;}

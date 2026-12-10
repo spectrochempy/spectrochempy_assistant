@@ -36,6 +36,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk
       - name: Install build and test dependencies
         run: python -m pip install -e '.[test,build]' build
+      - name: Validate repository guide sources and generated Markdown
+        run: python scripts/validate_guides.py
       - name: Tests (Linux with display)
         if: runner.os == 'Linux'
         run: xvfb-run -a python -m pytest tests -q --junitxml=build/tests.xml
@@ -114,7 +116,7 @@ jobs:
       - name: Require native AI routing dependencies
         run: python -c "import jupyter_ai_persona_manager, jupyter_server_mcp, jupyterlab_commands_toolkit"
       - name: Native MCP discovery and browser routing contracts (no model calls)
-        run: python -m pytest tests/test_mcp_connection.py tests/test_mcp_routing.py -q --junitxml=build/ai-contracts.xml
+        run: python -m pytest tests/test_mcp_connection.py tests/test_mcp_routing.py tests/test_active_context.py -q --junitxml=build/ai-contracts.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
