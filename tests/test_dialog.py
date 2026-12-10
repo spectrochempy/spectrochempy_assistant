@@ -30,13 +30,29 @@ def descendants(widget):
         yield from descendants(child)
 
 
-@pytest.fixture
-def window():
+@pytest.fixture(scope="module")
+def dialog_root():
+    # Dialogs in the application share one Tcl interpreter. Repeatedly creating
+    # interpreters also triggers intermittent Tcl initialization failures on Windows.
     gc.collect()
     root = tk.Tk()
-    root.update()
     yield root
     root.destroy()
+    gc.collect()
+
+
+@pytest.fixture
+def window(dialog_root):
+    root = dialog_root
+    root.geometry("200x200")
+    root.deiconify()
+    root.update()
+    yield root
+    for child in root.winfo_children():
+        child.destroy()
+    for timer in root.tk.splitlist(root.tk.call("after", "info")):
+        root.tk.call("after", "cancel", timer)
+    root.update_idletasks()
     gc.collect()
 
 
