@@ -104,13 +104,25 @@ let suspendedResourceDialog;
 let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
+window.suspendHomeDialog = () => {
+  const dialog = document.querySelector('dialog[open]');
+  if (!dialog) return;
+  resourceReturnFocus = document.activeElement;
+  suspendedResourceDialog = dialog;
+  dialog.close();
+};
+window.resumeHomeDialog = () => {
+  if (suspendedResourceDialog && !suspendedResourceDialog.open) suspendedResourceDialog.showModal();
+  resourceReturnFocus?.focus();
+  resourceReturnFocus = undefined;
+  suspendedResourceDialog = undefined;
+};
 window.resumeGallerySetup = () => window.assistant.resourceAction('resume-gallery');
 window.assistant.onResourceView?.((state, resumeDialog) => {
   const screen = $('resource-screen');
   if (state && screen.hidden) {
-    resourceReturnFocus = document.activeElement;
-    suspendedResourceDialog = document.querySelector('dialog[open]');
-    suspendedResourceDialog?.close();
+    if (!suspendedResourceDialog) resourceReturnFocus = document.activeElement;
+    window.suspendHomeDialog();
   }
   const opening = Boolean(state && screen.hidden);
   screen.hidden = !state;
@@ -137,12 +149,11 @@ window.assistant.onResourceView?.((state, resumeDialog) => {
       controls();
       $('title').value = prepared.title.slice(0, 160);
       $('title').focus();
-    } else {
-      if (resumeDialog) suspendedResourceDialog?.showModal();
-      resourceReturnFocus?.focus();
+      resourceReturnFocus = undefined;
+      suspendedResourceDialog = undefined;
+    } else if (resumeDialog || !suspendedResourceDialog) {
+      window.resumeHomeDialog();
     }
-    resourceReturnFocus = undefined;
-    suspendedResourceDialog = undefined;
   }
 });
 for (const button of document.querySelectorAll('[data-resource-action]')) {

@@ -145,10 +145,12 @@
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
   window.openWorkspaceSettings = () => perform('Reading workspace settings…',async()=>{
-    await loadOverview();screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
+    await loadOverview();
+    window.suspendHomeDialog?.();
+    screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
   });
   window.openNewWorkspace = () => {screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();};
-  window.showWorkspaceHome=()=>screen(false);
+  window.showWorkspaceHome=()=>{screen(false);window.resumeHomeDialog?.();};
   window.refreshWorkspaceSettings=async()=>{if(!$('settings-screen').hidden) await loadOverview();};
   $('settings-back').onclick=()=>perform('',async()=>{
     window.showWorkspaceHome();
