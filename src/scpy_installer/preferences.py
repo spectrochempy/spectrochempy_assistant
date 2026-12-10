@@ -87,7 +87,14 @@ def _stage(root):
                 if name.endswith(".py"):
                     origin = str(folder / name)
                     (stage / name).write_text(
-                        f"__file__ = {origin!r}\nexec(compile({content!r}, __file__, 'exec'))\n",
+                        f"__file__ = {origin!r}\n"
+                        "import os as _scpy_os\n"
+                        "_scpy_staged_home = _scpy_os.environ['SCP_CONFIG_HOME']\n"
+                        f"_scpy_os.environ['SCP_CONFIG_HOME'] = {str(folder)!r}\n"
+                        "try:\n"
+                        f"    exec(compile({content!r}, __file__, 'exec'))\n"
+                        "finally:\n"
+                        "    _scpy_os.environ['SCP_CONFIG_HOME'] = _scpy_staged_home\n",
                         encoding="utf-8",
                     )
                 else:

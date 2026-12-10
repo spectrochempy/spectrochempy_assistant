@@ -145,20 +145,20 @@ def test_other_configuration_inputs_are_staged_and_revision_checked(workspace, m
 
 
 @pytest.mark.skipif(not os.environ.get("SCP_PREFERENCES_TEST_PYTHON"), reason="Set SCP_PREFERENCES_TEST_PYTHON to a Python with real SpectroChemPy")
-@pytest.mark.parametrize("relative_to_config", [False, True])
-def test_real_python_configuration_matches_fresh_workspace_after_save(tmp_path, monkeypatch, relative_to_config):
+@pytest.mark.parametrize("configuration_path", ["absolute", "file", "environment"])
+def test_real_python_configuration_matches_fresh_workspace_after_save(tmp_path, monkeypatch, configuration_path):
     root = tmp_path / "installation"
     folder = root / "config/spectrochempy"
     folder.mkdir(parents=True)
     (root / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready"}))
     monkeypatch.setattr(prefs, "python_path", lambda root: Path(os.environ["SCP_PREFERENCES_TEST_PYTHON"]))
-    first = folder / "data" if relative_to_config else root / "configured data"
+    first = root / "configured data" if configuration_path == "absolute" else folder / "data"
     first.mkdir()
     second = root / "new données"
     second.mkdir()
     python_config = folder / "GeneralPreferences.py"
-    directory = "str(Path(__file__).parent / 'data')" if relative_to_config else repr(str(first))
-    python_config.write_text("from pathlib import Path\nc = get_config()\nc.GeneralPreferences.datadir = " + directory + "\nc.GeneralPreferences.csv_delimiter = ';'\n", encoding="utf-8")
+    directory = {"absolute": repr(str(first)), "file": "str(Path(__file__).parent / 'data')", "environment": "str(Path(os.environ['SCP_CONFIG_HOME']) / 'data')"}[configuration_path]
+    python_config.write_text("from pathlib import Path\nimport os\nc = get_config()\nc.GeneralPreferences.datadir = " + directory + "\nc.GeneralPreferences.csv_delimiter = ';'\n", encoding="utf-8")
     original = python_config.read_bytes()
     other_config = folder / "OtherPreferences.json"
     other_config.write_text('{"GeneralPreferences": {"use_qt": false}}')
@@ -166,7 +166,8 @@ def test_real_python_configuration_matches_fresh_workspace_after_save(tmp_path, 
     actual = prefs._probe(root, folder)
     displayed = prefs.read_preferences(root)
     assert {key: displayed[key] for key in actual} == actual == {"datadir": str(first), "csv_delimiter": ";"}
-    selected = {"datadir": str(first if relative_to_config else second), "csv_delimiter": ","}
+    assert not (folder / prefs.FILENAME).exists()
+    selected = {"datadir": str(second if configuration_path == "absolute" else first), "csv_delimiter": ","}
     prefs.save_preferences(root, selected, displayed["revision"])
     assert prefs._probe(root, folder) == selected
     assert python_config.read_bytes() == original
