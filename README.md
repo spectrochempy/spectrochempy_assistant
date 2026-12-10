@@ -4,13 +4,29 @@ A local starting point for spectroscopy: configure an isolated scientific
 workspace, open JupyterLab, create studies and adapt scientific workflow guides.
 Optional AI connectors let you work in your preferred language.
 
-**Experimental prototype — under active development, not a stable release.** This project replaces the former standalone
-Assistant, preserved separately as `spectrochempy_assistant_archive`. It does not
-use that application's runtime. The SpectroChemPy library remains independent.
+> **Highly experimental software — use at your own risk.** Expect bugs,
+> incomplete features, breaking changes and changing file/configuration formats.
+> This preview is intended for evaluation, not dependable production work.
+> Keep independent backups of studies and notebooks. Inspect scientific results;
+> an available guide or a passing interface test does not validate an analysis.
+
+This public project replaces the former standalone Assistant, preserved separately
+as `spectrochempy_assistant_archive`. The SpectroChemPy library remains independent.
+
+## Desktop preview downloads
+
+Download the [Desktop prerelease and installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1):
+Linux x64 (`.deb`), Windows x64 (`.exe`) or Apple Silicon macOS (`.dmg`).
+These builds are **unsigned and not notarized**. Native CI checks installation,
+Home and study creation; it does not qualify every scientific workflow, software
+update, chat provider or platform security prompt. Intel macOS is not supplied.
+See [Desktop usage](docs/desktop.md) and [validation limits](docs/validation.md).
 
 ## Current scope
 
-The prototype provides a workspace configurator, a JupyterLab Assistant panel,
+The Desktop application embeds JupyterLab and provides a home screen for studies
+and workspace/software management. It reuses the workspace configurator and
+JupyterLab Assistant panel for
 studies with external data and editable workflow guides, optional AI connectors,
 and local software restore points. Interfaces and configuration may change
 during these trials. Scientific results require inspection and reproducibility
@@ -18,21 +34,23 @@ checks; guide availability does not establish scientific validity.
 
 ## Provisional roadmap
 
-- **Next:** install development versions of official plugins from a pinned GitHub
-  revision or local sources, with dependency checks and rollback.
+- **Continue:** qualify development-version installation and recovery for official
+  plugins and SpectroChemPy across native platforms.
 - **Continue:** qualify preferred-connector persistence with real agent sessions
   and improve connection readiness and failure guidance.
 - **Continue:** qualify scientific guides with executed examples and real agent
   trials; validate native installers on Windows and macOS.
-- **Later:** a VS Code study workflow, followed by a dedicated panel if useful;
-  connect the user documentation to the main RTD site.
+- **Next interface work:** improve the integrated JupyterLab panel and Desktop
+  welcome page, including themes, Help and optional News links.
+- **Later:** connect the user documentation to the main RTD site.
 
 This roadmap is provisional, without release dates or promises. See the
-[detailed roadmap and acceptance checks](docs/roadmap.md). Development plugin
-installation is not implemented yet.
+[detailed roadmap and acceptance checks](docs/roadmap.md).
 
-## Try it locally
+## Source development and standalone configurator
 
+For the Desktop source launcher, see [Desktop development](docs/desktop.md).
+The commands below launch the separate Tk configurator, not the Desktop app.
 With Python 3.11+ and Tk available:
 
 ```sh
@@ -51,12 +69,11 @@ The default scientific profile currently pins SpectroChemPy 1.4.0, JupyterLab
 checkout can be selected for a new workspace. A 1.5 development installation
 must report the actual installed revision; this prototype does not relabel 1.4.
 
-## Experimental release drafts
+## Development releases
 
-Native Linux, Windows and macOS downloads can be prepared through the manual
-[release-draft workflow](docs/releasing.md). Version `v0.1.0-alpha.1` corresponds
-to Python package version `0.1.0a1`. Release drafts remain private and no PyPI
-publication is configured.
+Desktop preview assets are available from the prerelease linked above.
+The separate Tk configurator draft workflow is described in
+[release preparation](docs/releasing.md). No PyPI publication is configured.
 
 ## Documentation
 

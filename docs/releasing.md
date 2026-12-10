@@ -3,7 +3,9 @@
 ## Standalone configurator draft workflow
 
 The release workflow is manual and creates a GitHub **draft only**. It requires
-an active private repository and the default branch. It does not publish to PyPI,
+an active private repository and the default branch. This legacy Tk draft
+workflow is therefore disabled by its guard now that the Assistant is public;
+it is not the Desktop publication route. It does not publish to PyPI,
 change repository visibility, publish a GitHub release or deploy documentation.
 
 1. Update pyproject.toml and the Sphinx version, then add release notes below

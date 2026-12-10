@@ -109,7 +109,7 @@ it; historical notes may describe stages that were subsequently delivered.
 | `scpy-42tr` P2 | Isolate intermittent Windows Tk initialization failures without skipping failing tests or treating a rerun as a root-cause fix. |
 | `scpy-f6va`, `scpy-802l` P1 | Scientific qualification and expansion of general/NMR/IRIS guide variants against recorded installed versions/data. The 24-guide catalogue and MCP runtime are already available. Respect workshop ownership. |
 | `scpy-2098` P2 | Record a representative real first-study import/visualization/agent workflow separately from offline fixtures and catalogue availability. |
-| `scpy-k8r7` P3 | Deferred VS Code feasibility using existing studies and native Python/Jupyter first; no dedicated VS Code extension exists. Colab/RTD publication remain separate decisions. |
+| `scpy-k8r7` P3 | Historical VS Code feasibility, withdrawn from the active roadmap in favor of Desktop with embedded JupyterLab; no dedicated VS Code extension exists. Colab/RTD publication remain separate decisions. |
 | `scpy-8bz3` P2 | Coordinate safe parallel Linux/Mac task-record updates; a Dropbox Dolt backup is not automatic two-writer database merging. |
 
 ### Known log messages

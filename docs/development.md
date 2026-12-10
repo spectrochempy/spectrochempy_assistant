@@ -9,27 +9,20 @@ bridge names are retained to support existing prototype workspaces.
 ## Checks prepared for GitHub Actions
 
 The ci.yml workflow has read-only repository permissions and no publishing step.
-It prepares these checks on Ubuntu 24.04, Windows 2022 and macOS 15:
+On pull requests, documentation is built on Linux. Documentation-only changes
+skip the Python, AI-contract and frontend jobs; other changes run Linux tests,
+wheel/sdist checks, frontend and Desktop lifecycle unit tests, and AI contracts
+without model calls. Unknown paths default to code validation. Main-branch pushes
+do not repeat the pull-request runs.
 
-1. Install test/build dependencies with Python 3.13, then run unit/GUI tests
-   (Xvfb on Linux) and preserve JUnit results.
-2. Build the Python wheel and sdist; inspect the wheel for all 24 guides,
-   backend sources and prebuilt frontend, install it in a fresh venv and check
-   both command entry points.
-3. Build the native installer on each OS and run its GUI smoke test. Upload
-   artifacts for inspection, not as a release.
-
-Separate jobs build Sphinx HTML with warnings treated as errors and rebuild the
-frontend from its npm lockfile. An additional Linux job installs the optional AI
-profile from the bundled manifest and checks native MCP discovery, browser
-routing and configuration precedence without signing in or calling a model.
-The manual **Full scientific profile** option
-runs a native installer end-to-end on all three systems: private Python and
-scientific packages, starter execution in a fresh kernel, creation of a study
-with external data, guide availability, then uninstall with preservation checks.
-These downloads are intentionally separate from normal unit checks. No AI login
-or paid model invocation is part of CI. Runner architecture is recorded with each
-artifact; a macOS ARM build is not an Intel macOS validation.
+The manual general workflow and its release-workflow caller retain the Linux,
+Windows and macOS matrix, native configurator packaging and GUI smoke tests.
+The manual full-profile option additionally exercises scientific installation.
+**Validate Desktop installers** is manual: run it for native packaging changes
+and before distributing new assets. It builds and tests each native installer.
+Skipping a matrix does not qualify untested platforms; reviewers must request
+these runs when platform/runtime changes need them. No authenticated AI call is
+part of CI.
 
 For an equivalent Linux full-profile test after a native build:
 

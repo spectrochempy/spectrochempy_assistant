@@ -1,7 +1,5 @@
 name: Validate Assistant
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_call:
   workflow_dispatch:
@@ -16,11 +14,44 @@ concurrency:
   group: assistant-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          import subprocess
+          from pathlib import Path
+          code = True
+          if os.environ["EVENT"] == "pull_request":
+              names = subprocess.check_output([
+                  "git", "diff", "--no-renames", "--name-only", "-z",
+                  os.environ["BASE"] + "...HEAD",
+              ]).decode().split("\0")
+              def documentation(name):
+                  return (name.startswith(("docs/", "maintainers/", "validation/"))
+                          or ("/" not in name and name.endswith((".md", ".rst"))))
+              code = any(name and not documentation(name) for name in names)
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+              output.write("code=" + str(code).lower() + "\n")
+          PYTHON
   native:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2022","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -53,14 +84,16 @@ jobs:
           python -m venv build/wheel-env
           python scripts/check_installed.py dist build/wheel-env
       - name: Build native artifact
+        if: github.event_name != 'pull_request'
         run: python scripts/build.py --work-dir build/native --output dist
       - name: Package versioned release assets
+        if: github.event_name != 'pull_request'
         run: python scripts/release.py package --dist dist --output release-assets --source-sha "$GITHUB_SHA"
       - name: Shipped native GUI smoke (Linux)
-        if: runner.os == 'Linux'
+        if: github.event_name != 'pull_request' && runner.os == 'Linux'
         run: xvfb-run -a python scripts/release.py smoke --input release-assets
       - name: Shipped native GUI smoke (Windows and macOS)
-        if: runner.os != 'Linux'
+        if: github.event_name != 'pull_request' && runner.os != 'Linux'
         run: python scripts/release.py smoke --input release-assets
       - name: Full scientific profile (manual opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.full-profile
@@ -96,6 +129,8 @@ jobs:
           name: assistant-documentation
           path: docs/_build/html
   ai-contracts:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -124,6 +159,8 @@ jobs:
           path: build/ai-contracts.xml
           if-no-files-found: warn
   frontend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -136,6 +173,8 @@ jobs:
           cache: npm
           cache-dependency-path: bridge-frontend/package-lock.json
       - run: python -m pip install '.[frontend]'
+      - name: Desktop lifecycle unit tests
+        run: node --test desktop/*.test.cjs
       - name: Frontend restart safety tests
         run: node --test bridge-frontend/tests/*.test.mjs
       - run: python scripts/build_save_bridge.py
