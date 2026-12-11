@@ -24,7 +24,7 @@ test('management subprocess transports JSON and settles after stdout closes',asy
 
 function settingsContext(overrides={}) {
  const context=vm.createContext({path,backend:async()=>({running:true}),rootRequired:()=>'/selected',managers:new Map(),startupRoots:new Set(),
-   dialog:{showMessageBox:async()=>({response:2})},win:{},state:{},saveState(){},
+   dialog:{showMessageBox:async()=>({response:2})},win:{},state:{},saveState(){},updates:{invalidate(){}},
    settingsBackend:()=>assert.fail('cancelled changes must not reach Python'),...overrides});
  vm.runInContext(source.slice(source.indexOf('async function settingsAction('),source.indexOf('function showSettings(')),context);
  return context;

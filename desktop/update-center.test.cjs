@@ -43,3 +43,16 @@ test('notification preferences do not install anything and reject malformed inpu
  await assert.rejects(service.execute('preferences',{automatic:'yes'}),/preferences/);
  await assert.rejects(service.execute('download',null),/supported/);
 });
+for(const changed of [{channel:'pinned'},{channel:'rc'},{installed:'0.9.0'},{source_change:true}])test(`changed workspace policy or restore rejects cached update: ${JSON.stringify(changed)}`,async()=>{
+ let current={package:'spectrochempy',title:'SpectroChemPy',installed:'1.4.0',channel:'stable',needs_update:true,newer_available:true,available:'1.5.0'};
+ const {service,calls}=fixture({workspaceCheck:async()=>({components:[{...current}]})});
+ await service.execute('check',{},'/one');current={...current,...changed};
+ await assert.rejects(service.execute('install-workspace',{packages:['spectrochempy']},'/one'),/may have changed/);
+ assert.deepEqual(calls,['check-app']);
+});
+test('software mutations invalidate notification cache before the next page refresh',async()=>{
+ const {service,calls}=fixture();await service.execute('check',{},'/one');service.invalidate('/one');
+ assert.equal((await service.execute('snapshot',{},'/one')).workspace,undefined);
+ await assert.rejects(service.execute('install-workspace',{packages:['spectrochempy']},'/one'),/Check this workspace/);
+ assert.deepEqual(calls,['check-app']);
+});

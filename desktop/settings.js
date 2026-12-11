@@ -143,6 +143,7 @@
     const result=await rpc(action,values);
     if(result.cancelled) return result.message;
     await refresh(); await loadOverview();
+    await window.refreshUpdates?.();
     return result.message || 'Workspace operation completed.';
   }
   async function change(action,values) {

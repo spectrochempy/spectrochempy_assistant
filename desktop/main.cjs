@@ -227,6 +227,7 @@ async function settingsAction(action, values = {}) {
   let result;
   try {result = await settingsBackend(root, action, values, saveMode);}
   catch (error) {if (action === 'startup') startupRoots.delete(root); throw error;}
+  if (['scientific','extension','plugins','connectors','ai-interface','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
     state.root = result.root; installationDestination = undefined; saveState();

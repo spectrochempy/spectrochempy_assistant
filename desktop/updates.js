@@ -35,7 +35,7 @@
     const old = new Set(selected()); choices.clear(); u('workspace-update-list').replaceChildren();
     for (const row of ws?.components || []) {
       const label=document.createElement('label'); label.className='check';
-      const eligible=row.installed && row.needs_update && row.newer_available && !row.error && ['stable','rc','latest'].includes(row.channel);
+      const eligible=row.installed && row.needs_update && row.newer_available && !row.source_change && !row.error && ['stable','rc','latest'].includes(row.channel);
       if (eligible) {
         const input=document.createElement('input'); input.type='checkbox'; input.checked=old.has(row.package);input.onchange=()=>window.updateUpdateControls(busy);
         input.setAttribute('aria-label','Update '+row.title);label.append(input);choices.set(row.package,input);

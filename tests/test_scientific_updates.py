@@ -85,6 +85,16 @@ def test_notification_checks_distinguish_newer_versions_from_source_switches(wor
     assert (workspace / core.MARKER).read_bytes() == before
 
 
+@pytest.mark.parametrize("source", ["wheel", "direct", "project", "GitHub"])
+def test_newer_pypi_release_does_not_notify_as_update_of_local_plugin(workspace, monkeypatch, source):
+    monkeypatch.setattr(updates, "published_version", lambda *args: "1.5.0")
+    checked = updates.check_updates(workspace, inventory=inventory(plugin="0.1.0", source=source))
+    row = next(item for item in checked["components"] if item["package"] == "spectrochempy-nmr")
+    assert row["needs_update"]  # Explicit source replacement remains possible in Software.
+    assert row["source_change"]
+    assert not row["newer_available"]
+
+
 def test_switching_from_wheel_to_stable_replaces_same_version(workspace, monkeypatch):
     monkeypatch.setattr(updates, "published_version", lambda *args: "0.1.0")
     checked = updates.check_updates(

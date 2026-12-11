@@ -130,6 +130,7 @@ def check_updates(root, selections=None, *, inventory=None, emit=lambda text: No
             "installed": installed.get(name),
             "channel": channel,
             "installed_revision": saved.get(name, {}).get("revision"),
+            "source_change": name in non_pypi and channel != "latest",
         }
         try:
             if channel == "latest":
@@ -156,7 +157,9 @@ def check_updates(root, selections=None, *, inventory=None, emit=lambda text: No
                     raise ValueError("Enter an exact pinned version")
                 Version(value)
                 row["version"] = value
-                row["newer_available"] = not row["installed"] or Version(value) > Version(row["installed"])
+                row["newer_available"] = not row["source_change"] and (
+                    not row["installed"] or Version(value) > Version(row["installed"])
+                )
                 row["available"] = value
                 row["needs_update"] = (
                     not row["installed"]

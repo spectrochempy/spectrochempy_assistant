@@ -6,7 +6,7 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
     const app = application.snapshot();
     const workspace = root ? workspaces.get(root) : undefined;
     return {preferences:preferences(),application:app,workspace,root:root||'',checking:Boolean(checking),
-      count:Number(Boolean(app.available))+Number((workspace?.components||[]).filter(row=>row.installed && row.needs_update && row.newer_available && !row.error && row.channel !== 'pinned').length)};
+      count:Number(Boolean(app.available))+Number((workspace?.components||[]).filter(row=>row.installed && row.needs_update && row.newer_available && !row.source_change && !row.error && row.channel !== 'pinned').length)};
   }
   async function check(root) {
     if (activeOperation) throw new Error('Wait for the requested update operation to finish.');
@@ -47,10 +47,15 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
       if (action === 'install-workspace') {
         if (!root || !Array.isArray(values.packages) || !values.packages.length || !values.packages.every(name=>typeof name === 'string')) throw new Error('Select workspace updates to install.');
         const rows = new Map((workspaces.get(root)?.components||[]).map(row=>[row.package,row]));
+        const fresh = await workspaceCheck(root);
+        workspaces.set(root,{...fresh,checked:new Date().toISOString()});
+        const current = new Map((fresh.components||[]).map(row=>[row.package,row]));
         const selections={};
         for (const name of values.packages) {
           const row=rows.get(name);
-          if (!row?.installed || !row.needs_update || !row.newer_available || row.error || !['stable','rc','latest'].includes(row.channel)) throw new Error('Check this workspace again before selecting its updates.');
+          const now=current.get(name);
+          if (!row?.installed || !row.needs_update || !row.newer_available || row.source_change || row.error || !['stable','rc','latest'].includes(row.channel) ||
+              !now?.needs_update || !now.newer_available || now.source_change || now.error || now.channel !== row.channel || now.installed !== row.installed || now.available !== row.available || now.revision !== row.revision) throw new Error('Check this workspace again before selecting its updates. Its versions, source or channel may have changed.');
           selections[name]={channel:row.channel};
         }
         const result=await workspaceInstall(selections);
@@ -60,6 +65,6 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
       throw new Error('Choose a supported update action.');
     } finally {activeOperation=false;}
   }
-  return {execute};
+  return {execute,invalidate:root=>workspaces.delete(root)};
 }
 module.exports={updateCenter};
