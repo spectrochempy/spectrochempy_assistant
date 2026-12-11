@@ -51,7 +51,7 @@ const updates = updateCenter({
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
   savePreferences:value=>{state.updatePreferences=value;saveState();},
   workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),
-  workspaceInstall:async selections=>settingsAction('scientific',{selections,automatic:(await settingsBackend(rootRequired(),'overview',{},undefined,true)).automatic}),
+  workspaceInstall:async (selections,expected)=>settingsAction('scientific',{selections,expected,automatic:(await settingsBackend(rootRequired(),'overview',{},undefined,true)).automatic}),
   confirmInstall:async()=>{
     const result=await dialog.showMessageBox(win,{type:'question',title:'Install Assistant update',message:'Open the system installer and quit Assistant?',
       detail:'The installer will ask you to complete the application update. Workspace software, studies and original data are kept. Running workspaces must first confirm saving and safe shutdown.',

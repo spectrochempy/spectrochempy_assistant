@@ -19,12 +19,12 @@ is optional.
 
 ## Download the Desktop preview
 
-| Platform | Installer asset suffix |
+| Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | `linux_amd64.deb` |
-| Windows x64 | `win_x64.exe` |
-| macOS — Apple Silicon | `mac_arm64.dmg` |
-| macOS — Intel | `mac_x64.dmg` |
+| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-alpha.2/spectrochempy_assistant_0.1.0-alpha.2_linux_amd64.deb) |
+| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-alpha.2/spectrochempy_assistant_0.1.0-alpha.2_win_x64.exe) |
+| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-alpha.2/spectrochempy_assistant_0.1.0-alpha.2_mac_arm64.dmg) |
+| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-alpha.2/spectrochempy_assistant_0.1.0-alpha.2_mac_x64.dmg) |
 
 [Download spectrochempy_assistant 0.1.0-alpha.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-alpha.2).
 Choose the asset matching your system and architecture. No existing Python or

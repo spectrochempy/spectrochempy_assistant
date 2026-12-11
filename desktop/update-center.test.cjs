@@ -56,3 +56,10 @@ test('software mutations invalidate notification cache before the next page refr
  await assert.rejects(service.execute('install-workspace',{packages:['spectrochempy']},'/one'),/Check this workspace/);
  assert.deepEqual(calls,['check-app']);
 });
+test('notification identities accompany the request through the guarded installer',async()=>{
+ let received;
+ const row={package:'spectrochempy',title:'SpectroChemPy',installed:'1.4.0',channel:'stable',needs_update:true,newer_available:true,available:'1.5.0'};
+ const {service}=fixture({workspaceCheck:async()=>({workspace_revision:'a'.repeat(64),components:[row]}),workspaceInstall:async (selections,expected)=>{received=expected;return {message:'updated'};}});
+ await service.execute('check',{},'/one');await service.execute('install-workspace',{packages:['spectrochempy']},'/one');
+ assert.deepEqual(received,{workspace_revision:'a'.repeat(64),components:{spectrochempy:{installed:'1.4.0',channel:'stable',available:'1.5.0',revision:null}}});
+});

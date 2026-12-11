@@ -116,7 +116,7 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         automatic = values.get("automatic", True)
         if not isinstance(automatic, bool) or not selections:
             raise ValueError("Select scientific components to change")
-        operation = partial(scientific_updates.update_scientific, root, selections, auto_update_latest=automatic, emit=emit)
+        operation = partial(scientific_updates.update_scientific, root, selections, auto_update_latest=automatic, expected=values.get("expected"), emit=emit)
     elif action == "extension":
         operation = partial(manage_extension, root, values.get("kind"), values.get("component"), values.get("action"), source=values.get("source") or None, emit=emit)
     elif action == "plugins":

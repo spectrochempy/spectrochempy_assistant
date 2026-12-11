@@ -58,7 +58,12 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
               !now?.needs_update || !now.newer_available || now.source_change || now.error || now.channel !== row.channel || now.installed !== row.installed || now.available !== row.available || now.revision !== row.revision) throw new Error('Check this workspace again before selecting its updates. Its versions, source or channel may have changed.');
           selections[name]={channel:row.channel};
         }
-        const result=await workspaceInstall(selections);
+        const expected={workspace_revision:fresh.workspace_revision,components:{}};
+        for (const name of Object.keys(selections)) {
+          const row=current.get(name);
+          expected.components[name]={installed:row.installed,channel:row.channel,available:row.available,revision:row.revision ?? null};
+        }
+        const result=await workspaceInstall(selections,expected);
         if (!result.cancelled) workspaces.delete(root);
         return {...snapshot(root),message:result.message};
       }

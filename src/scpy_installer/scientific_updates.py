@@ -96,6 +96,10 @@ def policies(manifest):
     return result
 
 
+def manifest_revision(manifest):
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def check_updates(root, selections=None, *, inventory=None, emit=lambda text: None):
     from packaging.version import Version
 
@@ -178,6 +182,7 @@ def check_updates(root, selections=None, *, inventory=None, emit=lambda text: No
         result = list(pool.map(lookup, choices))
     return {
         "components": result,
+        "workspace_revision": manifest_revision(manifest),
         "requested": selections or {},
         "auto_update_latest": manifest.get("auto_update_latest", True),
     }
@@ -316,7 +321,7 @@ def _build(root, name, revision, uv, runner, env, downloaded):
     }
 
 
-def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emit=print):
+def update_scientific(root, selections, *, auto_update_latest=True, expected=None, uv=None, emit=print):
     from scpy_installer.recovery import create_snapshot, restore_snapshot
     from scpy_installer.restart import running_servers
 
@@ -339,6 +344,14 @@ def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emi
     metadata_started = False
     metadata_before = {}
     try:
+        # A notification can remain pending through confirmation/save dialogs.
+        # Re-read after acquiring the same lock used by other software managers.
+        root, manifest = read_installation(root)
+        if expected is not None:
+            if not isinstance(expected, dict) or expected.get("workspace_revision") != manifest_revision(manifest):
+                raise ValueError("Workspace configuration changed. Check Updates again before installing.")
+            if not isinstance(expected.get("components"), dict) or set(expected["components"]) != set(selections):
+                raise ValueError("Check Updates again before installing these components.")
         metadata_before = {
             name: (root / name).read_bytes() if (root / name).exists() else None
             for name in (MARKER, "SOURCE.json", "requirements-installed.txt")
@@ -349,6 +362,12 @@ def update_scientific(root, selections, *, auto_update_latest=True, uv=None, emi
             runner = CommandRunner(root, emit=emit, log=log)
             inventory = inspect_extensions(root, emit=emit)
             status = check_updates(root, selections, inventory=inventory, emit=emit)
+            if expected is not None:
+                for row in status["components"]:
+                    identity = {key: row.get(key) for key in ("installed", "channel", "available", "revision")}
+                    if (identity != expected["components"].get(row["package"])
+                            or row.get("source_change") or not row.get("newer_available") or row.get("error")):
+                        raise ValueError("Workspace software or available versions changed. Check Updates again before installing.")
             failures = [row for row in status["components"] if row.get("error")]
             if failures:
                 raise ValueError("; ".join(row["title"] + ": " + row["error"] for row in failures))
