@@ -1,6 +1,6 @@
 # SpectroChemPy Assistant 0.1.0-beta.1
 
-Experimental beta candidate for interface trials. Workflow guides and agent
+First experimental beta for interface trials. Workflow guides and agent
 supervision remain under development; the beta label is not scientific validation.
 
 - Simplified study panel, with logo, data browser, guides on demand and a grouped
@@ -8,11 +8,18 @@ supervision remain under development; the beta label is not scientific validatio
 - Jupyternaut configuration is accessible independently of external connectors.
 - Compact Home with available-screen sizing, retained window dimensions and
   visible operation status/details. Progress cursors accompany long operations.
-- Offline application user guide in Home and Help; library references and
+- Offline application user guide and What's new in Home and Help; library references and
   beginner tutorials open in Lab tabs where the remote site permits embedding.
 - Updates page for application releases and selected workspace components,
   optional periodic notifications, verified application downloads and explicit
   system-installer handoff. Workspace changes retain save/cancel and restore points.
+
+- Workspaces… offers a new workspace, an existing workspace, or creation from
+  supported software/channel, scientific preference and AI settings of the current
+  workspace. Studies, measurement files and credentials are not copied; provider
+  accounts may need reconnection. Missing sources and changed previews are reported.
+- Stop JupyterLab clearly reports success, cancellation or an already stopped
+  server while keeping the workspace selected.
 
 ## Installation and limits
 
