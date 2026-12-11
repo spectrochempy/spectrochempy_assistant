@@ -13,6 +13,7 @@ from scpy_installer import core, preferences, scientific_updates
 from scpy_installer.connectors import AGENTS
 from scpy_installer.management import connector_state, inspect_extensions, normalize
 from scpy_installer.plugins import external_plugin, install_plugins
+from scpy_installer.versions import validate_selection
 
 AI_FILE = "config/jupyter-data/jupyter_ai/config.json"
 PERSONA_FILE = "config/assistant-ai.json"
@@ -86,6 +87,8 @@ def inspect_configuration(root, *, emit=lambda text: None):
         raise ValueError("The source workspace has no installed SpectroChemPy")
     Version(core_version)
     source = manifest.get("spectrochempy_source", {})
+    if not isinstance(source, dict):
+        raise ValueError("The recorded SpectroChemPy source is unrecognized")
     if "spectrochempy" not in policy and str(source.get("requirement", "")).startswith("spectrochempy=="):
         version = source["requirement"].split("==", 1)[1]
         Version(version)
@@ -94,11 +97,18 @@ def inspect_configuration(root, *, emit=lambda text: None):
     kwargs = {}
     errors = []
     scientific = {}
-    if source.get("kind") == "development":
-        path = Path(source.get("source", ""))
-        if not path.is_dir():
-            errors.append("The local SpectroChemPy source folder is unavailable.")
-        kwargs["scp_source"] = str(path)
+    # Missing metadata is supported only for legacy installations; an explicit
+    # unidentified source must never silently become a published installation.
+    if source and source.get("kind") not in ("development", "github", "published"):
+        errors.append("The recorded SpectroChemPy source is unrecognized. Repair it or create with defaults instead.")
+    elif source.get("kind") == "development":
+        raw_path = source.get("source")
+        try:
+            if not isinstance(raw_path, str) or not raw_path.strip() or not Path(raw_path).is_absolute():
+                raise ValueError()
+            kwargs["scp_source"] = str(validate_selection(source=raw_path))
+        except (ValueError, OSError):
+            errors.append("The local SpectroChemPy source folder is unavailable or invalid.")
     elif source.get("kind") == "github" and channel != "latest":
         kwargs["scp_github"] = source.get("requested_ref") or source.get("resolved_revision")
         if not kwargs["scp_github"]:

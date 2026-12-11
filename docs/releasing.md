@@ -40,14 +40,14 @@ version discovery; it is not required for GitHub releases or this prototype.
 
 Current application releases use the `spectrochempy_assistant-v` tag namespace
 and the title `spectrochempy_assistant <version>`. For this preview, the tag is
-`spectrochempy_assistant-v0.1.0-alpha.2` and the title is
-`spectrochempy_assistant 0.1.0-alpha.2`. Stay in alpha while the extension remains
-unfinished. Never rename or move an existing published tag or asset.
+`spectrochempy_assistant-v0.1.0-beta.1` and the title is
+`spectrochempy_assistant 0.1.0-beta.1`. Beta identifies the interface trial stage; guides and agent supervision
+remain experimental. Never rename or move an existing published tag or asset.
 The internal Desktop build scripts remain separate from the legacy configurator
 workflow; do not run `release.yml` to package the current application.
 
-Set `desktop/package.json` to the application version (`0.1.0-alpha.2`), and
-update `pyproject.toml` and the Sphinx version to its Python form (`0.1.0a2`).
+Set `desktop/package.json` to the application version (`0.1.0-beta.1`), and
+update `pyproject.toml` and the Sphinx version to its Python form (`0.1.0b1`).
 Add release notes below docs/releases/ and update the README and roadmap.
 Review and merge the changes through the normal tested PR flow.
 

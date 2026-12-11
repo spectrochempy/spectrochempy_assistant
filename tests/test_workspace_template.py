@@ -117,3 +117,40 @@ def test_linked_configuration_file_is_not_followed(source, tmp_path):
 def test_url_credentials_and_auth_queries_are_never_transferred():
     for url in ("https://name:secret@example.com", "https://example.com?token=secret"):
         assert templates._model_fields({"api_base": url, "api_key": "secret", "headers": {"token": "secret"}}) == {}
+
+
+@pytest.mark.parametrize("metadata", [
+    {"kind": "unsupported-vcs", "source": "https://example.invalid/custom-source"},
+    {"kind": "development"},
+    {"kind": "development", "source": ""},
+    {"kind": "development", "source": "."},
+    {"kind": "development", "source": "/nonexistent-scpy-source"},
+])
+def test_unsupported_core_source_blocks_preview_and_install_before_target_creation(source, tmp_path, monkeypatch, metadata):
+    marker = json.loads((source / core.MARKER).read_text())
+    marker["spectrochempy_source"] = metadata
+    (source / core.MARKER).write_text(json.dumps(marker))
+    preview = templates.preview(source)
+    assert preview["errors"]
+    target = tmp_path / "target"
+    def unexpected_install(*args, **kwargs):
+        pytest.fail("Invalid core source must be rejected before starting an installation")
+    monkeypatch.setattr(templates.core, "Installer", unexpected_install)
+    with pytest.raises(ValueError, match="source"):
+        templates.install(target, source, preview["revision"])
+    assert not target.exists()
+
+
+def test_development_source_requires_actual_spectrochempy_project(source, tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    marker = json.loads((source / core.MARKER).read_text())
+    marker["spectrochempy_source"] = {"kind": "development", "source": str(checkout)}
+    (source / core.MARKER).write_text(json.dumps(marker))
+    assert templates.preview(source)["errors"]
+    (checkout / "pyproject.toml").write_text('[project]\nname="another-project"\n')
+    assert templates.preview(source)["errors"]
+    (checkout / "pyproject.toml").write_text('[project]\nname="spectrochempy"\n')
+    plan = templates.inspect_configuration(source)
+    assert not plan["errors"]
+    assert plan["core"] == {"scp_source": str(checkout)}
