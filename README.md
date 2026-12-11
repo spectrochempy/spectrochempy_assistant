@@ -10,9 +10,6 @@ Optional AI connectors let you work in your preferred language.
 > Keep independent backups of studies and notebooks. Inspect scientific results;
 > an available guide or a passing interface test does not validate an analysis.
 
-This public project replaces the former standalone Assistant, preserved separately
-as `spectrochempy_assistant_archive`. The SpectroChemPy library remains independent.
-
 ## Desktop preview downloads
 
 Download the [Desktop prerelease and installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1):
