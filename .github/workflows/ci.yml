@@ -132,6 +132,40 @@ jobs:
           overwrite: true
           name: assistant-documentation
           path: docs/_build/html
+  runtime-wheels:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x86_64-apple-darwin, aarch64-apple-darwin, x86_64-pc-windows-msvc, x86_64-unknown-linux-gnu]
+        macos-version: ['']
+        include:
+          - platform: x86_64-apple-darwin
+            macos-version: '12.0'
+          - platform: x86_64-apple-darwin
+            macos-version: '27.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install .
+      - name: Resolve base and optional AI profiles without source builds
+        env:
+          MACOS_VERSION: ${{ matrix.macos-version }}
+        run: |
+          args=()
+          if [ -n "$MACOS_VERSION" ]; then args+=(--macos-version "$MACOS_VERSION"); fi
+          python scripts/check_profile_wheels.py --platform '${{ matrix.platform }}' "${args[@]}" --output build/runtime-wheels
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-wheels-${{ matrix.platform }}-${{ matrix.macos-version || 'default' }}
+          path: build/runtime-wheels
+          if-no-files-found: warn
   ai-contracts:
     needs: changes
     if: needs.changes.outputs.code == 'true'

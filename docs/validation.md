@@ -59,6 +59,25 @@ revision. Restore points are local software recovery, not data backup. Linked
 data remain writable. AI services and their account permissions are optional
 external dependencies. Colab is not configured by this prototype.
 
+Initial scientific environment installation and later installation of the AI
+interface require prebuilt wheels for runtime dependencies. The resolver can
+select an older compatible transitive dependency when its newest release has no
+wheel for the target Python/platform, rather than trying to compile it locally.
+This also applies to the x64 application running on Apple Silicon via Rosetta.
+Explicit development-source builds remain separate. This policy does not yet
+cover all subsequent plugin installations and software updates.
+
+The runtime-wheels CI job resolves the base and AI profiles for all four release
+targets without source builds. Reproduce a target check with
+`python scripts/check_profile_wheels.py --platform x86_64-apple-darwin --output build/runtime-wheels`.
+Use `--macos-version 12.0` or `--macos-version 27.0` to check wheel availability
+for an older Intel system or the version reported in the Rosetta failure;
+this does not change the application's supported macOS versions.
+These are dependency-resolution checks, not execution on macOS, Rosetta or
+Windows. A successful native installation and fresh-kernel notebook remain
+separate qualification steps. This fix requires a rebuilt installer; previously
+downloaded installers retain their original setup behavior.
+
 Windows CI has also exhibited intermittent Tcl init.tcl initialization failures
 while repeatedly creating test windows. A single-job rerun passed for an earlier
 revision; that does not establish a root cause or guarantee later runs. Keep the

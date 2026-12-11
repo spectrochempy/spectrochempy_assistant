@@ -26,6 +26,7 @@ from scpy_installer.windows_shell import batch_script
 MARKER = ".spectrochempy-workspace.json"
 KIND = "spectrochempy-workspace-prototype-v1"
 ASSETS = Path(__file__).parent / "assets"
+RUNTIME_INSTALL_OPTIONS = ["--only-binary", ":all:"]
 
 
 def default_root():
@@ -286,7 +287,8 @@ class Installer(CommandRunner):
             manifest["auto_update_latest"] = True
         requirements = base + (profile["ai"] if self.ai else [])
         self.run_command(
-            [self.uv, "--no-config", "pip", "install", "--python", python_path(self.root), *requirements], env
+            [self.uv, "--no-config", "pip", "install", *RUNTIME_INSTALL_OPTIONS,
+             "--python", python_path(self.root), *requirements], env
         )
         self.run_command([self.uv, "--no-config", "pip", "check", "--python", python_path(self.root)], env)
         ensure_save_bridge(self.root, uv=self.uv, runner=self, env=env)
@@ -457,7 +459,8 @@ def configure_existing(root, names, *, uv=None, emit=print, interface_only=False
             runner = CommandRunner(root, emit=emit, log=log)
             if not manifest.get("ai"):
                 profile = json.loads((ASSETS / "profile.json").read_text())
-                runner.run_command([executable, "--no-config", "pip", "install", "--python", python_path(root), *profile["ai"]], env)
+                runner.run_command([executable, "--no-config", "pip", "install", *RUNTIME_INSTALL_OPTIONS,
+                                    "--python", python_path(root), *profile["ai"]], env)
                 runner.run_command([executable, "--no-config", "pip", "check", "--python", python_path(root)], env)
             installed = manifest.get("connectors", [])
             if names:

@@ -21,6 +21,26 @@ from scpy_installer.core import write_launchers
 from scpy_installer.launcher import workspace_environment
 
 
+@pytest.mark.parametrize("ai", [False, True])
+def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkeypatch, ai):
+    from scpy_installer import core
+
+    calls = []
+    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv", ai=ai, shortcut=False, emit=lambda _: None)
+
+    def run(command, env, *, capture=False):
+        calls.append([str(part) for part in command])
+        return "spectrochempy==1.4.0\n" if capture else ""
+
+    monkeypatch.setattr(installer, "run_command", run)
+    monkeypatch.setattr(core, "ensure_save_bridge", lambda *a, **k: None)
+    installer.run()
+    runtime = next(command for command in calls if command[2:4] == ["pip", "install"])
+    assert runtime[runtime.index("--only-binary") + 1] == ":all:"
+    assert ("jupyter-ai[jupyternaut,rtc]==3.2.0" in runtime) is ai
+    assert json.loads((installer.root / MARKER).read_text())["status"] == "ready"
+
+
 def test_refuses_nonempty_destination_without_changes(tmp_path):
     user_file = tmp_path / "measurement.spa"
     user_file.write_bytes(b"unique measurement")
