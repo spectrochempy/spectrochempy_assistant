@@ -79,7 +79,18 @@ class StudyService:
             nmr = True
         except metadata.PackageNotFoundError:
             nmr = False
-        return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name,
+        try:
+            directory = self.workspace.parent / "connectors"
+            record = directory / "state.json"
+            if directory.is_symlink() or record.is_symlink() or record.stat().st_size > 131072:
+                raise ValueError("Connector state unavailable")
+            connectors = json.loads(record.read_text(encoding="utf-8"))
+            if not isinstance(connectors, dict) or not isinstance(connectors.get("agents"), list):
+                raise ValueError("Connector state unavailable")
+            agents = [name for name in connectors["agents"] if isinstance(name, str) and name in {"codex", "claude", "mistral", "opencode"}] if connectors.get("kind") == "spectrochempy-private-connectors-v1" and connectors.get("status") == "ready" else []
+        except (OSError, ValueError):
+            agents = []
+        return {"agents": agents, "studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name,
                 "default_data_dir": self.default_data_dir(), "workspace_path": str(self.workspace), "nmr": nmr}
 
     def create(self, values):

@@ -63,3 +63,8 @@ test('running workspace forwards the explicit manual save choice',async()=>{
    settingsBackend:async(root,action,values,saveMode)=>{assert.equal(saveMode,'manual');return {message:'complete'};}});
  assert.equal((await vm.runInContext('settingsAction("scientific", {selections:{spectrochempy:{channel:"stable"}}})',context)).message,'complete');
 });
+
+test('native Jupyternaut installation can be cancelled before any software mutation', async()=>{
+ const context=settingsContext();
+ assert.equal((await vm.runInContext('settingsAction("ai-interface", {})',context)).cancelled,true);
+});

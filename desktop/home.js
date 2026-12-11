@@ -16,6 +16,9 @@ systemTheme.addEventListener('change', applyTheme);
 applyTheme();
 
 function controls() {
+  const working = busy || resourceImporting;
+  document.documentElement.dataset.busy = String(working);
+  $('status').setAttribute?.('aria-busy', String(working));
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
   for (const id of ['start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
   $('create').disabled = busy || !(ready || galleryDraftId);
@@ -30,13 +33,14 @@ function controls() {
   $('copy-demo').hidden = !ready;
   $('resume').disabled = busy || !ready;
   window.updateSettingsControls?.(busy, ready, selectedWorkspace);
+  window.updateUpdateControls?.(busy);
 }
 
 async function perform(label, operation) {
   if (busy) return;
   busy = true;
   controls();
-  $('status').textContent = label;
+  $('status').textContent = label || 'Working…';
   try {
     const message = await operation();
     $('status').textContent = message || '';
@@ -53,6 +57,7 @@ async function refresh() {
   const state = await window.assistant.status();
   ready = state.status === 'ready';
   selectedWorkspace = Boolean(state.root);
+  window.setUpdateWorkspace?.(state.root || '');
   $('workspace').textContent = state.workspaceName || state.root || 'Choose an installed workspace to begin.';
   $('workspace').title = state.root || '';
   $('theme').value = state.theme || 'system';

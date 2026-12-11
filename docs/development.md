@@ -47,3 +47,13 @@ Node/Python programs, retain literal arguments, and are refreshed or removed
 during connector maintenance. Existing batch entry points use an explicit
 command interpreter for local checks and sign-in. Native regressions exercise
 these production paths without contacting an AI provider.
+
+## Bundled user help
+
+`docs/usage.md` is the shared source for the Sphinx user guide and the Help entry
+in JupyterLab. `python scripts/build_save_bridge.py` also generates the standalone
+`src/scpy_installer/assets/assistant-help.html` used by Desktop before any
+workspace or server exists. Commit the Markdown and rebuilt assets together.
+The HTML renderer is a pinned build dependency; normal users need neither Node
+nor a Markdown renderer. Rebuild only this HTML with `node scripts/build_user_help.mjs`
+after installing the frontend lockfile. No Assistant RTD production URL is assumed.

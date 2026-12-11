@@ -53,11 +53,12 @@ restore points do not replace backups of research data or notebooks.
 
 ## Development status
 
-The current preview is **spectrochempy_assistant 0.1.0-alpha.2**. It includes
-redesigned workspace settings and themes, gallery notebook import, an Assistant
-Home tab in JupyterLab and a compact sidebar. The extension and guided workflows
-remain under development; this is an alpha preview, not a finished scientific
-assistant.
+The next candidate is **spectrochempy_assistant 0.1.0-beta.1**, prepared for broader
+interface trials. Development sources include the simplified study panel,
+direct return to Desktop Home, offline application help and an Updates page
+for application and workspace software. This candidate is not the downloadable
+preview until its release assets have been validated and published. Guides and
+agent supervision remain experimental and require scientific review.
 
 The `main` branch can evolve beyond the downloadable preview. Published assets
 are tied to their release tag; repository documentation follows `main`. Pulling
@@ -112,6 +113,7 @@ Repository documentation follows `main`; use the downloadable preview's release
 notes for its exact feature set and qualification.
 
 - [Start here](docs/quickstart.md)
+- [Application and JupyterLab user guide](docs/usage.md)
 - [Studies and external data](docs/studies.md)
 - [Guides and AI](docs/guides-ai.md)
 - [Updates, restart and recovery](docs/management.md)

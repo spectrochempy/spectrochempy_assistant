@@ -1,6 +1,15 @@
 const { WebContentsView, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const linksFile = fs.existsSync(path.join(__dirname,'help-links.json')) ? path.join(__dirname,'help-links.json') : path.join(__dirname,'../src/scpy_installer/assets/help-links.json');
+const helpLinks = JSON.parse(fs.readFileSync(linksFile,'utf8'));
+const helpFile = fs.existsSync(path.join(__dirname,'assistant-help.html')) ? path.join(__dirname,'assistant-help.html') : path.join(__dirname,'../src/scpy_installer/assets/assistant-help.html');
 
 const resources = Object.freeze({
+  ...Object.fromEntries(helpLinks.flatMap(group => group.links.map(link => [link.id,{title:link.label,url:link.url}]))),
+  nmr: {title:'SpectroChemPy NMR documentation',url:'https://nmr.spectrochempy.fr/'},
+  assistant: {title:'SpectroChemPy Assistant user guide',url:pathToFileURL(helpFile).href},
   gallery: { title: 'Gallery examples', url: 'https://www.spectrochempy.fr/latest/gettingstarted/examples/index.html' },
   documentation: { title: 'Documentation', url: 'https://www.spectrochempy.fr/' },
   github: { title: 'GitHub', url: 'https://github.com/spectrochempy/spectrochempy' },
@@ -68,6 +77,11 @@ function resourceView(win) {
     const allowed = value => {
       try {
         const url = new URL(value);
+        if (resource === resources.assistant) {
+          const help = new URL(resources.assistant.url);
+          const included = url.protocol === 'file:' && url.pathname === help.pathname && url.host === help.host && !url.search;
+          return !url.username && !url.password && (included || docsOrigins.has(url.origin));
+        }
         return allowedOrigins.has(url.origin) && !url.username && !url.password;
       } catch {
         return false;
@@ -75,7 +89,7 @@ function resourceView(win) {
     };
     const view = new WebContentsView({
       webPreferences: {
-        partition: 'scpy-resources-' + new URL(origin).hostname,
+        partition: resource === resources.assistant ? 'scpy-help' : 'scpy-resources-' + new URL(origin).hostname,
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
@@ -224,4 +238,4 @@ function resourceView(win) {
   return { open, close, layout, navigate, captureImport };
 }
 
-module.exports = { resources, resourceView };
+module.exports = { resources, resourceView, helpLinks };

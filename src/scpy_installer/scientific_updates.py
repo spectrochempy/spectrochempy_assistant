@@ -145,6 +145,7 @@ def check_updates(root, selections=None, *, inventory=None, emit=lambda text: No
                 row["revision"] = revisions[repository]
                 row["available"] = "master @ " + row["revision"][:10]
                 row["needs_update"] = row["installed_revision"] != row["revision"]
+                row["newer_available"] = row["needs_update"]
             else:
                 value = (
                     selection.get("version")
@@ -155,6 +156,7 @@ def check_updates(root, selections=None, *, inventory=None, emit=lambda text: No
                     raise ValueError("Enter an exact pinned version")
                 Version(value)
                 row["version"] = value
+                row["newer_available"] = not row["installed"] or Version(value) > Version(row["installed"])
                 row["available"] = value
                 row["needs_update"] = (
                     not row["installed"]

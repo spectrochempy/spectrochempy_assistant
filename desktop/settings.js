@@ -23,7 +23,10 @@
     $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
     $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
     $('copy-connection').disabled = working || !available;
-    for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && button.dataset.panel !== 'workspace');
+    $('install-ai-interface').hidden = !!overview?.ai;
+    $('configure-jupyternaut').disabled = working || !available || !overview?.ai;
+    $('jupyternaut-state').textContent = overview?.ai ? 'AI interface installed. Opening settings sends no model request.' : 'The optional AI interface is not installed in this workspace.';
+    for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && !['workspace','updates'].includes(button.dataset.panel));
   };
   function screen(settings) {
     document.body.classList.toggle('settings-open',settings);
@@ -47,6 +50,7 @@
     if (name === 'preferences' && preferenceRoot !== overview?.root) {
       return perform('Reading preferences…', loadPreferences);
     }
+    if (name === 'updates') void window.refreshUpdates?.();
   }
   const actionButton = (text, callback, available=true) => {
     const button = element('button',text);
@@ -144,10 +148,11 @@
   async function change(action,values) {
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
-  window.openWorkspaceSettings = () => perform('Reading workspace settings…',async()=>{
-    await loadOverview();
+  window.openWorkspaceSettings = panel => perform('Reading workspace settings…',async()=>{
+    if (selectedWorkspace) await loadOverview();
+    else $('settings-root').textContent = 'No workspace selected';
     window.suspendHomeDialog?.();
-    screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
+    screen(true);showPanel(['agents','updates'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
   });
   window.openNewWorkspace = () => {screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();};
   window.showWorkspaceHome=()=>{screen(false);window.resumeHomeDialog?.();};
@@ -193,7 +198,9 @@
     if (await window.resumeGallerySetup?.()) {screen(false);return '';}
     await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
   });};
-  window.assistant.onSettings(()=>window.openWorkspaceSettings());
+  $('install-ai-interface').onclick=()=>change('ai-interface',{});
+  $('configure-jupyternaut').onclick=()=>perform('Opening Jupyternaut settings in JupyterLab…',()=>window.assistant.configureJupyternaut());
+  window.assistant.onSettings(panel=>window.openWorkspaceSettings(panel));
   window.assistant.onProgress(text=>{
     $('operation-log').hidden=false;
     const output=$('operation-output');output.textContent=(output.textContent+'\n'+text).slice(-60000);output.scrollTop=output.scrollHeight;

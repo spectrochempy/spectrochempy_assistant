@@ -45,3 +45,16 @@ export class StudyNavigation {
     }
   }
 }
+
+// Document restoration and a /tree/ URL handoff can finish in either order.
+// A real visible document wins; the route is only a startup fallback.
+export function studyFromStartup(studies, paths, pathname) {
+  const match = path => typeof path === 'string' && studies.find(item => path === item.folder || path.startsWith(item.folder + '/'));
+  for (const path of paths) {
+    const item = match(path);
+    if (item) return item;
+  }
+  const route = pathname.split('/tree/')[1];
+  if (!route) return undefined;
+  try {return match(decodeURIComponent(route)) || undefined;} catch {return undefined;}
+}

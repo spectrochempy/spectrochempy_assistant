@@ -74,6 +74,17 @@ def test_offline_check_is_not_reported_as_up_to_date(workspace, monkeypatch):
     assert "update check unavailable" in updates.workspace_summary(inventory(), "closed", checked)
 
 
+def test_notification_checks_distinguish_newer_versions_from_source_switches(workspace, monkeypatch):
+    before = (workspace / core.MARKER).read_bytes()
+    monkeypatch.setattr(updates, "published_version", lambda *args: "1.0.0")
+    checked = updates.check_updates(workspace, inventory=inventory(core_version="1.5.0.dev1", plugin="0.1.0"))
+    rows = {row["package"]: row for row in checked["components"]}
+    assert rows["spectrochempy"]["needs_update"]  # Explicit Software can still change channel.
+    assert not rows["spectrochempy"]["newer_available"]  # A notification must not propose a downgrade.
+    assert rows["spectrochempy-nmr"]["newer_available"]
+    assert (workspace / core.MARKER).read_bytes() == before
+
+
 def test_switching_from_wheel_to_stable_replaces_same_version(workspace, monkeypatch):
     monkeypatch.setattr(updates, "published_version", lambda *args: "0.1.0")
     checked = updates.check_updates(

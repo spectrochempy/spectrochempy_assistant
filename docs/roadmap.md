@@ -26,8 +26,9 @@ This release brings together:
   documentation, the gallery and project resources inside Desktop.
 - Import of published gallery notebooks into a new study. Outputs are cleared;
   required external data and scientific plugins must be supplied separately.
-- An Assistant Home tab within JupyterLab, offering new studies, a synthetic
-  FTIR example, the gallery and existing studies.
+- A compact study panel in JupyterLab: current study, data, collapsible guides
+  and study chat when configured; Home returns directly to Desktop welcome.
+  Jupyternaut is configurable independently of external agent connectors.
 - A compact JupyterLab sidebar enabled by default in Desktop, with native
   open-tab and running-session sections in the file browser. The full layout
   remains available through View → Compact Assistant sidebar.
@@ -46,6 +47,13 @@ Builds remain unsigned and macOS builds are not notarized. The alpha.2 release
 must record its own four-platform results; earlier checks are not a substitute.
 
 ## Priority 1: make everyday work reliable
+
+The next candidate is `0.1.0-beta.1`: a more compact study panel and Desktop
+Home, offline application help, and an Updates page separating application
+installer handoff from workspace software maintenance. Release qualification
+must still cover all four native installer targets; a local Linux trial is
+not cross-platform installation evidence. Continue work on guide qualification
+and agent supervision independently of the beta interface label.
 
 Continue qualifying installation, provider connection, study switching,
 saving, restart and software recovery on the supported platforms. Preserve

@@ -1,9 +1,15 @@
 # Studies and external data
 
 In JupyterLab, open **SpectroChemPy Assistant** from the left sidebar. Choose
-**Home** in the panel or **SpectroChemPy Assistant Home** in the **Help** menu.
-Home opens in a JupyterLab tab alongside your notebooks. It provides **New study**,
-a copy of the synthetic FTIR example, the gallery and a list of existing studies.
+an existing study to reveal its notebook. **Study notes** opens its separate
+context and history; **Browse data** reveals the data folder. **Guides & examples**
+and **Change guide…** keep reference material and occasional actions available without
+crowding the notebook. The command palette offers **New SpectroChemPy study**
+in browser-only Lab; **Change guide… → More…** also retains study tools.
+
+In Assistant Desktop, **Home** returns directly to the existing welcome screen,
+retaining the Lab view and its open documents. It does not open a second Home tab
+inside Lab. The Home button is omitted in browser-only JupyterLab.
 
 To create a study, enter a title, choose English or French, and optionally select
 an external data folder. The configurator also offers New study/Open study.
@@ -28,7 +34,7 @@ Each study lives below `workspace/studies/<name>/`:
 | `data/` | Local data or a link to the external directory |
 | `results/` | Derived outputs |
 | `guides/` | Editable guide adaptations created on request |
-| `<name>.chat` | Conversation created on demand by **Open study chat** |
+| `<name>.chat` | Conversation created on demand by **Study chat** |
 
 Selecting a study in the panel opens or activates its notebook. Other tabs and
 unsaved edits remain available. **Open notebook**, **Open study notes** and
@@ -41,7 +47,7 @@ all AI conversations. The starter is a scaffold, not an already completed analys
 
 ## A conversation for each study
 
-Click **Open study chat** to create or reopen the study's native Jupyter Chat
+Click **Study chat** to create or reopen the study's native Jupyter Chat
 document in the right sidebar, for example `studies/nmr2/nmr2.chat`. Its notebook
 is opened or revealed in the main area so you can read both at once. Each study
 starts with a distinct
@@ -141,9 +147,10 @@ external folder without a study link, the assistant can inspect the internal
 mapping and use an explicit accessible path. The notebook does not need JSON
 parsing boilerplate. Run its kernel from the study folder.
 
-**Change…** next to the dataset in **Active context** overrides automatic
+**Change…** next to the dataset in **Active context & steps** overrides automatic
 selection with an object already loaded in the kernel. It does not load data.
-**Copy study context** is available under **More…** for other AI clients; managed
+**Copy study context** is available in the command palette or under
+**Change guide… → More…** for other AI clients; managed
 study chats receive context automatically. Hover over the desktop controls for
 short explanations. Existing notebooks and their cells are never migrated or
 rewritten by this scaffold change.

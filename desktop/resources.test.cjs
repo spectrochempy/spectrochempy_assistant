@@ -41,8 +41,8 @@ test('gallery import keeps the clicked notebook across later navigation', async 
   const module = { exports: {} };
   const code = fs.readFileSync(path.join(__dirname, 'resources.cjs'), 'utf8');
   vm.runInNewContext(code, {
-    module, URL, AbortSignal, Buffer,
-    require: () => ({ WebContentsView: MockView }),
+    module, URL, AbortSignal, Buffer, __dirname,
+    require: name => name == 'electron' ? ({ WebContentsView: MockView }) : require(name),
   });
   const resources = module.exports.resourceView({
     isDestroyed: () => false,
@@ -72,4 +72,44 @@ test('gallery import keeps the clicked notebook across later navigation', async 
   const closedImport = resources.captureImport();
   resources.close();
   await assert.rejects(closedImport.download, /gallery was closed/i);
+});
+
+test('included help works without a workspace and cannot navigate to other local files', () => {
+  let contents;
+  class MockView {
+    constructor(options) {
+      assert.equal(options.webPreferences.nodeIntegration,false);
+      assert.equal(options.webPreferences.sandbox,true);
+      this.webContents=contents=new EventEmitter();
+      Object.assign(contents,{
+        url:'',loadURL:async url=>{contents.url=url;}, getURL:()=>contents.url,
+        getTitle:()=>'Assistant help',isDestroyed:()=>false,close(){},
+        setWindowOpenHandler() {}, navigationHistory:{canGoBack:()=>false},
+        session:{setPermissionRequestHandler(){},setPermissionCheckHandler(){},on(){}},
+      });
+    }
+    setVisible() {} setBounds() {}
+  }
+  const module={exports:{}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'resources.cjs'),'utf8'),{
+    module,URL,AbortSignal,Buffer,__dirname,
+    require:name=>name==='electron'?{WebContentsView:MockView}:require(name),
+  });
+  const {resources,resourceView}=module.exports;
+  const view=resourceView({isDestroyed:()=>false,getContentSize:()=>[800,600],
+    contentView:{addChildView(){},removeChildView(){}},webContents:{send(){}}});
+  view.open(resources.assistant);
+  assert.equal(new URL(contents.url).protocol,'file:');
+  for (const [url,blocked] of [
+    [resources.assistant.url+'#find-help',false],
+    ['file:///tmp/private-measurement.txt',true],
+    [resources.assistant.url+'?file=private',true],
+    ['https://www.spectrochempy.fr/',false],
+    ['https://example.com/',true],
+    ['javascript:alert(1)',true],
+  ]) {
+    let prevented=false;
+    contents.emit('will-navigate',{url,preventDefault(){prevented=true;}});
+    assert.equal(prevented,blocked,url);
+  }
 });

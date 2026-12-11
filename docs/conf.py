@@ -1,6 +1,6 @@
 project = "SpectroChemPy Assistant"
 author = "SpectroChemPy developers"
-release = "0.1.0a2"
+release = "0.1.0b1"
 extensions = ["myst_parser"]
 html_theme = "pydata_sphinx_theme"
 html_title = "SpectroChemPy Assistant"

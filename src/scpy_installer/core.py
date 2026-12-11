@@ -437,12 +437,12 @@ def uninstall(root):
     return root / "workspace"
 
 
-def configure_existing(root, names, *, uv=None, emit=print):
+def configure_existing(root, names, *, uv=None, emit=print, interface_only=False):
     root, manifest = read_installation(root)
     if manifest.get("status") != "ready":
         raise ValueError("Complete the workspace installation before adding connectors")
     names = selected_agents(names)
-    if not names:
+    if not names and not interface_only:
         raise ValueError("Select at least one connector")
     lock = root / ".connectors-install.lock"
     try:
@@ -459,14 +459,18 @@ def configure_existing(root, names, *, uv=None, emit=print):
                 profile = json.loads((ASSETS / "profile.json").read_text())
                 runner.run_command([executable, "--no-config", "pip", "install", "--python", python_path(root), *profile["ai"]], env)
                 runner.run_command([executable, "--no-config", "pip", "check", "--python", python_path(root)], env)
-            installed = install_connectors(root, names, executable, runner.run_command, env, emit)
-            backup = root / "connectors" / "start.py.before-connectors"
-            if not backup.exists():
-                shutil.copyfile(root / "start.py", backup)
+            installed = manifest.get("connectors", [])
+            if names:
+                installed = install_connectors(root, names, executable, runner.run_command, env, emit)
+                backup = root / "connectors" / "start.py.before-connectors"
+                if not backup.exists():
+                    shutil.copyfile(root / "start.py", backup)
+            if interface_only and not (root / "start.py.before-ai").exists():
+                shutil.copyfile(root / "start.py", root / "start.py.before-ai")
             shutil.copyfile(Path(__file__).parent / "launcher.py", root / "start.py")
             manifest.update({"ai": True, "connectors": installed})
             (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        emit("Connectors installed. Restart JupyterLab and open AI-CONNECTIONS.md.")
+        emit("AI interface installed. Reopen JupyterLab to configure Jupyternaut." if interface_only else "Connectors installed. Restart JupyterLab and open AI-CONNECTIONS.md.")
     finally:
         lock.rmdir()
     return root

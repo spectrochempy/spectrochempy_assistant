@@ -13,7 +13,7 @@ from scpy_installer.restart import apply_change
 from scpy_installer.desktop_backend import _session_servers
 
 READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection"}
-CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "restore"}
+CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "ai-interface", "restore"}
 ACTIONS = READ_ACTIONS | CHANGE_ACTIONS | {"preferences-save", "automatic", "login", "install", "uninstall", "startup"}
 
 
@@ -25,7 +25,7 @@ def _mapping(value):
 
 def overview(root, emit):
     root, manifest = core.read_installation(root)
-    result = {"root": str(root), "status": manifest.get("status"),
+    result = {"root": str(root), "status": manifest.get("status"), "ai": bool(manifest.get("ai")),
               "sources": scientific_updates.SOURCES, "policies": scientific_updates.policies(manifest),
               "automatic": manifest.get("auto_update_latest", True), "official": OFFICIAL,
               "agents": {key: {"label": value["label"], "guidance": GUIDANCE[key], "login_command": value["login"]} for key, value in AGENTS.items()},
@@ -124,6 +124,8 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         if not isinstance(official, list) or not isinstance(external, list) or not all(isinstance(item, str) for item in official + external):
             raise ValueError("Choose plugin names or local plugin sources")
         operation = partial(install_plugins, root, official, external, emit=emit)
+    elif action == "ai-interface":
+        operation = partial(core.configure_existing, root, [], interface_only=True, emit=emit)
     elif action == "connectors":
         names = values.get("agents", [])
         if not isinstance(names, list) or not names or not all(isinstance(name, str) and name in AGENTS for name in names):

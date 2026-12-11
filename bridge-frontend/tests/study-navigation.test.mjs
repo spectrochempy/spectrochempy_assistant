@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {StudyNavigation} from '../study-navigation.js';
+import {StudyNavigation, studyFromStartup} from '../study-navigation.js';
 const A={folder:'studies/a'}, B={folder:'studies/b'};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function fixture(visible=true) {
@@ -142,4 +142,14 @@ test('main input is restored before activating the target notebook, with navigat
   await navigation.go(B,{notebook:true});
   assert.ok(events.findIndex(e=>e[0]==='resume')<events.findIndex(e=>e[0]==='notebook'));
   assert.ok(events.findIndex(e=>e[0]==='release')>events.findIndex(e=>e[0]==='notebook'));
+});
+
+
+test('startup follows the requested study until its notebook finishes opening', () => {
+  const studies=[{folder:'studies/ir'}, {folder:'studies/nmr'}];
+  assert.equal(studyFromStartup(studies,[], '/lab/workspaces/trial/tree/studies/nmr/nmr.ipynb'), studies[1]);
+  assert.equal(studyFromStartup(studies,[], '/lab/tree/studies/nmr'), studies[1]);
+  assert.equal(studyFromStartup(studies,['studies/ir/ir.ipynb'], '/lab/tree/studies/nmr/nmr.ipynb'), studies[0]);
+  assert.equal(studyFromStartup(studies,[], '/lab/tree/studies/nmr-other/file.ipynb'), undefined);
+  assert.equal(studyFromStartup(studies,[], '/lab/tree/%broken'), undefined);
 });

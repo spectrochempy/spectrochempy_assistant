@@ -1,0 +1,12 @@
+[
+  {"label":"Complementary libraries","links":[
+    {"id":"python-docs","label":"Python documentation","url":"https://docs.python.org/3/"},
+    {"id":"numpy-docs","label":"NumPy documentation","url":"https://numpy.org/doc/stable/"},
+    {"id":"scipy-docs","label":"SciPy documentation","url":"https://docs.scipy.org/doc/scipy/"},
+    {"id":"matplotlib-docs","label":"Matplotlib documentation","url":"https://matplotlib.org/stable/users/index.html","embed":false}
+  ]},
+  {"label":"Getting started","links":[
+    {"id":"python-tutorial","label":"Python Programming and Numerical Methods","url":"https://pythonnumericalmethods.studentorg.berkeley.edu/notebooks/Index.html"},
+    {"id":"markdown-tutorial","label":"Markdown tutorial","url":"https://commonmark.org/help/tutorial/"}
+  ]}
+]

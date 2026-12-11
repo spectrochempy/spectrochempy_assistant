@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spectrochempy-assistant"
-version = "0.1.0a2"
+version = "0.1.0b1"
 description = "Local SpectroChemPy configurator, JupyterLab Assistant and scientific guides"
 requires-python = ">=3.11"
 dependencies = ["uv==0.13.13", "packaging>=24.2"]
