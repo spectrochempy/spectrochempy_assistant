@@ -1,110 +1,154 @@
 # Provisional roadmap
 
-Status: experimental prototype, 10 December 2026. Priorities may change as users
-try it. This is a working direction, not a release schedule.
+Status: experimental prototype, 11 December 2026. Priorities may change with
+user feedback. This is a working direction, not a release schedule. Planned
+features below are not promises or claims of implementation.
 
-## Already available locally
+## Available Desktop preview
 
-The configurator creates and manages private scientific workspaces, installs
-released plugins and optional AI connectors, supports explicit save/restart
-choices and local software recovery. JupyterLab offers a SpectroChemPy Assistant
-panel for studies, external data and 24 editable workflow guides. English and
-French study scaffolds are available. See [validation](validation.md) for limits.
+[Desktop 0.1.0-alpha.1](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1)
+is the downloadable preview. Installers are available for Ubuntu/Debian Linux
+x64, Windows x64, macOS Apple Silicon and macOS Intel. The official release
+notes describe the exact assets, source revision and platform checks.
 
-## Scientific sources and update tracking
+The preview embeds JupyterLab and provides studies, native study chats,
+workspace/software settings, optional AI connectors, scientific plugins,
+preferences and software restore points. The existing Assistant extension
+provides data access and editable workflow guides. Opening a study does not
+execute its notebook or send an AI message.
 
-The configurator offers Stable, RC, Latest (official master) and pinned channels
-for the core and official plugins. It records exact commits and wheel digests,
-checks compatibility without an implicit core upgrade for a plugin-only request,
-and creates a restore point before replacement. Latest tracking updates at
-configurator startup by default; open JupyterLab sessions retain the explicit
-save/restart choice. See [management](management.md) for limits and recovery.
-Custom local wheels/projects remain available through Other plugins and the
-existing source installation controls. Broader external Git sources can follow.
+Linux, Windows and Apple Silicon installation/Home/controller smoke checks ran
+in CI. The Intel DMG was built from the release commit on macOS 15.3 and checked
+after copying the app from the mounted image, including Home/logo, controller
+and disposable study creation through IPC. These checks do not qualify full
+scientific workflows, authenticated AI sessions or real downloaded-app security
+behavior. Builds remain unsigned and macOS builds are not notarized.
 
-## Continue: specialized desktop prototype
+## Newer features in main
 
-The chosen investigation direction is a SpectroChemPy Assistant application
-based on JupyterLab Desktop. A local source prototype is available, including integrated workspace settings;
-native preview installers and installed-application smoke checks are also
-delivered; see [Desktop preview installers](desktop-installers.md) and the
-[Desktop prerelease](releases/desktop-v0.1.0-alpha.1.md). Reuse the
-Python workspace manager and the existing JupyterLab extension rather than
-reimplementing installation, studies, guides or scientific processing.
+The following changes are implemented after the downloadable preview:
 
-The initial source audit targets upstream revision
-`9107ff402a715a38eb82fc04e62a8802614b0b37`:
+- Redesigned Desktop Home and integrated workspace settings, with System,
+  Light and Dark themes, recent studies and software/connector management.
+- A synthetic FTIR preview and an editable example study, plus navigation to
+  documentation, the gallery and project resources inside Desktop.
+- Import of published gallery notebooks into a new study. Outputs are cleared;
+  required external data and scientific plugins must be supplied separately.
+- An Assistant Home tab within JupyterLab, offering new studies, a synthetic
+  FTIR example, the gallery and existing studies.
+- A compact JupyterLab sidebar enabled by default in Desktop, with native
+  open-tab and running-session sections in the file browser. The full layout
+  remains available through View → Compact Assistant sidebar.
+- Release-candidate CI configured for all four native installer targets.
 
-- [WelcomeView](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/welcomeview/welcomeview.ts)
-  provides a separate welcome surface for Recent studies, Open study, New study
-  and Manage software. Keep workspace versions and update state visible there.
-- [SessionWindow](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/sessionwindow/sessionwindow.ts)
-  distinguishes owned local servers from external connections. Investigate
-  attaching the embedded Lab view to a loopback server owned by our manager;
-  present it as a local managed workspace, not a remote service.
-- The upstream [server lifecycle](https://github.com/jupyterlab/jupyterlab-desktop/blob/9107ff402a715a38eb82fc04e62a8802614b0b37/src/main/server.ts)
-  must not replace our save/detach/guarded-stop protocol. The desktop controller
-  must remain available independently of the scientific Python it updates.
+These changes are intended for a subsequent Desktop release. They are not
+included in Desktop 0.1.0-alpha.1. A source update alone does not update the
+installed application or workspace extension. See [Desktop](desktop.md),
+[studies](studies.md) and [installer qualification](desktop-installers.md) for
+current behavior and testing limits.
 
-The local Linux fixture trial already shows the welcome page, selects an
-existing managed workspace, launches through its existing Python launcher and
-opens a fixture study in embedded, multi-document JupyterLab. Reuse one managed
-server for studies in the same workspace. Keep the current configurator usable.
-Use a distinct application identity and profile from standard JupyterLab Desktop;
-retain upstream licensing and keep server tokens out of displayed history/logs.
-Expose narrow typed desktop actions rather than arbitrary shell execution.
+## Priority 1: make everyday work reliable
 
-Keep these boundaries checked as the native client evolves:
+Continue qualifying installation, provider connection, study switching,
+saving, restart and software recovery on the supported platforms. Preserve
+notebooks, notes, original data, chat history and unsent drafts. Keep the
+explicit Save and continue / I have saved - continue / Cancel choices;
+returning Home must not stop a working server implicitly.
 
-1. The welcome page works with the scientific environment stopped or unavailable.
-2. Opening and reopening a study preserves notebook, notes, active guides,
-   selected source, native chat history and unsent input, without submitting AI
-   requests. Resolve document paths from study metadata.
-3. Closing, switching or maintaining a session preserves the explicit
-   save/manual/cancel choice and the existing browser handover protections.
-   Returning home does not implicitly terminate the workspace server.
-4. An update and recovery in a disposable workspace leave the welcome page
-   usable and preserve study documents and original data.
+The application and its scientific environments remain separate. The existing
+manager supports independent Stable, RC, Latest and pinned scientific sources,
+compatibility checks and local restore points. Improve interrupted-update
+recovery and reproducible environment locking; qualify actual package
+replacement/rollback in the embedded client rather than inferring it from
+controller or UI smoke checks. Keep Home usable when a scientific environment
+is stopped or unavailable. See [management](management.md).
 
-Source inspection alone does not establish runtime compatibility. Linux embedded
-authentication, extension loading, orderly chat/draft restoration and basic
-lifecycle boundaries have local fixture evidence in [Desktop](desktop.md).
-Actual package replacement/rollback in the embedded client remains unqualified.
-Linux x64 sandbox-enabled `.deb`, Windows x64 NSIS and macOS ARM64 DMG
-installation/Home/controller smoke passed; full embedded scientific/chat
-lifecycle on macOS/Windows, signing, real downloaded-app security and the ongoing
-cost of maintaining upstream adaptations remain decision gates.
+For AI, distinguish installed connector, authenticated provider, selected
+agent/model and a successful message. Selection persistence already remembers
+the last explicitly chosen persona for later chats, without replacing an open
+chat's explicit choice or silently switching providers. Qualify real
+Codex/Claude/Mistral/OpenCode sessions separately from offline fixtures. The
+small local-model experiment remains withdrawn; no model download is planned.
 
-JupyterLab panel organization is the next interface workstream, preserving its
-study/data/guide/chat contracts. A separate deferred Desktop welcome redesign
-will add System/Light/Dark themes, Recent studies and local/offline Help plus
-optional News/documentation links. The current product does not already
-implement that redesign.
+Acceptance: representative study and maintenance journeys succeed with recorded
+platforms and versions; cancelled or failed actions preserve user work and show
+an actionable recovery path. Crash/power-loss recovery, multiple browser clients
+and password-authenticated servers require their own checks.
 
-## Continue: choose AI once
+## Priority 2: simplify guided analysis
 
-The small local-model experiment has been withdrawn after user trials. Use the
-existing AI connectors instead; no local model is offered or downloaded.
+The current catalogue contains 24 editable General, NMR and IRIS guides. Source
+checks and availability do not make all of them scientifically qualified.
+Existing editable steps, active-guide context and study adaptations provide a
+basis for a smaller initial user experience; this simplification is planned.
 
-The native-chat adapter now remembers the last explicitly chosen persona for
-later chats and reloads, retaining each open chat's choice and exposing a missing
-persona without fallback. Model and contributed agent controls stay available.
-This is selection persistence, not a provider authentication check. Qualify real
-Codex/Claude/Mistral/OpenCode sessions separately from the offline UI fixtures.
+- Keep free-form requests available without requiring a guide choice.
+- Offer a small set of tested workflows prominently and make other guides
+  accessible with an explicit experimental status.
+- Allow entry at a relevant step, reusing verified notebook/kernel objects
+  rather than repeating an entire workflow.
+- For 1D NMR, start with opening data, inspecting the dataset/FID, plotting,
+  transforming and phasing. Add further steps as evidence supports them.
+- Record qualification against concrete inputs, package versions and guide
+  revisions, not a universal “validated NMR” label.
 
-## Continue: scientific and platform qualification
+Acceptance: a user can identify the intended step, its prerequisites and known
+limits, continue an existing notebook and retain their adapted guide when the
+catalogue changes. Guide selection never executes an analysis by itself.
 
-Execute representative general/NMR/IRIS guides against recorded package and
-data versions, compare raw and processed results, preserve data and qualify
-limitations. Test real coding-agent notebook creation in separate FR/EN sessions.
-Keep native Linux/Windows/macOS CI green, then qualify real-user downloaded
-installation and embedded scientific workflows on each platform.
-Add reproducible environment locking and improve interrupted-update recovery.
+## Priority 3: improve from real use
 
-## Later: documentation
+Plan an optional local feedback mechanism attached to an intervention or guide
+step: “Works as expected” or “Report or correct a problem”, with an optional
+comment. Associate feedback with guide revision, step, package versions and
+available execution errors. Let an agent propose recording a correction from
+the conversation, with user confirmation.
 
-The active interface direction is the Desktop application with embedded
-JupyterLab. A separate editor integration is outside the active roadmap.
-Prepare RTD previews and navigation with the main SpectroChemPy documentation,
-then publish only after maintainer approval. Colab remains a separate future
-investigation.
+Keep technical execution separate from scientific satisfaction. Retain feedback
+locally with a reviewable export; do not automatically transmit study data,
+conversations or credentials. Feedback should inform proposed guide changes,
+not rewrite shared instructions automatically or be described as model training.
+
+Acceptance: feedback can be reviewed and exported with its context, without
+forcing users to prepare a separate audit or include private study content.
+This feedback interface is planned, not currently delivered.
+
+## Priority 4: expand scientific coverage progressively
+
+Use relevant gallery examples as starting points and adapt them to the selected
+data and objective. Add missing methods or guidance only when the need is clear.
+Qualify representative spectroscopy and 1D NMR workflows first, then extend to
+other NMR and IRIS applications as evidence becomes available.
+
+For each candidate workflow, record input provenance, guide/package revisions,
+executed notebook, scientific review and limitations. Preserve raw and
+intermediate data needed for comparison. Where useful, use fresh agent sessions
+and French/English requests, followed by independent review. An executed
+notebook, solver convergence or passing CI alone is not scientific acceptance.
+
+Acceptance: user-facing qualification identifies the cases actually exercised
+and the unresolved assumptions. Unsuccessful trials remain evidence for improving
+the workflow; they are not relabeled as scientific successes.
+
+## Priority 5: distribution and documentation
+
+Prepare subsequent Desktop previews containing the newer main features, with
+native builds and installed-application checks on Linux x64, Windows x64,
+macOS ARM64 and macOS Intel. Investigate signing/notarization, native application
+identity and real-user downloaded installation behavior. Application updates
+remain separate from scientific-workspace updates.
+
+Keep the README, release notes and documentation explicit about released versus
+main-only behavior. Connect user documentation and RTD navigation with the main
+SpectroChemPy documentation, and add screenshots for the supported journeys.
+
+Acceptance: each release identifies its source, assets, checks and remaining
+limits; users can choose the right installer and find instructions matching it.
+A green build does not claim complete scientific or provider qualification.
+
+## Outside the active roadmap
+
+The active interface is the Desktop application with embedded JupyterLab and
+the shared Assistant extension. A separate editor integration is outside the
+active roadmap. Colab remains a separate future investigation. No PyPI
+publication is configured or required to distribute the native previews.
