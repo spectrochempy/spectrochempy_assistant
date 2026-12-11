@@ -6,6 +6,7 @@
   preparation command for standard JupyterLab and JupyterLab Desktop, without
   the Assistant application. See [independent installation](../extension.md)
   for environment selection and the separate optional AI/MCP configuration.
+  ([PR #26](https://github.com/spectrochempy/spectrochempy_assistant/pull/26))
 
 ## Fixes
 
