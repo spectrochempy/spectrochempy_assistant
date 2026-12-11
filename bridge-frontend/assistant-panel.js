@@ -213,6 +213,7 @@ export const assistantPlugin = {
     const moreLabel = element('summary', '', 'More…');
     moreLabel.title = 'Additional study actions for use with other AI clients.';
     more.append(moreLabel, open, controls, setupChat, copyContext);
+    if (!desktop) panel.node.insertBefore(controls, label);
     for (const [button, hint] of [
       [create, 'Create a study with a minimal notebook and separate study notes.'],
       [refresh, 'Refresh the study list without changing notebooks or data.'],
@@ -402,7 +403,7 @@ export const assistantPlugin = {
       if (app.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) {
         await app.commands.execute('@jupyter-ai/jupyternaut:open-settings');
       } else {
-        await showDialog({title:'AI settings', body:'Install the optional AI interface or external connectors from Assistant Home → Settings → AI connectors. Your notebook remains usable without AI.', buttons:[Dialog.okButton()]});
+        await app.commands.execute('scpy-assistant:extension-help');
       }
     });
     window.addEventListener('focus', () => {void updateAI().then(render);});

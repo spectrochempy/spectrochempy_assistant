@@ -1,5 +1,12 @@
 # Unreleased
 
+## Additions
+
+- An experimental independent wheel supplies the study panel, guides and project
+  preparation command for standard JupyterLab and JupyterLab Desktop, without
+  the Assistant application. See [independent installation](../extension.md)
+  for environment selection and the separate optional AI/MCP configuration.
+
 ## Fixes
 
 - Scientific workspace installation and subsequent addition of the AI interface

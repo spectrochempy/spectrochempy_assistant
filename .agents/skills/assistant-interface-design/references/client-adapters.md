@@ -61,6 +61,12 @@ preferences distinct from the existing automatic Latest startup policy.
 
 ## JupyterLab (implemented)
 
+In standard JupyterLab and JupyterLab Desktop, expose New study and Refresh
+directly in the panel: these clients have no Assistant application Home screen.
+The specialized Assistant Desktop keeps its existing Home and secondary actions.
+Without the optional Jupyternaut interface, Configure AI opens the bundled
+independent-installation guide rather than referring to an unavailable Home.
+
 Sources: bridge-frontend/assistant-panel.js, assistant-panel.css, index.js;
 backend assistant_service.py, guide_service.py and the save bridge. Respect the
 JupyterLab document manager, rendering and command APIs. Keep untrusted guide

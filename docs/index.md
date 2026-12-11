@@ -11,6 +11,7 @@ Nothing here requires an AI account to install or use SpectroChemPy.
 :maxdepth: 2
 
 quickstart
+extension
 usage
 whatsnew
 studies
