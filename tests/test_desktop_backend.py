@@ -313,3 +313,11 @@ def test_recovery_probe_distinguishes_pending_complete_missing_without_exporting
         desktop_backend.recovery_state(workspace, key)
     with pytest.raises(core.DesktopCompatibilityError, match='Invalid draft'):
         desktop_backend.recovery_state(workspace, '../outside')
+
+
+def test_open_settings_without_a_study_reuses_server_without_creating_files(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "token": "private"}])
+    monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must reuse live server"))
+    result = desktop_backend.open_study(workspace)
+    assert result["notebook"] is None and result["study"] is None
+    assert not list((workspace / "workspace").iterdir())

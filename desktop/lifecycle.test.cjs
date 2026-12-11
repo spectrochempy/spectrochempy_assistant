@@ -149,6 +149,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
     require: module => module.includes('labview') ? { LabView: FakeLabView } : { SessionConfig: { createRemote: url => ({ url: new URL(url) }) } },
+    installDesktopNavigation: require('./lab-navigation.cjs').installDesktopNavigation,
     loadLab, withTimeout, setTimeout, showHome() {}, showLab() {}
   });
   vm.runInContext(source, context);
@@ -161,6 +162,15 @@ test('openStudy refreshes a failed view connection after server token replacemen
   assert.deepEqual(loadedTokens, ['token1', 'token2']);
   assert.equal(userAgent, 'Electron fixture SpectroChemPyAssistantDesktop/1');
   assert.equal(context.sessions.size, 1);
+  const retained = context.sessions.get('/fixture');
+  context.active = retained; context.busy = false;
+  let returnedHome = 0; context.showHome = () => returnedHome++;
+  contents.getURL = () => 'http://127.0.0.1:9123/lab/tree/studies/example/example.ipynb';
+  let prevented = false;
+  contents.emit('will-navigate', {url:'http://127.0.0.1:9123/scpy-assistant/desktop/home',preventDefault(){prevented=true;}});
+  assert.equal(prevented,true); assert.equal(returnedHome,1);
+  assert.equal(context.sessions.get('/fixture'), retained);
+  assert.equal(loadedTokens.length,2);
 });
 
 
@@ -168,8 +178,8 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const handlers = {};
   let errors = 0;
-  const context = vm.createContext({busy:false, allowClose:false, sessions:new Map(),
-    win:{on:(name, callback)=>{handlers[name]=callback;}, isDestroyed:()=>false, close:()=>handlers.close({preventDefault(){}})},
+  const context = vm.createContext({busy:false, allowClose:false, sessions:new Map(), state:{}, saveState(){},
+    win:{getNormalBounds:()=>({x:10,y:20,width:1000,height:750}),on:(name, callback)=>{handlers[name]=callback;}, isDestroyed:()=>false, close:()=>handlers.close({preventDefault(){}})},
     app:{on:(name, callback)=>{handlers[name]=callback;}},
     dialog:{showErrorBox:()=>{errors++;}}});
   vm.runInContext(source.slice(source.indexOf("  win.on('close'"), source.indexOf("  register('scpy:status'")), context);
@@ -192,4 +202,25 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   assert.equal(errors, Number(fails));
   await vm.runInContext('invoke(()=>Promise.resolve())', context);
   assert.equal(context.busy, false);
+});
+
+test('Jupyternaut settings reuse the retained Lab without creating or changing the study', async () => {
+  const commands=[];
+  const renderer=vm.createContext({window:{jupyterapp:{restored:Promise.resolve(),shell:{activateById(){}},commands:{
+    hasCommand:()=>true,execute:async id=>{commands.push(id);}
+  }}}});
+  const lab={view:{webContents:{executeJavaScript:code=>Promise.resolve(vm.runInContext(code,renderer))}}};
+  let backendAction;
+  const context=vm.createContext({managers:new Map(),navigation:0,crypto:require('node:crypto'),URL,
+    rootRequired:()=>'/fixture',backend:async action=>{backendAction=action;return {url:'http://127.0.0.1:9123/lab',port:9123};},
+    state:{ports:{},lastStudies:{'/fixture':'existing'},recentStudies:{},recoveries:{},chatDocuments:{}},saveState(){},
+    sessions:new Map([['/fixture',lab]]),failedLoads:new Set(),withTimeout,setTimeout,showHome(){},showLab(){}
+  });
+  const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
+  vm.runInContext(main.slice(main.indexOf('async function openStudy('),main.indexOf('async function stopRoots(')),context);
+  assert.equal(await vm.runInContext('openStudy(null,true)',context),'');
+  assert.equal(backendAction,'open-lab');
+  assert.deepEqual(commands,['scpy-assistant:ready','@jupyter-ai/jupyternaut:open-settings']);
+  assert.equal(context.state.lastStudies['/fixture'],'existing');
+  assert.deepEqual(Object.keys(context.state.recentStudies),[]);
 });

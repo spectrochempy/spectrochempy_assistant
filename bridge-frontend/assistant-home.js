@@ -1,5 +1,9 @@
 import { IFrame, MainAreaWidget } from '@jupyterlab/apputils';
-import { Widget } from '@lumino/widgets';
+import { Widget, Menu } from '@lumino/widgets';
+import helpLinks from '../src/scpy_installer/assets/help-links.json';
+import {MimeModel} from '@jupyterlab/rendermime';
+import usage from '../docs/usage.md';
+import whatsnew from '../docs/whatsnew.md';
 
 export function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -19,7 +23,54 @@ const resources = [
   ['nmr-issues', 'Report a SpectroChemPy NMR issue', 'https://github.com/spectrochempy/spectrochempy_nmr/issues'],
 ];
 
-export function addAssistantResources(app, menu, homeCommand, hasNmr) {
+export function addAssistantResources(app, menu, homeCommand, hasNmr, rendermime) {
+  const helpCommand = 'scpy-assistant:help';
+  const whatsNewCommand = 'scpy-assistant:whats-new';
+  for (const [command, label, title, markdown] of [[helpCommand,'SpectroChemPy Assistant user guide','Assistant user guide',usage],[whatsNewCommand,"What's new in Assistant","What's new",whatsnew]]) {
+  app.commands.addCommand(command, {
+    label,
+    execute: async () => {
+      let tab = [...app.shell.widgets('main')].find(widget => widget.id === command);
+      if (!tab) {
+        const content = new Widget({node:element('section','scpy-assistant-user-guide')});
+        const renderer = rendermime.createRenderer('text/markdown');
+        content.node.appendChild(renderer.node);
+        content.disposed.connect(() => renderer.dispose());
+        tab = new MainAreaWidget({content}); tab.id = command;
+        tab.title.label = title;
+        app.shell.add(tab,'main');
+        await renderer.renderModel(new MimeModel({data:{'text/markdown':markdown},trusted:false}));
+      }
+      app.shell.activateById(tab.id);
+    },
+  });
+  }
+  // Use one reusable Lab tab per reference; external browsing stays explicit.
+  function openDocumentation(command, label, url, embed = true) {
+    let tab = [...app.shell.widgets('main')].find(widget => widget.id === command);
+    if (!tab) {
+      const content = new Widget();
+      content.addClass('scpy-resource-page');
+      const link = element('a', '', 'Open in browser');
+      link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      content.node.appendChild(link);
+      if (embed) {
+        const frame = new IFrame({sandbox: ['allow-scripts', 'allow-downloads'], referrerPolicy: 'no-referrer'});
+        frame.url = url;
+        frame.node.querySelector('iframe').title = label;
+        content.node.appendChild(frame.node);
+        content.disposed.connect(() => frame.dispose());
+      } else {
+        content.node.appendChild(element('p', '',
+          'This website prevents display inside JupyterLab. In Assistant Desktop, use the application window’s Help → Complementary libraries → ' + label + ' menu to read it inside the application, or choose Open in browser above.'));
+      }
+      tab = new MainAreaWidget({content});
+      tab.id = command;
+      tab.title.label = label;
+      app.shell.add(tab, 'main');
+    }
+    app.shell.activateById(tab.id);
+  }
   const entries = resources.map(([id, label, url, embed]) => {
     const command = 'scpy-assistant:resource-' + id;
     app.commands.addCommand(command, {
@@ -30,28 +81,22 @@ export function addAssistantResources(app, menu, homeCommand, hasNmr) {
           window.open(url, '_blank', 'noopener,noreferrer');
           return;
         }
-        let tab = [...app.shell.widgets('main')].find(widget => widget.id === command);
-        if (!tab) {
-          const content = new Widget();
-          content.addClass('scpy-resource-page');
-          const frame = new IFrame({sandbox: ['allow-scripts', 'allow-downloads'], referrerPolicy: 'no-referrer'});
-          frame.url = url;
-          frame.node.querySelector('iframe').title = label;
-          const link = element('a', '', 'Open in browser');
-          link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-          content.node.append(link, frame.node);
-          content.disposed.connect(() => frame.dispose());
-          tab = new MainAreaWidget({content});
-          tab.id = command;
-          tab.title.label = label;
-          app.shell.add(tab, 'main');
-        }
-        app.shell.activateById(tab.id);
+        openDocumentation(command, label, url);
       },
     });
     return {command};
   });
-  menu?.helpMenu.addGroup([{command: homeCommand}, ...entries], 80);
+  menu?.helpMenu.addGroup([{command: helpCommand}, {command: whatsNewCommand}, {command: homeCommand}, ...entries], 80);
+  const groups = helpLinks.map(group => {
+    const submenu = new Menu({commands:app.commands}); submenu.title.label = group.label;
+    for (const link of group.links) {
+      const command = 'scpy-assistant:resource-' + link.id;
+      app.commands.addCommand(command, {label:link.label, execute:() => openDocumentation(command, link.label, link.url, link.embed !== false)});
+      submenu.addItem({command});
+    }
+    return {type:'submenu',submenu};
+  });
+  menu?.helpMenu.addGroup(groups,90);
 }
 
 export function createAssistantHome({create, demo, gallery, openStudy}) {

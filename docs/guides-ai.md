@@ -2,9 +2,10 @@
 
 ## Activate complementary guides
 
-Open the **Guides** tab in the SpectroChemPy Assistant panel. Select General,
+Expand **Guides & examples** in the SpectroChemPy Assistant panel, then click
+**Change guide…**. In the dialog, select General,
 NMR or IRIS, choose a guide and click **Use as context**. Activate several guides
-for successive operations. The **Active context** section lists them in order.
+for successive operations. The dialog’s **Active context & steps** section lists them in order.
 Expand a guide to edit, add, remove, reorder or disable its treatment steps.
 Active guides, their order, edited/enabled steps and the selected source are saved
 automatically in `assistant-context.local.json` inside the study. They are restored
@@ -33,7 +34,7 @@ opening a dialog or choosing one arbitrarily. The agent asks only if the request
 computation requires a choice that cannot safely be inferred. Explanations and API
 questions do not require a dataset choice.
 A folder can match several acquisitions or a series. If none match, the source
-is supplied as data to load. **Change…** in **Active context** remains available for an explicit
+is supplied as data to load. **Change…** in **Active context & steps** remains available for an explicit
 choice through a dialog, including readers that do not retain source paths. Choices are invalidated
 when the source, kernel or live object changes.
 
@@ -129,3 +130,21 @@ to apply the connection configuration. Already running agent sessions retain
 their original tools; refresh the agent session after reopening. If tools remain
 unavailable, inspect `logs/jupyter.log` for MCP startup/connection errors rather
 than changing the notebook or repeating a scientific treatment.
+
+## AI settings and a compact panel
+
+**Configure AI…** in the panel footer (or in the **Study chat** menu) opens **Home → Settings → AI connectors** in
+Desktop. The Jupyternaut section installs the optional AI interface separately
+from external agent connectors and opens its native settings in Lab, even before
+a first study exists. Configure the provider/model there; an external connector
+is not required. In browser-only Lab, **Configure AI…** opens the same native
+Jupyternaut settings when installed. No model request is sent by these actions.
+
+The **Study chat** menu in the panel footer appears when an external connector is installed,
+Jupyternaut has model configuration, or an AI persona was explicitly remembered.
+This is not an authentication or inference check. Select the intended persona and
+model in chat before sending. With an unconfigured AI interface, settings remain
+available without a prominent empty chat button. The command palette’s **Set up study chat** action
+opens the native persona/model picker explicitly when you need to choose a
+built-in Jupyternaut model for the first time. **Study chat → Hide side panel** collapses the
+right sidebar without discarding its conversation or unsent draft.

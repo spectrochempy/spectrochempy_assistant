@@ -311,3 +311,18 @@ def test_installed_public_default_datadir_is_exposed_without_overriding_studies(
     before = (service.workspace / study["folder"] / "config.local.json").read_bytes()
     assert service.list()["default_data_dir"] == "/example/scp-data"
     assert (service.workspace / study["folder"] / "config.local.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("value,expected", [
+    ({"kind": "spectrochempy-private-connectors-v1", "status": "ready", "agents": ["codex", "unknown", {}], "secret": "never-export"}, ["codex"]),
+    ({"kind": "spectrochempy-private-connectors-v1", "status": "failed", "agents": ["codex"]}, []),
+    ([], []),
+    ({"agents": "codex"}, []),
+])
+def test_panel_reports_installed_agents_without_secrets_or_authentication_claims(service, value, expected):
+    directory = service.workspace.parent / "connectors"
+    directory.mkdir()
+    (directory / "state.json").write_text(json.dumps(value))
+    result = service.list()
+    assert result["agents"] == expected
+    assert "never-export" not in json.dumps(result)

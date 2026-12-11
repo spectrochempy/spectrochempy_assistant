@@ -33,6 +33,32 @@ native regressions for the actual invocation and representative paths when
 changing these boundaries. Current Windows limitations are recorded in the PR
 checks and docs/validation.md.
 
+## Shared user help
+
+Keep scientific documentation links and the Assistant user guide accessible in
+Help in Lab and Desktop, including before a workspace is configured in Desktop.
+Use `docs/usage.md` as the shared source; rebuild its standalone HTML and prebuilt
+Lab assets after edits. Local help must not depend on a future RTD deployment.
+Keep its direct Home entry in the existing Help & resources card. Group external
+library references after SpectroChemPy links; distinguish official Python docs
+from a beginner course. In Lab, documentation and tutorial menu entries open
+in a reusable Lab tab, with external browsing offered as an explicit fallback. The selected beginner resource is Berkeley's Python
+Programming and Numerical Methods; do not ask users to reinstall Python to use it.
+
+Long operations show a progress cursor and a visible status message, restored
+after success, cancellation and failure. Waiting for a user's dialog response is
+not a busy operation. Respect reduced-motion preferences for activity indicators.
+
+Updates separate the application from the selected scientific workspace.
+Notification checks are read-only and independently report connection/access
+failures; a failed check is not an up-to-date result. Installation is explicit.
+Application installer handoff uses only the official matching release asset,
+checks its checksum, and retains save/cancel before quitting. Do not request or
+persist GitHub credentials in the renderer. Workspace updates reuse their
+existing channel, confirmation and restore-point services; never advertise a
+downgrade or a pinned/source switch as a newer version. Keep notification
+preferences distinct from the existing automatic Latest startup policy.
+
 ## JupyterLab (implemented)
 
 Sources: bridge-frontend/assistant-panel.js, assistant-panel.css, index.js;
@@ -42,6 +68,38 @@ Markdown untrusted. File-changing server requests retain authentication and
 workspace/study path validation.
 
 Fit the narrow sidebar rather than copying the desktop configurator into it.
+Keep the validated Desktop welcome screen unchanged unless explicitly requested.
+The December trial authorizes a focused Home adjustment: Start above Recent
+studies on the left, Help and workspace controls on the right, with a persistent
+bottom area for operation status/details. Preserve branding and existing actions.
+Prefer useful available-screen sizing on first launch, restore user dimensions
+on normal close, and keep the window on-screen after display changes. Verify
+long study lists and the expanded operation log at small sizes.
+Workspaces… groups new/default, existing and reuse-current-configuration choices.
+Do not hide creation when an environment is selected. Reuse reinstalls software
+with the selected channels; it does not clone env/, studies, conversations,
+runtime credentials or server configuration. Show a source revision/preview and
+reject changed/unreproducible inputs before installing into a separate new folder.
+Copy only recognized non-secret AI settings and keep account reconnection explicit.
+Stop JupyterLab is server lifecycle, not deselecting a workspace. Preserve its
+completed/already-stopped/cancelled result through any queued automatic refresh.
+Panel Home returns to that retained Desktop screen, without another Home tab
+in Lab; omit it in browser-only Lab. Keep studies, notes and Browse data visible,
+with guides and occasional actions under collapsible sections. AI settings must
+expose native Jupyternaut configuration without requiring an external connector.
+Retain the SpectroChemPy logo next to Study as the extension’s identity.
+Match the approved panel mockup’s composition: plain data name and metadata,
+compact guide summary with the catalogue/editor on demand, and the AI block at
+the bottom with one Study chat menu. Do not scatter its hide/settings controls
+as permanent buttons. Compare the rendered panel with the approved mockup;
+passing behavioral tests is not visual acceptance. Use a fresh Lab layout when
+checking initial sizing, and also preserve existing user layouts.
+Give the primary file listing useful height. Secondary Files sections start
+collapsed, but preserve user expansions during the session. Label the native
+Workspaces section JupyterLab layout without changing its identifier or confusing
+it with the installed scientific workspace.
+Do not present an installed interface as an authenticated connection or fill the
+panel with empty chat controls. Retain access to settings before a first study.
 Selecting a study opens or reveals its notebook; changing the active study
 document updates the selector without reopening another document. On a study
 change, close other-study document tabs after an explicit Save and switch / Keep

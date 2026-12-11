@@ -12,8 +12,8 @@ from scpy_installer.plugins import OFFICIAL, install_plugins
 from scpy_installer.restart import apply_change
 from scpy_installer.desktop_backend import _session_servers
 
-READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection"}
-CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "restore"}
+READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection", "workspace-template"}
+CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "ai-interface", "restore"}
 ACTIONS = READ_ACTIONS | CHANGE_ACTIONS | {"preferences-save", "automatic", "login", "install", "uninstall", "startup"}
 
 
@@ -25,7 +25,7 @@ def _mapping(value):
 
 def overview(root, emit):
     root, manifest = core.read_installation(root)
-    result = {"root": str(root), "status": manifest.get("status"),
+    result = {"root": str(root), "status": manifest.get("status"), "ai": bool(manifest.get("ai")),
               "sources": scientific_updates.SOURCES, "policies": scientific_updates.policies(manifest),
               "automatic": manifest.get("auto_update_latest", True), "official": OFFICIAL,
               "agents": {key: {"label": value["label"], "guidance": GUIDANCE[key], "login_command": value["login"]} for key, value in AGENTS.items()},
@@ -49,6 +49,12 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
     values = _mapping(values if values is not None else {})
     root = Path(root)
     if action == "install":
+        if not isinstance(values.get("use_current_config", False), bool):
+            raise ValueError("Choose a workspace configuration")
+        if values.get("use_current_config"):
+            from scpy_installer.workspace_template import install
+            result = install(root, values.get("template_source"), values.get("template_revision"), shortcut=values.get("shortcut", False), emit=emit)
+            return {"root": str(result)}
         channel = values.get("channel", "stable")
         if channel not in {"stable", "rc", "latest", "pinned", "source", "github"}:
             raise ValueError("Choose a supported SpectroChemPy source")
@@ -64,6 +70,9 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
     root, manifest = core.read_installation(root)
     if action == "overview":
         return overview(root, emit)
+    if action == "workspace-template":
+        from scpy_installer.workspace_template import preview
+        return preview(root, emit=emit)
     if action == "preferences":
         return preferences.read_preferences(root)
     if action == "preferences-save":
@@ -116,7 +125,7 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         automatic = values.get("automatic", True)
         if not isinstance(automatic, bool) or not selections:
             raise ValueError("Select scientific components to change")
-        operation = partial(scientific_updates.update_scientific, root, selections, auto_update_latest=automatic, emit=emit)
+        operation = partial(scientific_updates.update_scientific, root, selections, auto_update_latest=automatic, expected=values.get("expected"), emit=emit)
     elif action == "extension":
         operation = partial(manage_extension, root, values.get("kind"), values.get("component"), values.get("action"), source=values.get("source") or None, emit=emit)
     elif action == "plugins":
@@ -124,6 +133,8 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         if not isinstance(official, list) or not isinstance(external, list) or not all(isinstance(item, str) for item in official + external):
             raise ValueError("Choose plugin names or local plugin sources")
         operation = partial(install_plugins, root, official, external, emit=emit)
+    elif action == "ai-interface":
+        operation = partial(core.configure_existing, root, [], interface_only=True, emit=emit)
     elif action == "connectors":
         names = values.get("agents", [])
         if not isinstance(names, list) or not names or not all(isinstance(name, str) and name in AGENTS for name in names):

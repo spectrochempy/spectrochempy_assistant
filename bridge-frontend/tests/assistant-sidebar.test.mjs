@@ -63,3 +63,37 @@ test('compact mode keeps late sessions and native running-panel activation in Fi
   assert.deepEqual(browser.sections, []);
   assert.deepEqual(sections.map(section => section.widget), [kernels, terminals]);
 });
+
+test('Files retains the height while secondary sections collapse once; native layout IDs stay unchanged', async () => {
+  const runningId='@jupyterlab/running-extension:running-sessions';
+  const browserId='@jupyterlab/filebrowser-extension:default-file-browser';
+  const classes=new Set();
+  const makeWidget=id=>({id,title:{label:id},isHidden:false,addClass(name){this.className=name;}});
+  const files=makeWidget('Files'), layouts=makeWidget('Workspaces'), kernels=makeWidget('Kernels');
+  const sourceSections=[layouts,kernels].map(widget=>({id:widget.id,widget}));
+  const running={getSections:()=>[...sourceSections],sectionAdded:new Signal(),
+    removeSectionById:id=>sourceSections.splice(sourceSections.findIndex(s=>s.id===id),1)[0].widget,
+    reinsertSection:widget=>sourceSections.push({id:widget.id,widget})};
+  running.accordionPanel={get widgets(){return sourceSections.map(s=>s.widget);},
+    collapse(i){this.widgets[i].isHidden=true;},expand(i){this.widgets[i].isHidden=false;}};
+  const browser={sections:[],addSection(widget){this.sections.push(widget);},removeSectionWidget(widget){this.sections=this.sections.filter(w=>w!==widget);}};
+  browser.accordionPanel={get widgets(){return [files,...browser.sections];},collapse(i){this.widgets[i].isHidden=true;}};
+  const registry={getSources:()=>new Map([[runningId,{sidebar:running}]]),getTargets:()=>new Map([[browserId,{panel:browser}]]),sourcePanelRegistered:new Signal(),targetPanelRegistered:new Signal()};
+  let toggle;
+  const app={commands:{addCommand:(_,command)=>{toggle=command.execute;},notifyCommandChanged(){}},
+    shell:{node:{classList:{contains:c=>classes.has(c),remove:c=>classes.delete(c),toggle:(c,on)=>on?classes.add(c):classes.delete(c)}},layoutModified:new Signal(),activateById(){},widgets:()=>[]}};
+  installSidebarMode(app,registry,null,{addItem(){}});
+  toggle();
+  assert.equal(files.isHidden,false);
+  assert.equal(files.className,'scpy-files-primary');
+  assert.equal(layouts.title.label,'JupyterLab layout');
+  assert.equal(layouts.id,'Workspaces');
+  assert.equal(layouts.isHidden,true);
+  assert.equal(kernels.isHidden,true);
+  kernels.isHidden=false; // an explicit user expansion stays open on later registrations
+  registry.targetPanelRegistered.emit({id:browserId});
+  assert.equal(kernels.isHidden,false);
+  toggle();
+  assert.equal(layouts.isHidden,false);
+  assert.equal(kernels.isHidden,false);
+});

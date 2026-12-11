@@ -37,9 +37,9 @@ def workspace_status(root):
     return result
 
 
-def open_study(root, name, port=None):
+def open_study(root, name=None, port=None):
     root, _ = read_installation(root)
-    folder = read_study(root, root / "workspace" / "studies" / name)
+    folder = read_study(root, root / "workspace" / "studies" / name) if name else None
     servers = running_servers(root)
     if len(servers) > 1:
         raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
@@ -59,13 +59,13 @@ def open_study(root, name, port=None):
         raise DesktopCompatibilityError("This workspace is running without Desktop support. Save your work and close JupyterLab, then reopen the study here. No server or kernel was restarted.")
     if port is not None and server["port"] != port:
         raise RuntimeError("The previous workspace port is unavailable. The server was left running; reopen it from the configurator.")
-    notebook = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix()
+    notebook = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix() if folder else None
     return {
         "url": f"http://127.0.0.1:{server['port']}/lab?" + urlencode({"token": server["token"]}),
         "notebook": notebook,
         "root": str(root),
         "port": server["port"],
-        "study": folder.name,
+        "study": folder.name if folder else None,
     }
 
 
@@ -162,7 +162,7 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--title")
@@ -199,6 +199,8 @@ def main():
                 result = {}
             elif args.action == "status":
                 result = workspace_status(args.root)
+            elif args.action == "open-lab":
+                result = open_study(args.root, port=args.port)
             elif args.action == "open":
                 if not args.study:
                     raise ValueError("Choose a study.")

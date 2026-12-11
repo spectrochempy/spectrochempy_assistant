@@ -17,9 +17,12 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   stopWorkspace: () => ipcRenderer.invoke('scpy:stop-workspace'),
   copyConnection: () => ipcRenderer.invoke('scpy:copy-connection'),
   settings: (action, values) => ipcRenderer.invoke('scpy:settings', action, values),
+  updates: (action, values) => ipcRenderer.invoke('scpy:updates', action, values),
+  updateStatus: check => ipcRenderer.invoke('scpy:update-status', check),
   pickFolder: purpose => ipcRenderer.invoke('scpy:pick-folder', purpose),
   pickPlugin: () => ipcRenderer.invoke('scpy:pick-plugin'),
-  onSettings: callback => ipcRenderer.on('scpy:settings', () => callback()),
+  configureJupyternaut: () => ipcRenderer.invoke('scpy:configure-jupyternaut'),
+  onSettings: callback => ipcRenderer.on('scpy:settings', (_, panel) => callback(panel)),
   onProgress: callback => ipcRenderer.on('scpy:progress', (_event, text) => callback(text)),
   onRefresh: callback => ipcRenderer.on('scpy:refresh', () => callback()),
   onHome: callback => ipcRenderer.on('scpy:home', () => callback())

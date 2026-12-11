@@ -43,7 +43,7 @@ jobs:
                   os.environ["BASE"] + "...HEAD",
               ]).decode().split("\0")
               def documentation(name):
-                  return (name.startswith(("docs/", "maintainers/", "validation/"))
+                  return name != "docs/usage.md" and (name.startswith(("docs/", "maintainers/", "validation/"))
                           or ("/" not in name and name.endswith((".md", ".rst"))))
               code = any(name and not documentation(name) for name in names)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:

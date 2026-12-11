@@ -1,0 +1,21 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+for(const outcome of ['success','failure','cancel']) test(`long operation restores cursor and controls after ${outcome}`,async()=>{
+ const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',disabled:false,hidden:false,setAttribute(name,value){this[name]=value;}});return nodes.get(id);};
+ const root={dataset:{}};const button=$('choose');
+ const context=vm.createContext({$,document:{documentElement:root,querySelectorAll:()=>[button]},window:{},busy:false,resourceImporting:false,ready:true,selectedWorkspace:true,resourceBackAvailable:false,suspendedResourceDialog:null,galleryDraftId:null,refreshRequested:false});
+ const source=fs.readFileSync(path.join(__dirname,'home.js'),'utf8');
+ vm.runInContext(source.slice(source.indexOf('function controls()'),source.indexOf('async function refresh()')),context);
+ let settle;
+ context.operation=()=>new Promise((resolve,reject)=>{settle=outcome==='failure'?()=>reject(Error('download failed')):()=>resolve(outcome==='cancel'?'Cancelled':'Installed');});
+ const promise=vm.runInContext('perform("Installing…",operation)',context);
+ assert.equal(root.dataset.busy,'true');assert.equal(button.disabled,true);
+ assert.equal($('status').textContent,'Installing…');assert.equal($('status')['aria-busy'],'true');
+ settle();await promise;
+ assert.equal(root.dataset.busy,'false');assert.equal(button.disabled,false);
+ assert.equal($('status')['aria-busy'],'false');
+ assert.equal($('status').textContent,outcome==='failure'?'download failed':outcome==='cancel'?'Cancelled':'Installed');
+});

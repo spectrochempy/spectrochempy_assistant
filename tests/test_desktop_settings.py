@@ -238,3 +238,17 @@ def test_unexpected_settings_failure_keeps_safe_frame_context_without_raw_argume
     assert "KeyError" in captured.err and "unexpected_failure" in captured.err
     assert "test_desktop_settings.py:" in captured.err
     assert "arbitrary-account-secret" not in captured.out + captured.err
+
+
+def test_native_interface_install_requires_existing_restart_choice(workspace, monkeypatch):
+    calls = []
+    probes = iter([[{"port": 9123}], []])
+    monkeypatch.setattr(settings, "_session_servers", lambda root: next(probes, []))
+    monkeypatch.setattr(core, "configure_existing", lambda root, names, **kw: calls.append((names, kw["interface_only"])))
+    def apply(root, operation, servers, **kw):
+        assert kw["save_mode"] == "manual"
+        assert servers == [{"port": 9123}]
+        operation()
+    monkeypatch.setattr(settings, "apply_change", apply)
+    settings.execute(workspace, "ai-interface", save_mode="manual")
+    assert calls == [([], True)]

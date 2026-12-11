@@ -124,3 +124,59 @@
   .lm-TabBar-tab:not([data-id="filebrowser"], [data-id="scpy-assistant-panel"], [data-id="jp-running-sessions"]),
 .scpy-compact-sidebar.scpy-sessions-in-files :is(.jp-SideBar.jp-mod-left, .jp-SideArea[data-side="left"] .jp-SideBar)
   .lm-TabBar-tab[data-id="jp-running-sessions"] { display: none; }
+
+/* Approved study-panel composition: studies, data, guides, then AI at the foot. */
+.scpy-assistant-panel {display:flex;flex-direction:column;min-width:220px;padding:17px 17px 20px;box-sizing:border-box;overflow:auto;}
+.scpy-assistant-panel [hidden] {display:none !important;}
+.scpy-assistant-header {position:static;background:transparent;color:var(--jp-ui-font-color1);border:0;margin:0 0 20px;padding:0;gap:8px;}
+.scpy-assistant-header img {width:28px;height:28px;flex-shrink:0;object-fit:contain;}
+.scpy-assistant-header h2 {font-size:16px;line-height:1.5;font-weight:600;}
+.scpy-assistant-panel .scpy-assistant-home-button {margin-left:auto;border:0;background:transparent;padding:4px 0;color:var(--jp-brand-color1);font-size:13px;font-weight:400;}
+.scpy-assistant-panel > .scpy-study-field {font-size:12px;font-weight:400;color:var(--jp-ui-font-color2);}
+.scpy-assistant-panel > .scpy-study-field select {padding:8px;margin-top:8px;font-size:14px;color:var(--jp-ui-font-color1);}
+.scpy-assistant-panel .scpy-assistant-card {border:0;border-radius:0;padding:0;margin:0;}
+.scpy-assistant-panel button.scpy-quiet {display:block;width:auto;border:0;background:transparent;color:var(--jp-brand-color1);padding:4px 0;margin:0;font-size:13px;line-height:1.5;text-align:left;}
+.scpy-assistant-panel .scpy-assistant-card > .scpy-quiet {margin:8px 0 0;}
+.scpy-assistant-panel .scpy-assistant-card > h3 {border-top:1px solid var(--jp-border-color2);padding:19px 0 0;margin:20px 0 9px;font-size:12px;font-weight:400;color:var(--jp-ui-font-color2);}
+.scpy-data-summary {padding:0;background:transparent;border:0;margin:0 0 8px;font-size:14px;font-weight:500;line-height:1.5;overflow-wrap:anywhere;}
+.scpy-data-metadata {font-size:12px;color:var(--jp-ui-font-color2);margin:0 0 10px;line-height:1.5;}
+.scpy-assistant-panel .scpy-assistant-card > button:not(.scpy-quiet) {padding:7px 12px;margin:0;text-align:center;}
+.scpy-panel-guides {border-top:1px solid var(--jp-border-color2);margin-top:20px;padding-top:19px;}
+.scpy-section-label {font-size:12px;font-weight:400;color:var(--jp-ui-font-color2);margin:0 0 10px;}
+.scpy-assistant-guide-body {margin:0;padding:0;border:0;}
+.scpy-assistant-guide-body > summary {cursor:pointer;list-style-position:outside;margin-left:12px;font-size:14px;font-weight:400;line-height:1.5;}
+.scpy-guide-overview {font-size:12px;line-height:1.5;color:var(--jp-ui-font-color2);}
+.scpy-guide-name {margin:10px 0 5px;}
+.scpy-guide-steps {padding-left:22px;margin:8px 0;}
+.scpy-guide-steps li {padding:4px 0;}
+.scpy-panel-footer {margin-top:auto;padding-top:25px;}
+.scpy-panel-ai-state {font-size:12px;color:var(--jp-ui-font-color2);margin:0 0 7px;line-height:1.5;}
+.scpy-chat-options > summary {cursor:pointer;list-style:none;padding:7px 12px;border:1px solid var(--jp-border-color1);border-radius:5px;text-align:center;font-size:14px;line-height:1.5;}
+.scpy-chat-options > summary::after {content:'▾';margin-left:7px;}
+.scpy-chat-options > summary::-webkit-details-marker {display:none;}
+.scpy-chat-options > summary:focus-visible {outline:2px solid var(--jp-brand-color1);outline-offset:2px;}
+.scpy-chat-menu {padding:8px 0;}
+.scpy-assistant-panel .scpy-chat-menu > button {display:block;border:0;background:transparent;color:var(--jp-brand-color1);font-size:13px;padding:4px 0;margin:0;line-height:1.5;}
+.scpy-assistant-status,.scpy-context-save {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;}
+.scpy-assistant-status[data-error="true"],.scpy-context-save[data-state="missing"] {position:static;width:auto;height:auto;clip-path:none;white-space:normal;margin:8px 0;color:var(--jp-error-color1);font-size:12px;line-height:1.5;}
+.scpy-guide-dialog {width:560px;max-width:75vw;max-height:65vh;overflow:auto;box-sizing:border-box;padding:4px 12px 4px 0;}
+.scpy-guide-chooser .scpy-study-field {margin:12px 0;}
+.scpy-guide-dialog button {font:inherit;padding:6px 9px;border:1px solid var(--jp-border-color1);border-radius:4px;background:var(--jp-layout-color2);color:var(--jp-ui-font-color1);cursor:pointer;}
+.scpy-guide-dialog button.scpy-assistant-primary {background:var(--jp-brand-color1);color:white;}
+.scpy-guide-dialog .scpy-assistant-card button {display:block;width:100%;margin-top:8px;text-align:left;}
+.scpy-guide-dialog .scpy-assistant-card {padding:12px;margin:12px 0;}
+.scpy-guide-dialog .scpy-assistant-controls {margin:8px 0;}
+.scpy-guide-dialog [hidden] {display:none !important;}
+
+.scpy-assistant-user-guide {overflow:auto;padding:24px clamp(18px,4vw,48px);background:var(--jp-layout-color1);}
+.scpy-assistant-user-guide > * {max-width:860px;margin:0 auto;}
+
+/* The listing stays useful even when a secondary section is expanded. */
+.scpy-compact-sidebar .scpy-files-primary {min-height:min(240px,30vh);}
+html[data-scpy-busy="true"]:not(:has(.jp-Dialog)),
+html[data-scpy-busy="true"]:not(:has(.jp-Dialog)) * {cursor:progress !important;}
+.scpy-operation-status {font-size:12px;line-height:1.5;color:var(--jp-ui-font-color2);margin:0 0 12px;}
+.scpy-operation-status::before {content:'';display:inline-block;width:10px;height:10px;margin-right:8px;border:2px solid var(--jp-border-color1);border-top-color:var(--jp-brand-color1);border-radius:50%;vertical-align:middle;animation:scpy-operation .8s linear infinite;}
+html:has(.jp-Dialog) .scpy-operation-status {display:none;}
+@keyframes scpy-operation {to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce) {.scpy-operation-status::before{animation:none;}}

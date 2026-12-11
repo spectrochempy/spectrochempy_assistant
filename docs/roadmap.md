@@ -4,13 +4,13 @@ Status: experimental prototype, 11 December 2026. Priorities may change with
 user feedback. This is a working direction, not a release schedule. Planned
 features below are not promises or claims of implementation.
 
-## Alpha.2 preview and main
+## Beta.1 preview and main
 
-[spectrochempy_assistant 0.1.0-alpha.2](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-alpha.2)
+[spectrochempy_assistant 0.1.0-beta.1](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.1)
 is the preview prepared from this source. Installers target Ubuntu/Debian Linux
 x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
 publication status, exact assets, source revision and platform checks. The
-extension remains unfinished; development stays in alpha.
+extension and scientific guides remain experimental.
 
 The preview embeds JupyterLab and provides studies, native study chats,
 workspace/software settings, optional AI connectors, scientific plugins,
@@ -26,8 +26,9 @@ This release brings together:
   documentation, the gallery and project resources inside Desktop.
 - Import of published gallery notebooks into a new study. Outputs are cleared;
   required external data and scientific plugins must be supplied separately.
-- An Assistant Home tab within JupyterLab, offering new studies, a synthetic
-  FTIR example, the gallery and existing studies.
+- A compact study panel in JupyterLab: current study, data, collapsible guides
+  and study chat when configured; Home returns directly to Desktop welcome.
+  Jupyternaut is configurable independently of external agent connectors.
 - A compact JupyterLab sidebar enabled by default in Desktop, with native
   open-tab and running-session sections in the file browser. The full layout
   remains available through View → Compact Assistant sidebar.
@@ -42,10 +43,19 @@ included. See [Desktop](desktop.md), [studies](studies.md) and
 Native installed-application checks cover Home/logo, the bundled controller and
 disposable study creation through IPC. They do not qualify full scientific
 workflows, authenticated AI sessions or real downloaded-app security behavior.
-Builds remain unsigned and macOS builds are not notarized. The alpha.2 release
-must record its own four-platform results; earlier checks are not a substitute.
+Builds remain unsigned and macOS builds are not notarized. Each release
+records its own four-platform results; earlier checks are not a substitute.
 
 ## Priority 1: make everyday work reliable
+
+The `0.1.0-beta.1` preview includes a more compact study panel and Desktop
+Home, offline application help and What's new, and an Updates page separating
+application installer handoff from workspace software maintenance. Workspaces…
+offers creation, opening an existing workspace, or reusing its supported
+configuration without copying studies, data or credentials. Release qualification
+covers all four native installer targets; a local Linux trial is not
+cross-platform installation evidence. Continue work on guide qualification and
+agent supervision independently of the beta interface label.
 
 Continue qualifying installation, provider connection, study switching,
 saving, restart and software recovery on the supported platforms. Preserve

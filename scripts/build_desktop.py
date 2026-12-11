@@ -43,6 +43,9 @@ def build(upstream, work, output, directory=False):
             path.name.endswith(".test.cjs") or "smoke" in path.name
         ):
             shutil.copy2(path, stage / path.name)
+    shutil.copy2(ROOT / "src/scpy_installer/assets/assistant-help.html", stage / "assistant-help.html")
+    shutil.copy2(ROOT / "src/scpy_installer/assets/assistant-whatsnew.html", stage / "assistant-whatsnew.html")
+    shutil.copy2(ROOT / "src/scpy_installer/assets/help-links.json", stage / "help-links.json")
     home = stage / "home.html"
     home.write_text(home.read_text(encoding="utf-8").replace(
         "../src/scpy_installer/assets/scpy.png", "icon.png"

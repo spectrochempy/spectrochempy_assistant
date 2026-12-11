@@ -19,14 +19,14 @@ is optional.
 
 ## Download the Desktop preview
 
-| Platform | Installer asset suffix |
+| Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | `linux_amd64.deb` |
-| Windows x64 | `win_x64.exe` |
-| macOS — Apple Silicon | `mac_arm64.dmg` |
-| macOS — Intel | `mac_x64.dmg` |
+| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_linux_amd64.deb) |
+| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_win_x64.exe) |
+| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_mac_arm64.dmg) |
+| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_mac_x64.dmg) |
 
-[Download spectrochempy_assistant 0.1.0-alpha.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-alpha.2).
+[Download spectrochempy_assistant 0.1.0-beta.1 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.1).
 Choose the asset matching your system and architecture. No existing Python or
 Node installation is needed to open the application. Creating a scientific
 workspace requires an Internet connection to download Python and scientific
@@ -53,11 +53,12 @@ restore points do not replace backups of research data or notebooks.
 
 ## Development status
 
-The current preview is **spectrochempy_assistant 0.1.0-alpha.2**. It includes
-redesigned workspace settings and themes, gallery notebook import, an Assistant
-Home tab in JupyterLab and a compact sidebar. The extension and guided workflows
-remain under development; this is an alpha preview, not a finished scientific
-assistant.
+The current preview is **spectrochempy_assistant 0.1.0-beta.1**, intended for
+broader interface trials. It includes the simplified study panel, direct return
+to Desktop Home, offline application help and What's new, an Updates page, and
+creation of a separate workspace from supported settings of an existing one.
+Guides and agent supervision remain experimental and require scientific review.
+See [What's new](docs/whatsnew.md) for a concise feature summary.
 
 The `main` branch can evolve beyond the downloadable preview. Published assets
 are tied to their release tag; repository documentation follows `main`. Pulling
@@ -112,6 +113,8 @@ Repository documentation follows `main`; use the downloadable preview's release
 notes for its exact feature set and qualification.
 
 - [Start here](docs/quickstart.md)
+- [Application and JupyterLab user guide](docs/usage.md)
+- [What's new](docs/whatsnew.md)
 - [Studies and external data](docs/studies.md)
 - [Guides and AI](docs/guides-ai.md)
 - [Updates, restart and recovery](docs/management.md)

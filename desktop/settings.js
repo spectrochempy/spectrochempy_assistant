@@ -9,6 +9,7 @@
   let currentPanel = 'software';
   let preferenceState;
   let preferenceRoot;
+  let template;
   const scientificRows = new Map();
   const rpc = (action, values) => window.assistant.settings(action, values);
   function updateControls() { controls(); }
@@ -23,7 +24,15 @@
     $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
     $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
     $('copy-connection').disabled = working || !available;
-    for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && button.dataset.panel !== 'workspace');
+    $('install-ai-interface').hidden = !!overview?.ai;
+    $('configure-jupyternaut').disabled = working || !available || !overview?.ai;
+    $('installation-template').querySelector('[value="current"]').disabled = !available;
+    $('install-workspace').disabled = working || ($('installation-template').value === 'current' && (!available || !template || template.errors.length > 0));
+    if ($('installation-template').value === 'current') {
+      for (const id of ['installation-channel','installation-version','installation-source','choose-installation-source','installation-ref']) $(id).disabled = true;
+    }
+    $('jupyternaut-state').textContent = overview?.ai ? 'AI interface installed. Opening settings sends no model request.' : 'The optional AI interface is not installed in this workspace.';
+    for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && !['workspace','updates'].includes(button.dataset.panel));
   };
   function screen(settings) {
     document.body.classList.toggle('settings-open',settings);
@@ -47,6 +56,7 @@
     if (name === 'preferences' && preferenceRoot !== overview?.root) {
       return perform('Reading preferences…', loadPreferences);
     }
+    if (name === 'updates') void window.refreshUpdates?.();
   }
   const actionButton = (text, callback, available=true) => {
     const button = element('button',text);
@@ -139,17 +149,46 @@
     const result=await rpc(action,values);
     if(result.cancelled) return result.message;
     await refresh(); await loadOverview();
+    await window.refreshUpdates?.();
     return result.message || 'Workspace operation completed.';
   }
   async function change(action,values) {
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
-  window.openWorkspaceSettings = () => perform('Reading workspace settings…',async()=>{
-    await loadOverview();
+  window.openWorkspaceSettings = panel => perform('Reading workspace settings…',async()=>{
+    if (selectedWorkspace) await loadOverview();
+    else $('settings-root').textContent = 'No workspace selected';
     window.suspendHomeDialog?.();
-    screen(true);showPanel(currentPanel==='preferences'?'software':currentPanel);return '';
+    screen(true);showPanel(['agents','updates'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
   });
-  window.openNewWorkspace = () => {screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();};
+  async function loadTemplate() {
+    template = undefined;
+    $('template-error').textContent = '';
+    $('template-summary').replaceChildren();
+    updateControls();
+    const result = await rpc('workspace-template');
+    template = result;
+    $('template-source').textContent = 'Source: '+result.root;
+    $('template-summary').replaceChildren(...result.summary.map(text=>element('li',text)));
+    $('template-error').textContent = result.errors.join(' ');
+    updateControls();
+  }
+  function templateVisibility() {
+    const inherited = $('installation-template').value === 'current';
+    $('template-preview').hidden = !inherited;
+    $('manual-source-fields').hidden = inherited;
+    for (const id of ['installation-channel','installation-version','installation-source','installation-ref']) $(id).required = !inherited && $(id).dataset.locked === 'false';
+    channelFields();
+  }
+  async function prepareNewWorkspace(mode = 'defaults') {
+    if (selectedWorkspace) await loadOverview();
+    else $('settings-root').textContent = 'Create a separate workspace';
+    $('installation-template').value = mode;
+    screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();
+    templateVisibility();
+    if (mode === 'current') await loadTemplate();
+  }
+  window.openNewWorkspace = (mode = 'defaults') => busy ? prepareNewWorkspace(mode) : perform('Preparing a new workspace…',()=>prepareNewWorkspace(mode));
   window.showWorkspaceHome=()=>{screen(false);window.resumeHomeDialog?.();};
   window.refreshWorkspaceSettings=async()=>{if(!$('settings-screen').hidden) await loadOverview();};
   $('settings-back').onclick=()=>perform('',async()=>{
@@ -187,13 +226,19 @@
   $('choose-installation-folder').onclick=()=>perform('Choosing a destination…',async()=>{const folder=await window.assistant.pickFolder('workspace');if(folder)$('installation-folder').value=folder;return '';});
   $('choose-installation-source').onclick=()=>perform('Choosing source folder…',async()=>{const folder=await window.assistant.pickFolder('source');if(folder)$('installation-source').value=folder;return '';});
   $('installation-channel').onchange=channelFields;
+  $('installation-template').onchange=()=>perform('Reading workspace configuration…',async()=>{templateVisibility();if($('installation-template').value === 'current')await loadTemplate();return '';});
+  $('refresh-template').onclick=()=>perform('Refreshing source configuration…',loadTemplate);
   $('workspace-install-form').onsubmit=event=>{event.preventDefault();perform('Installing a private scientific workspace…',async()=>{
-    const result=await rpc('install',{channel:$('installation-channel').value,version:$('installation-version').value.trim(),source:$('installation-source').value.trim(),ref:$('installation-ref').value.trim(),shortcut:$('installation-shortcut').checked});
+    const inherited=$('installation-template').value === 'current';
+    if(inherited && (!template || template.errors.length))throw Error('Refresh and review the current configuration before installing.');
+    const result=await rpc('install',{use_current_config:inherited,template_revision:inherited?template.revision:undefined,channel:$('installation-channel').value,version:$('installation-version').value.trim(),source:$('installation-source').value.trim(),ref:$('installation-ref').value.trim(),shortcut:$('installation-shortcut').checked});
     await refresh();
     if (await window.resumeGallerySetup?.()) {screen(false);return '';}
     await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
   });};
-  window.assistant.onSettings(()=>window.openWorkspaceSettings());
+  $('install-ai-interface').onclick=()=>change('ai-interface',{});
+  $('configure-jupyternaut').onclick=()=>perform('Opening Jupyternaut settings in JupyterLab…',()=>window.assistant.configureJupyternaut());
+  window.assistant.onSettings(panel=>window.openWorkspaceSettings(panel));
   window.assistant.onProgress(text=>{
     $('operation-log').hidden=false;
     const output=$('operation-output');output.textContent=(output.textContent+'\n'+text).slice(-60000);output.scrollTop=output.scrollHeight;

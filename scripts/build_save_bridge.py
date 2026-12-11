@@ -19,6 +19,7 @@ def main():
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Node.js is required to rebuild the frontend")
+    subprocess.run([node, str(root / "scripts" / "build_user_help.mjs")], check=True)
     subprocess.run([
         node, str(builder), str(frontend), "--core-path",
         str(Path(jupyterlab.__file__).parent / "staging"),

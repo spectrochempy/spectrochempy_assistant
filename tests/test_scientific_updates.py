@@ -74,6 +74,27 @@ def test_offline_check_is_not_reported_as_up_to_date(workspace, monkeypatch):
     assert "update check unavailable" in updates.workspace_summary(inventory(), "closed", checked)
 
 
+def test_notification_checks_distinguish_newer_versions_from_source_switches(workspace, monkeypatch):
+    before = (workspace / core.MARKER).read_bytes()
+    monkeypatch.setattr(updates, "published_version", lambda *args: "1.0.0")
+    checked = updates.check_updates(workspace, inventory=inventory(core_version="1.5.0.dev1", plugin="0.1.0"))
+    rows = {row["package"]: row for row in checked["components"]}
+    assert rows["spectrochempy"]["needs_update"]  # Explicit Software can still change channel.
+    assert not rows["spectrochempy"]["newer_available"]  # A notification must not propose a downgrade.
+    assert rows["spectrochempy-nmr"]["newer_available"]
+    assert (workspace / core.MARKER).read_bytes() == before
+
+
+@pytest.mark.parametrize("source", ["wheel", "direct", "project", "GitHub"])
+def test_newer_pypi_release_does_not_notify_as_update_of_local_plugin(workspace, monkeypatch, source):
+    monkeypatch.setattr(updates, "published_version", lambda *args: "1.5.0")
+    checked = updates.check_updates(workspace, inventory=inventory(plugin="0.1.0", source=source))
+    row = next(item for item in checked["components"] if item["package"] == "spectrochempy-nmr")
+    assert row["needs_update"]  # Explicit source replacement remains possible in Software.
+    assert row["source_change"]
+    assert not row["newer_available"]
+
+
 def test_switching_from_wheel_to_stable_replaces_same_version(workspace, monkeypatch):
     monkeypatch.setattr(updates, "published_version", lambda *args: "0.1.0")
     checked = updates.check_updates(
@@ -121,6 +142,67 @@ def configure_transaction(workspace, monkeypatch, *, fail=False):
         updates, "CommandRunner", lambda *args, **kwargs: SimpleNamespace(run_command=run)
     )
     return calls, snapshots, restores
+
+
+def notification_expectation(workspace, selections):
+    checked = updates.check_updates(workspace, selections, inventory=inventory())
+    return {"workspace_revision": checked["workspace_revision"], "components": {
+        row["package"]: {key: row.get(key) for key in ("installed", "channel", "available", "revision")}
+        for row in checked["components"]
+    }}
+
+
+def test_notification_guard_allows_unchanged_requested_update(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    selections = {"spectrochempy-nmr": {"channel": "stable"}}
+    expected = notification_expectation(workspace, selections)
+    updates.update_scientific(workspace, selections, expected=expected, uv="uv", emit=lambda text: None)
+    assert snapshots == ["snapshot-id"] and not restores
+    assert any("install" in call and "--dry-run" not in call for call in calls)
+
+
+@pytest.mark.parametrize("channel", ["pinned", "rc"])
+def test_notification_rejects_configuration_changed_during_save_dialog(workspace, monkeypatch, channel):
+    from scpy_installer import desktop_settings
+
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    selections = {"spectrochempy-nmr": {"channel": "stable"}}
+    expected = notification_expectation(workspace, selections)
+    monkeypatch.setattr(desktop_settings, "_session_servers", lambda root: [])
+    changed = []
+
+    def coordinated_save(root, operation, servers, **kwargs):
+        marker = json.loads((root / core.MARKER).read_text())
+        marker["scientific_channels"] = {"spectrochempy-nmr": {"channel": channel, "version": "0.1.0"}}
+        (root / core.MARKER).write_text(json.dumps(marker))
+        changed.append((root / core.MARKER).read_bytes())
+        operation()
+
+    monkeypatch.setattr(desktop_settings, "apply_change", coordinated_save)
+    with pytest.raises(ValueError, match="configuration changed"):
+        desktop_settings.execute(workspace, "scientific", {"selections": selections, "expected": expected})
+    assert (workspace / core.MARKER).read_bytes() == changed[0]
+    assert not calls and not snapshots and not restores
+    assert not (workspace / ".connectors-install.lock").exists()
+
+
+@pytest.mark.parametrize("change", ["inventory", "source", "target"])
+def test_notification_rechecks_inventory_source_and_target_under_lock(workspace, monkeypatch, change):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+    selections = {"spectrochempy-nmr": {"channel": "stable"}}
+    expected = notification_expectation(workspace, selections)
+    original = (workspace / core.MARKER).read_bytes()
+    if change == "inventory":
+        monkeypatch.setattr(updates, "inspect_extensions", lambda *a, **k: inventory(plugin="0.15.0"))
+    elif change == "source":
+        monkeypatch.setattr(updates, "inspect_extensions", lambda *a, **k: inventory(source="wheel"))
+    else:
+        monkeypatch.setattr(updates, "published_version", lambda *a: "0.3.0")
+    with pytest.raises(ValueError, match="software or available versions changed"):
+        updates.update_scientific(workspace, selections, expected=expected, uv="uv", emit=lambda text: None)
+    assert (workspace / core.MARKER).read_bytes() == original
+    assert not calls and not snapshots and not restores
+    assert (workspace / "workspace/analysis.ipynb").read_text() == "unique notebook"
 
 
 def test_plugin_only_update_keeps_core_and_other_components_constrained(workspace, monkeypatch):

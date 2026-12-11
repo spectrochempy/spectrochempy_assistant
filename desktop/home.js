@@ -16,6 +16,9 @@ systemTheme.addEventListener('change', applyTheme);
 applyTheme();
 
 function controls() {
+  const working = busy || resourceImporting;
+  document.documentElement.dataset.busy = String(working);
+  $('status').setAttribute?.('aria-busy', String(working));
   for (const button of document.querySelectorAll('button')) button.disabled = busy;
   for (const id of ['start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
   $('create').disabled = busy || !(ready || galleryDraftId);
@@ -29,14 +32,16 @@ function controls() {
   $('demo-choose-workspace').hidden = ready;
   $('copy-demo').hidden = !ready;
   $('resume').disabled = busy || !ready;
+  $('copy-workspace').disabled = busy || !ready;
   window.updateSettingsControls?.(busy, ready, selectedWorkspace);
+  window.updateUpdateControls?.(busy);
 }
 
 async function perform(label, operation) {
   if (busy) return;
   busy = true;
   controls();
-  $('status').textContent = label;
+  $('status').textContent = label || 'Working…';
   try {
     const message = await operation();
     $('status').textContent = message || '';
@@ -45,7 +50,7 @@ async function perform(label, operation) {
   } finally {
     busy = false;
     controls();
-    if (refreshRequested) {refreshRequested = false; queueMicrotask(requestRefresh);}
+    if (refreshRequested) {refreshRequested = false; queueMicrotask(()=>requestRefresh(true));}
   }
 }
 
@@ -53,12 +58,13 @@ async function refresh() {
   const state = await window.assistant.status();
   ready = state.status === 'ready';
   selectedWorkspace = Boolean(state.root);
+  window.setUpdateWorkspace?.(state.root || '');
   $('workspace').textContent = state.workspaceName || state.root || 'Choose an installed workspace to begin.';
   $('workspace').title = state.root || '';
   $('theme').value = state.theme || 'system';
   applyTheme();
-  $('choose').textContent = selectedWorkspace ? 'Change…' : 'Choose workspace…';
-  $('new-workspace').hidden = selectedWorkspace;
+  $('choose').textContent = 'Workspaces…';
+  $('new-workspace').hidden = false;
   $('versions').textContent = selectedWorkspace && !ready ? `Workspace status: ${state.status}. Open Manage software for recovery.` : state.inventory_error || (state.versions || []).map(x => `${x.name} ${x.version}`).join(' · ');
   $('resume').hidden = !state.hasStudy;
   $('studies').replaceChildren();
@@ -80,10 +86,16 @@ async function refresh() {
   controls();
 }
 
-$('choose').onclick = () => perform('Reading workspace…', async () => { await window.assistant.chooseWorkspace(); await refresh(); return checkStartupUpdates(); });
+$('choose').onclick = () => {controls();$('workspace-choice').showModal();};
+$('cancel-workspace-choice').onclick = () => $('workspace-choice').close();
+$('choose-existing-workspace').onclick = () => {
+  $('workspace-choice').close();
+  return perform('Reading workspace…', async () => {await window.assistant.chooseWorkspace();await refresh();return checkStartupUpdates();});
+};
 $('refresh').onclick = () => perform('Refreshing…', refresh);
 $('manage').onclick = () => window.openWorkspaceSettings();
-$('new-workspace').onclick = () => window.openNewWorkspace();
+$('new-workspace').onclick = () => {$('workspace-choice').close();return window.openNewWorkspace();};
+$('copy-workspace').onclick = () => {$('workspace-choice').close();return window.openNewWorkspace('current');};
 $('resume').onclick = () => perform('Returning to study…', () => window.assistant.resumeStudy());
 $('stop').onclick = () => perform('Preparing safe stop…', async () => { const result = await window.assistant.stopWorkspace(); await refresh(); return result; });
 $('theme').onchange = () => perform('Applying theme…', async () => {
@@ -194,7 +206,7 @@ $('resource-import').onclick = async () => {
     const result = await window.assistant.prepareGalleryImport();
     if (result.action === 'create') {
       await window.assistant.resourceAction('home');
-      window.openNewWorkspace();
+      await window.openNewWorkspace();
       return;
     }
     if (result.action === 'cancelled') {
@@ -286,11 +298,11 @@ $('open-demo').onclick = $('help-demo').onclick = showDemo;
 $('close-demo').onclick = () => $('demo-dialog').close();
 $('demo-create-workspace').onclick = () => {
   window.suspendHomeDialog();
-  window.openNewWorkspace();
+  return window.openNewWorkspace();
 };
 $('demo-choose-workspace').onclick = async () => {
   $('demo-dialog').close();
-  await $('choose').onclick();
+  await $('choose-existing-workspace').onclick();
   $('demo-dialog').showModal();
   drawSpectrum(examples.spectrum);
 };
@@ -298,9 +310,10 @@ $('copy-demo').onclick = () => {
   $('demo-dialog').close();
   showStudyDialog('Copy the example study', 'demo');
 };
-function requestRefresh() {
+function requestRefresh(preserveMessage = false) {
   if (busy) {refreshRequested = true; return;}
-  return perform('Refreshing…', async () => {await refresh(); await window.refreshWorkspaceSettings?.();});
+  const message = preserveMessage ? $('status').textContent : '';
+  return perform('Refreshing…', async () => {await refresh(); await window.refreshWorkspaceSettings?.();return message;});
 }
 window.assistant.onHome(() => {window.showWorkspaceHome?.(); requestRefresh();});
 window.assistant.onRefresh?.(requestRefresh);

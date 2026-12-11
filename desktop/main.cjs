@@ -1,13 +1,17 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, screen, shell } = require('electron');
+const { windowGeometry } = require('./window-geometry.cjs');
+const { applicationUpdates } = require('./application-updates.cjs');
+const { updateCenter } = require('./update-center.cjs');
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
+const { installDesktopNavigation } = require('./lab-navigation.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
-const { resources, resourceView } = require('./resources.cjs');
+const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
 app.setName('SpectroChemPy Assistant');
 app.setAppUserModelId('org.spectrochempy.assistant.desktop');
@@ -42,6 +46,25 @@ let busy = false;
 let allowClose = false;
 let installationDestination;
 const startupRoots = new Set();
+const updates = updateCenter({
+  application:applicationUpdates({version:app.getVersion(),directory:path.join(app.getPath('userData'),'updates')}),
+  preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
+  savePreferences:value=>{state.updatePreferences=value;saveState();},
+  workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),
+  workspaceInstall:async (selections,expected)=>settingsAction('scientific',{selections,expected,automatic:(await settingsBackend(rootRequired(),'overview',{},undefined,true)).automatic}),
+  confirmInstall:async()=>{
+    const result=await dialog.showMessageBox(win,{type:'question',title:'Install Assistant update',message:'Open the system installer and quit Assistant?',
+      detail:'The installer will ask you to complete the application update. Workspace software, studies and original data are kept. Running workspaces must first confirm saving and safe shutdown.',
+      buttons:['Cancel','Continue to installer'],defaultId:0,cancelId:0});
+    return result.response===1;
+  },
+  stopWorkspaces:async()=>{
+    const roots=[...new Set([...sessions.keys(),...(state.root ? [state.root] : [])])];
+    return !roots.length || await stopRoots(roots);
+  },
+  openInstaller:file=>shell.openPath(file),
+  quit:()=>{allowClose=true;app.quit();},
+});
 
 function saveState() {
   fs.writeFileSync(`${stateFile}.new`, JSON.stringify(state), { mode: 0o600 });
@@ -146,7 +169,7 @@ async function manageSoftware() {
   return 'Software manager opened for this workspace. Installed versions refresh when it closes.';
 }
 
-function settingsBackend(root, action, values = {}, saveMode) {
+function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
   return new Promise((resolve, reject) => {
     const log = fs.openSync(path.join(app.getPath('userData'), 'workspace-management.log'), 'a', 0o600);
     let child;
@@ -161,7 +184,7 @@ function settingsBackend(root, action, values = {}, saveMode) {
         try {
           const item = JSON.parse(line);
           if (item.event === 'progress' && typeof item.text === 'string') {
-            if (!win.isDestroyed()) win.webContents.send('scpy:progress', item.text.slice(0,16000));
+            if (!quiet && !win.isDestroyed()) win.webContents.send('scpy:progress', item.text.slice(0,16000));
           } else if (typeof item.ok === 'boolean') result = item;
         } catch {}
       }
@@ -177,13 +200,14 @@ function settingsBackend(root, action, values = {}, saveMode) {
 }
 
 async function settingsAction(action, values = {}) {
-  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','connector-check','login','restore','install','uninstall','startup']);
+  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','ai-interface','connector-check','login','restore','install','uninstall','startup','workspace-template']);
   if (!allowed.has(action) || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Choose a workspace action.');
   const root = action === 'install' ? installationDestination : rootRequired();
   if (!root) throw new Error('Choose a new or empty workspace folder first.');
+  if (action === 'install' && values.use_current_config === true) values = {...values,template_source:rootRequired()};
   if (managers.has(root)) throw new Error('Close the separate configurator before using Desktop settings.');
   let saveMode;
-  if (['scientific','extension','plugins','connectors','restore'].includes(action)) {
+  if (['scientific','extension','plugins','connectors','ai-interface','restore'].includes(action)) {
     const running = (await backend('session-state', root)).running;
     const confirmation = await dialog.showMessageBox(win, {type:'question',title:'Apply workspace changes',
       message: action === 'restore' ? 'Restore the selected previous software?' : 'Apply these software changes?',
@@ -204,6 +228,7 @@ async function settingsAction(action, values = {}) {
   let result;
   try {result = await settingsBackend(root, action, values, saveMode);}
   catch (error) {if (action === 'startup') startupRoots.delete(root); throw error;}
+  if (['scientific','extension','plugins','connectors','ai-interface','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
     state.root = result.root; installationDestination = undefined; saveState();
@@ -216,15 +241,15 @@ async function settingsAction(action, values = {}) {
   return result;
 }
 
-function showSettings() {
+function showSettings(panel) {
   if (busy) return;
   showHome(false);
-  win.webContents.send('scpy:settings');
+  win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name) {
+async function openStudy(name, configureAI = false) {
   const requestedNavigation = navigation;
-  if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') throw new Error('Choose a study from the list.');
+  if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   if (managers.has(root)) throw new Error('Close Manage software before starting or opening a study.');
   let recovery = state.recoveries[root];
@@ -239,13 +264,13 @@ async function openStudy(name) {
     if (result.cancelled) return 'Study opening cancelled. Recovery reference kept.';
     recovery = result.key;
   }
-  const extra = ['--study', name];
+  const extra = configureAI ? [] : ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
-  const connection = await backend('open', root, extra);
+  const connection = await backend(configureAI ? 'open-lab' : 'open', root, extra);
   const url = new URL(connection.url);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
-  state.lastStudies[root] = name;
+  if (!configureAI) state.lastStudies[root] = name;
   saveState();
   let lab = sessions.get(root);
   const restoreChats = !lab ? state.chatDocuments[root] : null;
@@ -261,6 +286,11 @@ async function openStudy(name) {
     lab = new LabView({ parent: { window: win }, sessionConfig: config, isDarkTheme: false });
     const contents = lab.view.webContents;
     contents.setUserAgent(contents.getUserAgent() + ' SpectroChemPyAssistantDesktop/1');
+    installDesktopNavigation(contents, url.origin, destination => {
+      if (busy || active !== lab) return;
+      if (destination === 'home') showHome(true, true);
+      else showSettings('agents');
+    });
     sessions.set(root, lab);
     failedLoads.add(root);
   }
@@ -279,7 +309,7 @@ async function openStudy(name) {
   const notebook = JSON.stringify(connection.notebook);
   const request = JSON.stringify(crypto.randomUUID());
   const deadline = Date.now() + 120000;
-  const readinessError = 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
+  const readinessError = configureAI ? 'JupyterLab did not finish opening Jupyternaut settings. Check that the optional AI interface is installed, then retry. The workspace was left running.' : 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
   if (navigation === requestedNavigation) showLab(lab);
   while (Date.now() < deadline) {
     let opened = false;
@@ -303,9 +333,14 @@ async function openStudy(name) {
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
           if (widget) { widget.addClass('scpy-study-chat'); lab.shell.add(widget, 'right', {rank:600}); widget.fit(); }
         }
-        const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
-        if (!widget?.context) return false;
-        await widget.context.ready;
+        if (${configureAI}) {
+          if (!lab.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) return false;
+          await lab.commands.execute('@jupyter-ai/jupyternaut:open-settings');
+        } else {
+          const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
+          if (!widget?.context) return false;
+          await widget.context.ready;
+        }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
         if (savedChats.rightPanel) {
@@ -318,6 +353,7 @@ async function openStudy(name) {
       })()`), Math.max(1, deadline - Date.now()), readinessError);
     } catch {}
     if (opened) {
+      if (configureAI) return '';
       const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
       state.recentStudies[root] = [{ name, opened: Date.now() }, ...previous.filter(item => item?.name !== name)].slice(0, 20);
       saveState();
@@ -330,11 +366,11 @@ async function openStudy(name) {
   throw new Error(readinessError);
 }
 
-async function stopRoots(roots) {
+async function stopRoots(roots, refreshHome = true) {
   if (!roots.length) return false;
   const states = await Promise.all(roots.map(async root => [root, await backend('session-state', root)]));
   const running = states.filter(([_root, status]) => status.running).map(([root]) => root);
-  if (!running.length) {showHome(); return true;}
+  if (!running.length) {showHome(refreshHome); return true;}
   const choice = await dialog.showMessageBox(win, {
     type: 'question', title: 'Stop workspace',
     message: 'Save and safely stop these workspaces?',
@@ -373,13 +409,14 @@ async function stopRoots(roots) {
       await lab.view.webContents.session.flushStorageData();
     }
   }
-  showHome();
+  showHome(refreshHome);
   return true;
 }
 
-function register(channel, handler) {
+function register(channel, handler, readOnly = false) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== homeURL) throw new Error('Untrusted desktop action.');
+    if (readOnly) return handler(...args);
     if (busy) throw new Error('Wait for the current operation to finish.');
     busy = true;
     try { return await handler(...args); } finally { busy = false; }
@@ -391,7 +428,10 @@ app.whenReady().then(async () => {
   const { userSettings, SettingType, UIMode } = require(path.join(upstream, 'build/out/main/config/settings.js'));
   userSettings.setValue(SettingType.uiMode, UIMode.ManagedByWebApp);
   userSettings.setValue(SettingType.uiModeForSingleFileOpen, UIMode.MultiDocument);
-  win = new BrowserWindow({ width: 1120, height: 820, minWidth: 720, minHeight: 600,
+  const savedBounds = state.windowBounds;
+  const validBounds = savedBounds && ['x', 'y', 'width', 'height'].every(key => Number.isInteger(savedBounds[key])) && savedBounds.width > 0 && savedBounds.height > 0;
+  const display = validBounds ? screen.getDisplayMatching(savedBounds) : screen.getPrimaryDisplay();
+  win = new BrowserWindow({ ...windowGeometry(display.workArea, savedBounds),
     icon: path.join(__dirname, app.isPackaged ? 'icon.png' : '../src/scpy_installer/assets/scpy.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -400,6 +440,8 @@ app.whenReady().then(async () => {
   win.on('resize', () => { if (active) showLab(active); else webResources.layout(); });
   win.on('closed', () => webResources.close());
   win.on('close', event => {
+    state.windowBounds = win.getNormalBounds();
+    saveState();
     if (allowClose) return;
     if (busy) { event.preventDefault(); return; }
     if (!sessions.size) return;
@@ -427,6 +469,8 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = theme;
   });
   register('scpy:examples', () => backend('examples', '.'));
+  register('scpy:update-status', check => updates.execute(check === true && !busy ? 'check' : 'snapshot',{},state.root || ''),true);
+  register('scpy:updates', (action,values) => updates.execute(action,values,state.root || ''));
   register('scpy:resource', key => {
     if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
     showResource(resources[key]);
@@ -515,7 +559,8 @@ app.whenReady().then(async () => {
     const workspace = await pickWorkspace();
     if (workspace) selectWorkspace(workspace.root);
   });
-  register('scpy:open-study', openStudy);
+  register('scpy:open-study', name => openStudy(name));
+  register('scpy:configure-jupyternaut', () => openStudy(null, true));
   const resumeStudy = async () => {
     if (failedLoads.has(state.root)) throw new Error('The study did not finish loading. Select its study card to retry.');
     const lab = sessions.get(state.root);
@@ -563,7 +608,11 @@ app.whenReady().then(async () => {
     const selected = await dialog.showOpenDialog(win, {title:'Choose a plugin wheel',properties:['openFile'],filters:[{name:'Python wheel',extensions:['whl']}]});
     return selected.canceled ? null : selected.filePaths[0];
   });
-  register('scpy:stop-workspace', async () => await stopRoots([rootRequired()]) ? 'Workspace stopped. Home remains available.' : 'Stop cancelled.');
+  register('scpy:stop-workspace', async () => {
+    const root=rootRequired();
+    if (!(await backend('session-state',root)).running) return 'JupyterLab is already stopped. The workspace remains selected.';
+    return await stopRoots([root],false) ? 'JupyterLab stopped. The workspace remains selected.' : 'Stop cancelled.';
+  });
   const invoke = operation => {
     if (busy) return;
     busy = true;
@@ -577,7 +626,13 @@ app.whenReady().then(async () => {
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
-      { label: 'Documentation', click: () => invoke(() => showResource(resources.documentation)) },
+      { label: 'SpectroChemPy Assistant user guide', click: () => invoke(() => showResource(resources.assistant)) },
+      { label: "What's new", click: () => invoke(() => showResource(resources.whatsnew)) },
+      { label: 'SpectroChemPy documentation', click: () => invoke(() => showResource(resources.documentation)) },
+      { label: 'SpectroChemPy NMR documentation', click: () => invoke(() => showResource(resources.nmr)) },
+      { type:'separator' },
+      ...helpLinks.map(group => ({label:group.label,submenu:group.links.map(link => ({label:link.label,click:() => invoke(() => showResource(resources[link.id]))}))})),
+      { type:'separator' },
       { label: 'GitHub', click: () => invoke(() => showResource(resources.github)) },
       { label: 'Report an issue', click: () => invoke(() => showResource(resources.issues)) },
     ] }

@@ -22,7 +22,8 @@
     "react": "18.3.1"
   },
   "devDependencies": {
-    "@jupyterlab/builder": "4.5.11"
+    "@jupyterlab/builder": "4.5.11",
+    "marked": "17.0.6"
   },
   "jupyterlab": {
     "extension": true,
@@ -41,7 +42,7 @@
       }
     },
     "_build": {
-      "load": "static/remoteEntry.98d6606863672e74a631.js",
+      "load": "static/remoteEntry.9c3dfa9f17a0ab433b4a.js",
       "extension": "./extension"
     }
   }

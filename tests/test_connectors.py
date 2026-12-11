@@ -75,3 +75,19 @@ def test_connector_installation_lock_preserves_existing_workspace(tmp_path):
     with pytest.raises(ValueError, match="already running"):
         core.configure_existing(root, ["codex"], uv=tmp_path / "unused-uv")
     assert (root / "workspace" / "measurement.spa").read_bytes() == b"unique measurement"
+
+
+def test_native_ai_interface_can_be_installed_without_external_agents(tmp_path, monkeypatch):
+    root = installation(tmp_path / "native-ai")
+    marker = root / core.MARKER
+    value = json.loads(marker.read_text())
+    value["ai"] = False
+    marker.write_text(json.dumps(value))
+    calls = []
+    monkeypatch.setattr(core.CommandRunner, "run_command", lambda self, command, env: calls.append(command))
+    monkeypatch.setattr(core, "install_connectors", lambda *a, **k: pytest.fail("no external agent installation"))
+    core.configure_existing(root, [], interface_only=True, uv=tmp_path / "uv", emit=lambda line: None)
+    assert any("jupyter-ai[jupyternaut,rtc]==3.2.0" in call for call in calls)
+    assert json.loads(marker.read_text())["ai"] is True
+    assert not (root / "connectors").exists()
+    assert (root / "workspace/measurement.spa").read_bytes() == b"unique measurement"
