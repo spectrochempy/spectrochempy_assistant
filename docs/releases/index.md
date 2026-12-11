@@ -11,6 +11,7 @@ workflow promise. [What's new](../whatsnew.md) summarizes the main capabilities.
 ```{toctree}
 :maxdepth: 1
 
+unreleased
 spectrochempy_assistant-v0.1.0-beta.1
 ```
 
