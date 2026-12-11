@@ -14,8 +14,8 @@ language; the interface is in English.
 > scientific results. Workflow guides provide context for an assistant; they are
 > not universally validated scientific protocols.
 
-This public project replaces the former standalone Assistant, preserved separately
-as `spectrochempy_assistant_archive`. The SpectroChemPy library remains independent.
+SpectroChemPy remains an independent scientific library; using the Assistant
+is optional.
 
 ## Download the Desktop preview
 
@@ -26,7 +26,7 @@ as `spectrochempy_assistant_archive`. The SpectroChemPy library remains independ
 | macOS — Apple Silicon | `mac_arm64.dmg` |
 | macOS — Intel | `mac_x64.dmg` |
 
-[Download Desktop 0.1.0-alpha.1 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1).
+[Download spectrochempy_assistant 0.1.0-alpha.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-alpha.2).
 Choose the asset matching your system and architecture. No existing Python or
 Node installation is needed to open the application. Creating a scientific
 workspace requires an Internet connection to download Python and scientific
@@ -53,13 +53,15 @@ restore points do not replace backups of research data or notebooks.
 
 ## Development status
 
-The downloadable Desktop preview and the `main` branch are different snapshots.
-The preview above is **Desktop 0.1.0-alpha.1**. The `main` branch includes newer
-features: redesigned workspace settings and themes, gallery notebook import,
-an Assistant Home tab in JupyterLab and a compact sidebar. These features are
-not included in that preview and are intended for a subsequent Desktop release.
-Pulling the source does not update an installed application or its scientific
-workspace.
+The current preview is **spectrochempy_assistant 0.1.0-alpha.2**. It includes
+redesigned workspace settings and themes, gallery notebook import, an Assistant
+Home tab in JupyterLab and a compact sidebar. The extension and guided workflows
+remain under development; this is an alpha preview, not a finished scientific
+assistant.
+
+The `main` branch can evolve beyond the downloadable preview. Published assets
+are tied to their release tag; repository documentation follows `main`. Pulling
+the source does not update an installed application or its scientific workspace.
 
 ## Provisional roadmap
 

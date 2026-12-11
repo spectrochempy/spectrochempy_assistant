@@ -72,7 +72,7 @@ def collect(input_dir, output, source_sha):
     for installer in installers:
         shutil.copyfile(installer, output / installer.name)
     manifest = {
-        "tag": f"desktop-v{version}",
+        "tag": f"spectrochempy_assistant-v{version}",
         "version": version,
         "source_commit": source_sha,
         "assets": records,

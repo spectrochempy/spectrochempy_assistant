@@ -4,12 +4,13 @@ Status: experimental prototype, 11 December 2026. Priorities may change with
 user feedback. This is a working direction, not a release schedule. Planned
 features below are not promises or claims of implementation.
 
-## Available Desktop preview
+## Alpha.2 preview and main
 
-[Desktop 0.1.0-alpha.1](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/desktop-v0.1.0-alpha.1)
-is the downloadable preview. Installers are available for Ubuntu/Debian Linux
-x64, Windows x64, macOS Apple Silicon and macOS Intel. The official release
-notes describe the exact assets, source revision and platform checks.
+[spectrochempy_assistant 0.1.0-alpha.2](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-alpha.2)
+is the preview prepared from this source. Installers target Ubuntu/Debian Linux
+x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
+publication status, exact assets, source revision and platform checks. The
+extension remains unfinished; development stays in alpha.
 
 The preview embeds JupyterLab and provides studies, native study chats,
 workspace/software settings, optional AI connectors, scientific plugins,
@@ -17,16 +18,7 @@ preferences and software restore points. The existing Assistant extension
 provides data access and editable workflow guides. Opening a study does not
 execute its notebook or send an AI message.
 
-Linux, Windows and Apple Silicon installation/Home/controller smoke checks ran
-in CI. The Intel DMG was built from the release commit on macOS 15.3 and checked
-after copying the app from the mounted image, including Home/logo, controller
-and disposable study creation through IPC. These checks do not qualify full
-scientific workflows, authenticated AI sessions or real downloaded-app security
-behavior. Builds remain unsigned and macOS builds are not notarized.
-
-## Newer features in main
-
-The following changes are implemented after the downloadable preview:
+This release brings together:
 
 - Redesigned Desktop Home and integrated workspace settings, with System,
   Light and Dark themes, recent studies and software/connector management.
@@ -41,11 +33,17 @@ The following changes are implemented after the downloadable preview:
   remains available through View → Compact Assistant sidebar.
 - Release-candidate CI configured for all four native installer targets.
 
-These changes are intended for a subsequent Desktop release. They are not
-included in Desktop 0.1.0-alpha.1. A source update alone does not update the
-installed application or workspace extension. See [Desktop](desktop.md),
-[studies](studies.md) and [installer qualification](desktop-installers.md) for
-current behavior and testing limits.
+A release is a fixed snapshot; `main` can receive later changes. Source updates
+do not replace an installed application or its workspace extension. Consult the
+release's source and validation records before assuming a main feature is
+included. See [Desktop](desktop.md), [studies](studies.md) and
+[installer qualification](desktop-installers.md) for current behavior and limits.
+
+Native installed-application checks cover Home/logo, the bundled controller and
+disposable study creation through IPC. They do not qualify full scientific
+workflows, authenticated AI sessions or real downloaded-app security behavior.
+Builds remain unsigned and macOS builds are not notarized. The alpha.2 release
+must record its own four-platform results; earlier checks are not a substitute.
 
 ## Priority 1: make everyday work reliable
 
