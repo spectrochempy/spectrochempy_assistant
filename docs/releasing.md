@@ -36,16 +36,23 @@ can install a downloaded wheel with `python -m pip install path/to/package.whl`.
 A future PyPI release could simplify `pip install spectrochempy-assistant` and
 version discovery; it is not required for GitHub releases or this prototype.
 
-## Desktop releases and prereleases
+## Assistant application releases and prereleases
 
-Desktop packages have a separate `desktop-` tag namespace. The first is
-[`desktop-v0.1.0-alpha.1`](releases/desktop-v0.1.0-alpha.1.md), built from the
-reviewed PR #16 product tree. Do not reuse the older configurator tag/draft or
-run `release.yml` expecting it to package the Desktop application.
+Current application releases use the `spectrochempy_assistant-v` tag namespace
+and the title `spectrochempy_assistant <version>`. For this preview, the tag is
+`spectrochempy_assistant-v0.1.0-alpha.2` and the title is
+`spectrochempy_assistant 0.1.0-alpha.2`. Stay in alpha while the extension remains
+unfinished. Never rename or move an existing published tag or asset.
+The internal Desktop build scripts remain separate from the legacy configurator
+workflow; do not run `release.yml` to package the current application.
 
-The ordinary Assistant CI and the default manual Desktop validation run on
-Linux. For a Desktop release or prerelease, run **Validate Desktop installers**
-at the reviewed revision with **release-candidate** enabled. For example:
+Set `desktop/package.json` to the application version (`0.1.0-alpha.2`), and
+update `pyproject.toml` and the Sphinx version to its Python form (`0.1.0a2`).
+Add release notes below docs/releases/ and update the README and roadmap.
+Review and merge the changes through the normal tested PR flow.
+
+For a release or prerelease, run **Validate Desktop installers** at the reviewed
+revision with **release-candidate** enabled:
 
 ```sh
 gh workflow run desktop.yml --ref main -f release-candidate=true
@@ -53,20 +60,30 @@ gh workflow run desktop.yml --ref main -f release-candidate=true
 
 Each of the four native jobs builds, installs and launches its own package.
 After all jobs pass, download `desktop-release-assets` from the workflow run.
-It contains the Linux x64 `.deb`, Windows x64 NSIS `.exe`, macOS Apple Silicon
-and Intel `.dmg` files, `SHA256SUMS` and `build-manifest.json`. The workflow
-checks the version, source commit, architecture, digest and installed-app
-smoke result for every installer. Use the Desktop tag shown in the manifest,
-derived from the version in `desktop/package.json`. The workflow only
-prepares Actions artifacts.
+This Actions artifact name is internal; it is not the GitHub release title.
+It contains the four installers below, plus `SHA256SUMS` and
+`build-manifest.json`:
+
+- `spectrochempy_assistant_<version>_linux_amd64.deb`
+- `spectrochempy_assistant_<version>_win_x64.exe`
+- `spectrochempy_assistant_<version>_mac_arm64.dmg`
+- `spectrochempy_assistant_<version>_mac_x64.dmg`
+
+The workflow verifies source commit, version, architecture, digest and installed
+application smoke results for all four targets. Use the tag from the manifest,
+which is derived from `desktop/package.json`. The workflow prepares Actions
+artifacts only; it does not create or publish a GitHub release.
 
 For an explicitly authorized publication, create a draft targeting that exact
-commit, select prerelease status when applicable, upload the
-verified assets, then download them again and compare bytes/digests before the
-authorized publication. Never move an existing tag or overwrite a different
-published release. Keep repository visibility unchanged. An incomplete failed
-upload must stay a draft; report and correct it before publishing.
+commit, select prerelease status, upload the verified assets, then download
+them again and compare bytes/digests before publishing. The draft's title and
+tag must use `spectrochempy_assistant`, not `desktop`. Never move an existing
+tag or overwrite a different published release. Keep repository visibility
+unchanged. An incomplete failed upload must stay a draft; correct it before
+publishing. Do not mark the preview as the latest stable release or publish
+scientific packages or to PyPI as part of this operation.
 
-Preview publication does not provide code signing/notarization or qualify real
-downloaded-app security. Keep platform instructions, tested scope and remaining limits visible. Do not mark the preview as the latest stable
-release or publish scientific packages as part of this operation.
+Preview publication does not provide signing/notarization or qualify real
+security prompts on downloaded applications. Keep tested scope and remaining
+limits visible. No scientific notebook execution or authenticated model message
+is claimed by the native installer smoke tests.
