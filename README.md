@@ -17,6 +17,11 @@ language; the interface is in English.
 SpectroChemPy remains an independent scientific library; using the Assistant
 is optional.
 
+An experimental [independent JupyterLab extension](docs/extension.md) can also
+be built from this checkout for use in standard JupyterLab or JupyterLab Desktop.
+It uses a separately managed Python environment and does not require the
+Assistant application. This path is not yet a published or qualified release.
+
 ## Download the Desktop preview
 
 | Platform | Direct installer download |

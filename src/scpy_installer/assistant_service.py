@@ -27,11 +27,18 @@ class StudyService:
 
     def _root(self):
         root = self.workspace.parent
+        marker = root / ".spectrochempy-workspace.json"
+        kind = "spectrochempy-workspace-prototype-v1"
+        if not marker.exists() and not marker.is_symlink():
+            marker = root / ".spectrochempy-assistant-project.json"
+            kind = "spectrochempy-assistant-project-v1"
+        if marker.is_symlink():
+            raise ValueError("The workspace marker must not be a symbolic link")
         try:
-            record = json.loads((root / ".spectrochempy-workspace.json").read_text(encoding="utf-8"))
+            record = json.loads(marker.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            raise ValueError("Open JupyterLab from a configured SpectroChemPy workspace to use this panel") from None
-        if not isinstance(record, dict) or record.get("kind") != "spectrochempy-workspace-prototype-v1" or record.get("status") != "ready" or record.get("root") != str(root) or self.workspace != root / "workspace":
+            raise ValueError("Open JupyterLab from a configured SpectroChemPy workspace, or run spectrochempy-assistant-project init NEW_FOLDER and open NEW_FOLDER/workspace") from None
+        if not isinstance(record, dict) or record.get("kind") != kind or record.get("status") != "ready" or record.get("root") != str(root) or self.workspace != root / "workspace":
             raise ValueError("This Jupyter server is not running from a ready SpectroChemPy workspace")
         if (self.workspace / "studies").is_symlink():
             raise ValueError("The studies folder must not be a symbolic link")

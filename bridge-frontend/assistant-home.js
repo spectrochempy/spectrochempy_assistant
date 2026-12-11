@@ -4,6 +4,7 @@ import helpLinks from '../src/scpy_installer/assets/help-links.json';
 import {MimeModel} from '@jupyterlab/rendermime';
 import usage from '../docs/usage.md';
 import whatsnew from '../docs/whatsnew.md';
+import extensionHelp from '../docs/extension.md';
 
 export function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -26,7 +27,8 @@ const resources = [
 export function addAssistantResources(app, menu, homeCommand, hasNmr, rendermime) {
   const helpCommand = 'scpy-assistant:help';
   const whatsNewCommand = 'scpy-assistant:whats-new';
-  for (const [command, label, title, markdown] of [[helpCommand,'SpectroChemPy Assistant user guide','Assistant user guide',usage],[whatsNewCommand,"What's new in Assistant","What's new",whatsnew]]) {
+  const extensionHelpCommand = 'scpy-assistant:extension-help';
+  for (const [command, label, title, markdown] of [[helpCommand,'SpectroChemPy Assistant user guide','Assistant user guide',usage],[whatsNewCommand,"What's new in Assistant","What's new",whatsnew],[extensionHelpCommand,'Independent extension installation','Independent installation',extensionHelp]]) {
   app.commands.addCommand(command, {
     label,
     execute: async () => {
@@ -86,7 +88,7 @@ export function addAssistantResources(app, menu, homeCommand, hasNmr, rendermime
     });
     return {command};
   });
-  menu?.helpMenu.addGroup([{command: helpCommand}, {command: whatsNewCommand}, {command: homeCommand}, ...entries], 80);
+  menu?.helpMenu.addGroup([{command: helpCommand}, {command: whatsNewCommand}, {command: extensionHelpCommand}, {command: homeCommand}, ...entries], 80);
   const groups = helpLinks.map(group => {
     const submenu = new Menu({commands:app.commands}); submenu.title.label = group.label;
     for (const link of group.links) {

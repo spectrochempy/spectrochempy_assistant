@@ -16,13 +16,19 @@ def bridge_files():
     files = {"scpy_installer_save_bridge/__init__.py": (ASSETS / "__init__.py").read_bytes()}
     files["scpy_installer_save_bridge/restart.html"] = (ASSETS / "restart.html").read_bytes()
     for name in ("study_files", "assistant_service", "desktop_examples", "guide_service",
-                 "mcp_connection", "mcp_persona_manager", "active_context"):
+                 "mcp_connection", "mcp_persona_manager", "active_context", "standalone"):
         files[f"scpy_installer_save_bridge/{name}.py"] = (Path(__file__).parent / (name + ".py")).read_bytes()
     guide_assets = Path(__file__).parent / "assets/workflow_guides"
     for path in sorted(guide_assets.rglob("*")):
         if path.is_file():
             relative = path.relative_to(guide_assets).as_posix()
             files[f"scpy_installer_save_bridge/workflow_guides/{relative}"] = path.read_bytes()
+    assets = Path(__file__).parent / "assets"
+    files["scpy_installer_save_bridge/project_assets/AGENTS.md"] = (assets / "AGENTS.md").read_bytes()
+    for path in sorted((assets / "skills").rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            relative = path.relative_to(assets).as_posix()
+            files[f"scpy_installer_save_bridge/project_assets/{relative}"] = path.read_bytes()
     for path in sorted((ASSETS / "labextension").rglob("*")):
         if path.is_file() and "__pycache__" not in path.parts:
             relative = path.relative_to(ASSETS / "labextension").as_posix()
@@ -42,13 +48,21 @@ def bridge_version():
     return "0.1.0+" + digest.hexdigest()[:12]
 
 
-def make_wheel(directory):
+def make_wheel(directory, *, standalone=False):
     files = bridge_files()
     version = bridge_version()
-    stem = f"{NAME}-{version}"
+    name = "spectrochempy_assistant_lab" if standalone else NAME
+    stem = f"{name}-{version}"
     info = stem + ".dist-info"
     files = {name.replace("DATA/", stem + ".data/data/", 1) if name.startswith("DATA/") else name: value for name, value in files.items()}
-    files[info + "/METADATA"] = f"Metadata-Version: 2.1\nName: scpy-installer-jupyter-bridge\nVersion: {version}\nRequires-Python: >=3.11\nRequires-Dist: jupyter-server>=2.13,<3\nRequires-Dist: jupyterlab>=4.6,<5\n".encode()
+    lab_requirement = "jupyterlab>=4.6,<4.7" if standalone else "jupyterlab>=4.6,<5"
+    metadata = f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: {version}\nRequires-Python: >=3.11\nRequires-Dist: jupyter-server>=2.13,<3\nRequires-Dist: {lab_requirement}\n"
+    if standalone:
+        metadata += "Summary: SpectroChemPy studies and scientific guides for JupyterLab\nLicense: CECILL-B\nRequires-Dist: spectrochempy>=1.4,<2\nRequires-Dist: ipykernel>=6,<8\nProvides-Extra: ai\nRequires-Dist: jupyter-ai[jupyternaut,rtc]==3.2.0; extra == 'ai'\n"
+        files[info + "/LICENSE"] = (Path(__file__).resolve().parents[2] / "LICENSE").read_bytes()
+    files[info + "/METADATA"] = metadata.encode()
+    if standalone:
+        files[info + "/entry_points.txt"] = b"[console_scripts]\nspectrochempy-assistant-project = scpy_installer_save_bridge.standalone:main\n"
     files[info + "/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: SpectroChemPy Workspace Installer\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
     rows = []
     for name, value in files.items():
