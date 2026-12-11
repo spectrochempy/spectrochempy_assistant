@@ -10,8 +10,10 @@ from scpy_installer import core, desktop_backend
 def main():
     if sys.argv[1:] == ["--self-check"]:
         import tkinter
+        from mcp.server.fastmcp import FastMCP
 
         # Check bundled assets and binaries without opening a workspace or window.
+        assert FastMCP("Controller self-check") is not None
         assert core.uv_binary().is_file()
         assert (core.ASSETS / "profile.json").is_file()
         assert core.ASSETS.with_name("launcher.py").is_file()

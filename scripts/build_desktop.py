@@ -89,7 +89,9 @@ def build(upstream, work, output, directory=False):
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
         "--console", "--name", "SCPY-Desktop-Controller", "--paths", str(ROOT / "src"),
         "--distpath", str(work / "python"), "--workpath", str(work / "pyinstaller"),
-        "--specpath", str(work), "--add-binary", f"{uv}{os.pathsep}bin",
+        "--specpath", str(work), "--copy-metadata", "mcp",
+        "--collect-data", "rfc3987_syntax",
+        "--add-binary", f"{uv}{os.pathsep}bin",
         "--add-data", f"{package}{os.pathsep}scpy_installer",
         str(ROOT / "scripts/desktop_controller.py"),
     ], cwd=ROOT, check=True)

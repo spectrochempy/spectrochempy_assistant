@@ -95,7 +95,8 @@ button:hover { background: var(--hover); }
 button:disabled { cursor: default; opacity: .55; }
 button.primary { color: white; background: var(--primary); border-color: var(--primary); }
 button.primary:hover:not(:disabled) { background: #205777; }
-.study { display: block; text-align: left; width: 100%; margin-top: 8px; }
+.study-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.study-row .study { flex: 1 1 180px; text-align: left; }
 .study small { display: block; color: var(--muted); margin-top: 4px; }
 .muted { color: var(--muted); font-size: 13px; }
 .error, .danger { color: var(--danger); }

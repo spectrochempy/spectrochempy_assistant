@@ -77,7 +77,14 @@ async function refresh() {
     detail.textContent = item.opened ? new Date(item.opened).toLocaleDateString() : item.name;
     button.append(detail);
     button.onclick = () => perform('Opening study…', () => window.assistant.openStudy(item.name));
-    $('studies').append(button);
+    const row = document.createElement('div');
+    row.className = 'study-row';
+    const agent = document.createElement('button');
+    agent.textContent = 'Open in an agent…';
+    agent.title = `Open ${item.title} in a terminal agent`;
+    agent.onclick = () => perform('Opening agent…', () => window.assistant.openAgent(item.name));
+    row.append(button, agent);
+    $('studies').append(row);
   }
   const empty = !state.studies?.length;
   $('demo-card').hidden = !empty;

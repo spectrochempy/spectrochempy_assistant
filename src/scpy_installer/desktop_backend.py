@@ -162,9 +162,11 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "manage", "settings", "session-state", "recovery-state"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "manage", "settings", "session-state", "recovery-state", "external-agents", "open-agent", "agent-session", "agent-mcp"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
+    parser.add_argument("--study-id")
+    parser.add_argument("--agent", choices=("codex", "claude"))
     parser.add_argument("--title")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--gallery-import", action="store_true")
@@ -174,6 +176,17 @@ def main():
     args = parser.parse_args()
     protocol_output = sys.stdout
     try:
+        if args.action in {"agent-session", "agent-mcp"}:
+            from scpy_installer.external_agent import StudyContext, run_agent, serve
+
+            root, _ = read_installation(args.root)
+            if not args.study_id:
+                raise ValueError("Open the agent from a selected study.")
+            binding = StudyContext(root / "workspace", args.study, args.study_id)
+            if args.action == "agent-session":
+                return run_agent(root, binding, args.agent)
+            serve(binding)
+            return 0
         with contextlib.redirect_stdout(sys.stderr):
             if args.action == "settings":
                 from scpy_installer.desktop_settings import execute
@@ -188,6 +201,19 @@ def main():
 
                 graphical(initial_root=args.root, desktop=True, on_ready=lambda: print(json.dumps({"event": "ready"}), file=protocol_output, flush=True))
                 result = {}
+            elif args.action in {"external-agents", "open-agent"}:
+                from scpy_installer.external_agent import AGENTS, StudyContext, external_agents, start_agent
+
+                root, _ = read_installation(args.root)
+                binding = StudyContext(root / "workspace", args.study, args.study_id)
+                if args.action == "external-agents":
+                    result = {"agents": [{"id": name, "label": AGENTS[name]} for name in external_agents(root)],
+                              "study_id": binding.identity}
+                else:
+                    if not args.study_id:
+                        raise ValueError("Select the study again before opening an agent.")
+                    start_agent(root, binding, args.agent)
+                    result = {"message": f"{AGENTS[args.agent]} terminal opened for this study."}
             elif args.action == "session-state":
                 result = session_state(args.root)
             elif args.action == "recovery-state":
@@ -220,10 +246,13 @@ def main():
         print(json.dumps({"ok": True, "result": result}))
         return 0
     except Exception as exc:
+        if args.action in {"agent-session", "agent-mcp"}:
+            print(f"External agent: {exc}", file=sys.stderr)
+            return 1
         if args.action == "manage":
             print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action in {"create", "check-gallery-import"} and isinstance(exc, ValueError):
+        if args.action in {"create", "check-gallery-import", "external-agents", "open-agent"} and isinstance(exc, ValueError):
             message = str(exc)
         if args.action == "stop":
             from scpy_installer.desktop_diagnostics import settings_error

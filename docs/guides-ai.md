@@ -77,6 +77,17 @@ analysis. A missing plugin never triggers an implicit installation. No authentic
 model trial is claimed by the automated tests; inspect actual notebook results
 and verify a full run in a fresh kernel before scientific use.
 
+## Use an external terminal agent
+
+On Desktop Home, choose **Open in an agent…** on a study card. Desktop offers
+the workspace's installed Codex and Claude Code connectors. The selected agent
+opens in a terminal in the study folder and uses its own sign-in.
+
+The agent can call `get_study_context` to read the notebook and notes locations,
+saved source selection and enabled guide steps. The MCP connection is linked to
+that study when it starts. It exposes saved context only. Live notebook and
+kernel operations are available through the managed JupyterLab integration.
+
 ## Connect an AI agent
 
 1. In workspace management, click **Install AI connectors...** and choose the

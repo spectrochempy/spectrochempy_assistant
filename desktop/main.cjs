@@ -560,6 +560,26 @@ app.whenReady().then(async () => {
     if (workspace) selectWorkspace(workspace.root);
   });
   register('scpy:open-study', name => openStudy(name));
+  register('scpy:open-agent', async name => {
+    if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') {
+      throw new Error('Choose a study from the list.');
+    }
+    const root = rootRequired();
+    const study = ['--study', 'studies/' + name];
+    const {agents, study_id: studyId} = await backend('external-agents', root, study);
+    if (!agents.length) throw new Error('Install Codex or Claude Code in the workspace’s AI settings.');
+    let index = 0;
+    if (agents.length > 1) {
+      const choice = await dialog.showMessageBox(win, {
+        type: 'question', title: 'Open in an agent', message: 'Choose an agent for this study.',
+        buttons: [...agents.map(agent => agent.label), 'Cancel'], defaultId: 0, cancelId: agents.length,
+      });
+      index = choice.response;
+      if (index >= agents.length) return '';
+    }
+    const result = await backend('open-agent', root, [...study, '--study-id', studyId, '--agent', agents[index].id]);
+    return result.message;
+  });
   register('scpy:configure-jupyternaut', () => openStudy(null, true));
   const resumeStudy = async () => {
     if (failedLoads.has(state.root)) throw new Error('The study did not finish loading. Select its study card to retry.');
