@@ -57,3 +57,9 @@ workspace or server exists. Commit the Markdown and rebuilt assets together.
 The HTML renderer is a pinned build dependency; normal users need neither Node
 nor a Markdown renderer. Rebuild only this HTML with `node scripts/build_user_help.mjs`
 after installing the frontend lockfile. No Assistant RTD production URL is assumed.
+
+```{toctree}
+:hidden:
+
+external-agent-prototype
+```

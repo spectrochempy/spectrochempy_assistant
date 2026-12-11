@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   status: () => ipcRenderer.invoke('scpy:status'),
   chooseWorkspace: () => ipcRenderer.invoke('scpy:choose-workspace'),
   openStudy: name => ipcRenderer.invoke('scpy:open-study', name),
+  openAgent: name => ipcRenderer.invoke('scpy:open-agent', name),
   createStudy: (title, demo, galleryId) => ipcRenderer.invoke('scpy:create-study', title, demo, galleryId),
   pickStudy: () => ipcRenderer.invoke('scpy:pick-study'),
   setTheme: theme => ipcRenderer.invoke('scpy:theme', theme),
