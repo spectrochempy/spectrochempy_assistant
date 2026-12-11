@@ -74,7 +74,7 @@ test('gallery import keeps the clicked notebook across later navigation', async 
   await assert.rejects(closedImport.download, /gallery was closed/i);
 });
 
-test('included help works without a workspace and cannot navigate to other local files', () => {
+for (const resource of ['assistant','whatsnew']) test(`included ${resource} works without a workspace and cannot navigate to other local files`, () => {
   let contents;
   class MockView {
     constructor(options) {
@@ -98,12 +98,13 @@ test('included help works without a workspace and cannot navigate to other local
   const {resources,resourceView}=module.exports;
   const view=resourceView({isDestroyed:()=>false,getContentSize:()=>[800,600],
     contentView:{addChildView(){},removeChildView(){}},webContents:{send(){}}});
-  view.open(resources.assistant);
+  view.open(resources[resource]);
   assert.equal(new URL(contents.url).protocol,'file:');
   for (const [url,blocked] of [
-    [resources.assistant.url+'#find-help',false],
+    [resources[resource].url+'#find-help',false],
     ['file:///tmp/private-measurement.txt',true],
-    [resources.assistant.url+'?file=private',true],
+    [resources[resource].url+'?file=private',true],
+    [resources[resource === 'assistant' ? 'whatsnew' : 'assistant'].url,true],
     ['https://www.spectrochempy.fr/',false],
     ['https://example.com/',true],
     ['javascript:alert(1)',true],

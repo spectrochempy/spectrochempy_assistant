@@ -12,6 +12,7 @@ Nothing here requires an AI account to install or use SpectroChemPy.
 
 quickstart
 usage
+whatsnew
 studies
 guides-ai
 management

@@ -35,7 +35,7 @@
       <div class="workspace-summary"><h2 id="workspace-heading">Workspace</h2>
         <div><p id="workspace">Choose an installed workspace to begin.</p><p id="versions" class="muted"></p></div>
       </div>
-      <div class="actions"><button id="choose">Change…</button><button id="new-workspace">Create workspace…</button><button id="manage">Settings…</button><button id="updates-button">Updates</button></div>
+      <div class="actions"><button id="choose">Workspaces…</button><button id="manage">Settings…</button><button id="updates-button">Updates</button></div>
     </section>
     <div id="home-screen">
       <div class="home-grid">
@@ -65,16 +65,29 @@
             <h2 id="help-heading">Help &amp; resources</h2>
             <div class="card-content resource-actions">
               <button data-resource="assistant">Assistant user guide</button>
+              <button data-resource="whatsnew">What's new</button>
               <button data-resource="documentation">SpectroChemPy docs</button>
               <button data-resource="github">GitHub</button>
               <button data-resource="issues">Report an issue</button>
               <button id="help-demo">Example study</button>
             </div>
           </section>
-      <footer class="actions"><button id="refresh">Refresh</button><button id="stop">Stop workspace…</button></footer>
+      <footer class="actions"><button id="refresh">Refresh</button><button id="stop">Stop JupyterLab…</button></footer>
         </div>
       </div>
     </div>
+    <dialog id="workspace-choice" aria-labelledby="workspace-choice-heading">
+      <h2 id="workspace-choice-heading">Workspaces</h2>
+      <div class="workspace-options">
+        <button id="new-workspace">New workspace…</button>
+        <p class="muted">Create a separate environment with default settings.</p>
+        <button id="choose-existing-workspace">Open existing workspace…</button>
+        <p class="muted">Choose an installed workspace without changing its software.</p>
+        <button id="copy-workspace">Create from current configuration…</button>
+        <p class="muted">Reinstall software and reuse preferences and AI settings. Studies, data files and sign-in credentials are not copied.</p>
+      </div>
+      <div class="actions"><button id="cancel-workspace-choice">Cancel</button></div>
+    </dialog>
     <dialog id="study-dialog" aria-labelledby="study-dialog-heading">
       <form id="new-study">
         <h2 id="study-dialog-heading">New study</h2>
@@ -163,11 +176,15 @@
       <section id="panel-workspace" class="settings-panel" hidden aria-labelledby="manage-workspace-title">
         <h2 id="manage-workspace-title">Workspace</h2><p id="workspace-state"></p>
         <details id="install-workspace-details"><summary>Create a separate workspace</summary><form id="workspace-install-form">
+          <label for="installation-template">Configuration</label><select id="installation-template"><option value="defaults">Default configuration</option><option value="current">Use current workspace configuration</option></select>
+          <div id="template-preview" hidden><p id="template-source" class="muted"></p><ul id="template-summary"></ul><p id="template-error" class="error" role="alert"></p><button id="refresh-template" type="button">Refresh configuration preview</button></div>
           <label>New or empty destination folder</label><div class="actions"><input id="installation-folder" readonly placeholder="Choose a new or empty folder" required><button id="choose-installation-folder" type="button">Choose folder…</button></div>
+          <div id="manual-source-fields">
           <label for="installation-channel">SpectroChemPy source</label><select id="installation-channel"><option value="stable">Stable</option><option value="rc">RC</option><option value="latest">Latest (master)</option><option value="pinned">Pinned published version</option><option value="source">Local development folder</option><option value="github">Official GitHub branch, tag or commit</option></select>
           <label for="installation-version">Pinned version</label><input id="installation-version" placeholder="For Pinned only">
           <label for="installation-source">Local development source</label><div class="actions"><input id="installation-source" placeholder="For Local development folder only"><button id="choose-installation-source" type="button">Choose source folder…</button></div>
           <label for="installation-ref">GitHub ref</label><input id="installation-ref" placeholder="For official GitHub source only">
+          </div>
           <label class="check"><input id="installation-shortcut" type="checkbox"> Create a workspace JupyterLab shortcut (Linux)</label>
           <button type="submit" id="install-workspace" class="primary">Install workspace</button>
         </form></details>

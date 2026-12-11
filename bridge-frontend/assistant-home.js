@@ -3,6 +3,7 @@ import { Widget, Menu } from '@lumino/widgets';
 import helpLinks from '../src/scpy_installer/assets/help-links.json';
 import {MimeModel} from '@jupyterlab/rendermime';
 import usage from '../docs/usage.md';
+import whatsnew from '../docs/whatsnew.md';
 
 export function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -24,23 +25,26 @@ const resources = [
 
 export function addAssistantResources(app, menu, homeCommand, hasNmr, rendermime) {
   const helpCommand = 'scpy-assistant:help';
-  app.commands.addCommand(helpCommand, {
-    label:'SpectroChemPy Assistant user guide',
+  const whatsNewCommand = 'scpy-assistant:whats-new';
+  for (const [command, label, title, markdown] of [[helpCommand,'SpectroChemPy Assistant user guide','Assistant user guide',usage],[whatsNewCommand,"What's new in Assistant","What's new",whatsnew]]) {
+  app.commands.addCommand(command, {
+    label,
     execute: async () => {
-      let tab = [...app.shell.widgets('main')].find(widget => widget.id === helpCommand);
+      let tab = [...app.shell.widgets('main')].find(widget => widget.id === command);
       if (!tab) {
         const content = new Widget({node:element('section','scpy-assistant-user-guide')});
         const renderer = rendermime.createRenderer('text/markdown');
         content.node.appendChild(renderer.node);
         content.disposed.connect(() => renderer.dispose());
-        tab = new MainAreaWidget({content}); tab.id = helpCommand;
-        tab.title.label = 'Assistant user guide';
+        tab = new MainAreaWidget({content}); tab.id = command;
+        tab.title.label = title;
         app.shell.add(tab,'main');
-        await renderer.renderModel(new MimeModel({data:{'text/markdown':usage},trusted:false}));
+        await renderer.renderModel(new MimeModel({data:{'text/markdown':markdown},trusted:false}));
       }
       app.shell.activateById(tab.id);
     },
   });
+  }
   // Use one reusable Lab tab per reference; external browsing stays explicit.
   function openDocumentation(command, label, url, embed = true) {
     let tab = [...app.shell.widgets('main')].find(widget => widget.id === command);
@@ -82,7 +86,7 @@ export function addAssistantResources(app, menu, homeCommand, hasNmr, rendermime
     });
     return {command};
   });
-  menu?.helpMenu.addGroup([{command: helpCommand}, {command: homeCommand}, ...entries], 80);
+  menu?.helpMenu.addGroup([{command: helpCommand}, {command: whatsNewCommand}, {command: homeCommand}, ...entries], 80);
   const groups = helpLinks.map(group => {
     const submenu = new Menu({commands:app.commands}); submenu.title.label = group.label;
     for (const link of group.links) {

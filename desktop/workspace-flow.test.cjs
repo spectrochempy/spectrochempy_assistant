@@ -1,0 +1,47 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
+
+for(const running of [false,true])test(`Stop JupyterLab reports ${running?'stopped':'already stopped'} without clearing the result`,async()=>{
+ let handler;let stopCalled=false;
+ const context=vm.createContext({rootRequired:()=>'/selected',backend:async()=>({running}),register:(_name,fn)=>{handler=fn;},
+  stopRoots:async(roots,refresh)=>{assert.deepEqual([...roots],['/selected']);assert.equal(refresh,false);stopCalled=true;return true;}});
+ vm.runInContext(main.slice(main.indexOf("  register('scpy:stop-workspace'"),main.indexOf('  const invoke =')),context);
+ const message=await handler();assert.match(message,running?/JupyterLab stopped/:/already stopped/);assert.equal(stopCalled,running);
+});
+
+test('a completed managed stop can suppress the duplicate Home refresh while preserving save choice',async()=>{
+ const calls=[];const shown=[];
+ const context=vm.createContext({backend:async(action,root,args)=>{calls.push({action,args});return action==='session-state'?{running:true}:{had_server:false};},
+  dialog:{showMessageBox:async()=>({response:1})},win:{},sessions:new Map(),state:{chatDocuments:{}},showHome:refresh=>shown.push(refresh)});
+ vm.runInContext(main.slice(main.indexOf('async function stopRoots('),main.indexOf('function register(')),context);
+ assert.equal(await vm.runInContext('stopRoots(["/selected"],false)',context),true);
+ assert.deepEqual([...calls.find(row=>row.action==='stop').args],['--mode','manual']);assert.deepEqual(shown,[false]);
+});
+
+test('Workspaces action remains available and offers creation in an already selected workspace',async()=>{
+ const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},hidden:false,disabled:false,textContent:'',replaceChildren(){},append(){},addEventListener(){},showModal(){this.open=true;},close(){this.open=false;}});return nodes.get(id);};
+ const document={getElementById:get,querySelectorAll:()=>[],createElement:get,documentElement:{dataset:{}}};
+ let mode;
+ const window={assistant:{status:async()=>({root:'/selected',status:'ready'}),onHome(){}},openNewWorkspace:value=>{mode=value;}};
+ const context=vm.createContext({document,window,matchMedia:()=>({matches:false,addEventListener(){}})});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'home.js'),'utf8'),context);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(get('new-workspace').hidden,false);assert.equal(get('copy-workspace').disabled,false);
+ get('choose').onclick();assert.equal(get('workspace-choice').open,true);
+ get('copy-workspace').onclick();assert.equal(mode,'current');assert.equal(get('workspace-choice').open,false);
+});
+test('a queued Home refresh does not erase the completed stop message',async()=>{
+ const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},hidden:false,disabled:false,textContent:'',replaceChildren(){},append(){},addEventListener(){}});return nodes.get(id);};
+ const document={getElementById:get,querySelectorAll:()=>[],createElement:get,documentElement:{dataset:{}}};
+ let onHome,resolveStop;
+ const pending=new Promise(resolve=>{resolveStop=resolve;});
+ const window={assistant:{status:async()=>({root:'/selected',status:'ready'}),stopWorkspace:()=>pending,onHome:cb=>{onHome=cb;}}};
+ const context=vm.createContext({document,window,queueMicrotask,matchMedia:()=>({matches:false,addEventListener(){}})});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'home.js'),'utf8'),context);await new Promise(resolve=>setImmediate(resolve));
+ const stop=get('stop').onclick();onHome();resolveStop('JupyterLab stopped. The workspace remains selected.');
+ await stop;await new Promise(resolve=>setImmediate(resolve));
+ assert.match(get('status').textContent,/JupyterLab stopped/);
+});

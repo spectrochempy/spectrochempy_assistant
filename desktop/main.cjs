@@ -200,10 +200,11 @@ function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
 }
 
 async function settingsAction(action, values = {}) {
-  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','ai-interface','connector-check','login','restore','install','uninstall','startup']);
+  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','ai-interface','connector-check','login','restore','install','uninstall','startup','workspace-template']);
   if (!allowed.has(action) || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Choose a workspace action.');
   const root = action === 'install' ? installationDestination : rootRequired();
   if (!root) throw new Error('Choose a new or empty workspace folder first.');
+  if (action === 'install' && values.use_current_config === true) values = {...values,template_source:rootRequired()};
   if (managers.has(root)) throw new Error('Close the separate configurator before using Desktop settings.');
   let saveMode;
   if (['scientific','extension','plugins','connectors','ai-interface','restore'].includes(action)) {
@@ -365,11 +366,11 @@ async function openStudy(name, configureAI = false) {
   throw new Error(readinessError);
 }
 
-async function stopRoots(roots) {
+async function stopRoots(roots, refreshHome = true) {
   if (!roots.length) return false;
   const states = await Promise.all(roots.map(async root => [root, await backend('session-state', root)]));
   const running = states.filter(([_root, status]) => status.running).map(([root]) => root);
-  if (!running.length) {showHome(); return true;}
+  if (!running.length) {showHome(refreshHome); return true;}
   const choice = await dialog.showMessageBox(win, {
     type: 'question', title: 'Stop workspace',
     message: 'Save and safely stop these workspaces?',
@@ -408,7 +409,7 @@ async function stopRoots(roots) {
       await lab.view.webContents.session.flushStorageData();
     }
   }
-  showHome();
+  showHome(refreshHome);
   return true;
 }
 
@@ -607,7 +608,11 @@ app.whenReady().then(async () => {
     const selected = await dialog.showOpenDialog(win, {title:'Choose a plugin wheel',properties:['openFile'],filters:[{name:'Python wheel',extensions:['whl']}]});
     return selected.canceled ? null : selected.filePaths[0];
   });
-  register('scpy:stop-workspace', async () => await stopRoots([rootRequired()]) ? 'Workspace stopped. Home remains available.' : 'Stop cancelled.');
+  register('scpy:stop-workspace', async () => {
+    const root=rootRequired();
+    if (!(await backend('session-state',root)).running) return 'JupyterLab is already stopped. The workspace remains selected.';
+    return await stopRoots([root],false) ? 'JupyterLab stopped. The workspace remains selected.' : 'Stop cancelled.';
+  });
   const invoke = operation => {
     if (busy) return;
     busy = true;
@@ -622,6 +627,7 @@ app.whenReady().then(async () => {
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
       { label: 'SpectroChemPy Assistant user guide', click: () => invoke(() => showResource(resources.assistant)) },
+      { label: "What's new", click: () => invoke(() => showResource(resources.whatsnew)) },
       { label: 'SpectroChemPy documentation', click: () => invoke(() => showResource(resources.documentation)) },
       { label: 'SpectroChemPy NMR documentation', click: () => invoke(() => showResource(resources.nmr)) },
       { type:'separator' },

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="781fe8ec3500e3466ae4ba4888b7d4d4410475c68a633fc7a7e2a053282d8e6d">
+<meta name="scpy-help-source-sha256" content="d8098838929aab656690986b3f65b91269011048c3b4725fbcfd7b447e2265b4">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -16,6 +16,22 @@ together. This is an experimental interface under active development.</p>
 <p>Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.</p>
+<p><strong>Workspaces…</strong> offers <strong>New workspace…</strong>, <strong>Open existing workspace…</strong> and
+<strong>Create from current configuration…</strong>. Creation remains available when a
+workspace is selected; you do not have to stop it first. The configuration
+preview lists software channels, plugins, AI connectors and supported preferences
+before you choose a separate new/empty destination and install. Channels are
+resolved again; this reinstalls software rather than copying the environment.</p>
+<p>The new workspace reuses the data-folder reference and CSV preference, known
+model/provider settings and the preferred persona. Original measurements,
+studies, notebooks, chats, kernel/server state, API keys and account files are
+not copied. Existing account access may be shared by an agent&#39;s own global
+configuration; otherwise reconnect it. Missing local plugin sources or an
+unrecognized source block configuration reuse with a diagnostic. You can still
+create with defaults. Refresh the preview if the source settings have changed.</p>
+<p><strong>Stop JupyterLab…</strong> stops the selected workspace&#39;s server using the save choice;
+it does not deselect or remove the workspace. An already stopped server is
+reported explicitly, and the final action message remains visible after refresh.</p>
 <p>Use <strong>Settings</strong> to manage software, scientific preferences, AI connectors and
 software recovery. <strong>Home</strong> in the JupyterLab panel returns directly to this
 welcome screen in Assistant Desktop; open notebooks and chats remain available.
@@ -23,7 +39,9 @@ In a browser-only JupyterLab session there is no Desktop Home button.</p>
 <p>The <strong>Help &amp; resources</strong> card on Home provides <strong>Assistant user guide</strong> for this
 application and <strong>SpectroChemPy docs</strong> for scientific methods. The user guide is
 included with the application and remains available before choosing an installed
-workspace, including without a network connection.</p>
+workspace, including without a network connection.
+<strong>What&#39;s new</strong> is also included offline, starting with the concise feature
+overview for 0.1.0-beta.1. The application and Lab Help menus offer the same page.</p>
 <p>On first launch the application uses about 80% of your screen&#39;s available work
 area, with minimum usable dimensions. It remembers your resized window on normal
 close and fits it back on screen if your display setup changes. Home groups Start

@@ -11,6 +11,25 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
+**Workspaces…** offers **New workspace…**, **Open existing workspace…** and
+**Create from current configuration…**. Creation remains available when a
+workspace is selected; you do not have to stop it first. The configuration
+preview lists software channels, plugins, AI connectors and supported preferences
+before you choose a separate new/empty destination and install. Channels are
+resolved again; this reinstalls software rather than copying the environment.
+
+The new workspace reuses the data-folder reference and CSV preference, known
+model/provider settings and the preferred persona. Original measurements,
+studies, notebooks, chats, kernel/server state, API keys and account files are
+not copied. Existing account access may be shared by an agent's own global
+configuration; otherwise reconnect it. Missing local plugin sources or an
+unrecognized source block configuration reuse with a diagnostic. You can still
+create with defaults. Refresh the preview if the source settings have changed.
+
+**Stop JupyterLab…** stops the selected workspace's server using the save choice;
+it does not deselect or remove the workspace. An already stopped server is
+reported explicitly, and the final action message remains visible after refresh.
+
 Use **Settings** to manage software, scientific preferences, AI connectors and
 software recovery. **Home** in the JupyterLab panel returns directly to this
 welcome screen in Assistant Desktop; open notebooks and chats remain available.
@@ -20,6 +39,8 @@ The **Help & resources** card on Home provides **Assistant user guide** for this
 application and **SpectroChemPy docs** for scientific methods. The user guide is
 included with the application and remains available before choosing an installed
 workspace, including without a network connection.
+**What's new** is also included offline, starting with the concise feature
+overview for 0.1.0-beta.1. The application and Lab Help menus offer the same page.
 
 On first launch the application uses about 80% of your screen's available work
 area, with minimum usable dimensions. It remembers your resized window on normal

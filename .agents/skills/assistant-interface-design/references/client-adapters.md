@@ -75,6 +75,14 @@ bottom area for operation status/details. Preserve branding and existing actions
 Prefer useful available-screen sizing on first launch, restore user dimensions
 on normal close, and keep the window on-screen after display changes. Verify
 long study lists and the expanded operation log at small sizes.
+Workspaces… groups new/default, existing and reuse-current-configuration choices.
+Do not hide creation when an environment is selected. Reuse reinstalls software
+with the selected channels; it does not clone env/, studies, conversations,
+runtime credentials or server configuration. Show a source revision/preview and
+reject changed/unreproducible inputs before installing into a separate new folder.
+Copy only recognized non-secret AI settings and keep account reconnection explicit.
+Stop JupyterLab is server lifecycle, not deselecting a workspace. Preserve its
+completed/already-stopped/cancelled result through any queued automatic refresh.
 Panel Home returns to that retained Desktop screen, without another Home tab
 in Lab; omit it in browser-only Lab. Keep studies, notes and Browse data visible,
 with guides and occasional actions under collapsible sections. AI settings must

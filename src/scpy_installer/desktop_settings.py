@@ -12,7 +12,7 @@ from scpy_installer.plugins import OFFICIAL, install_plugins
 from scpy_installer.restart import apply_change
 from scpy_installer.desktop_backend import _session_servers
 
-READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection"}
+READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection", "workspace-template"}
 CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "ai-interface", "restore"}
 ACTIONS = READ_ACTIONS | CHANGE_ACTIONS | {"preferences-save", "automatic", "login", "install", "uninstall", "startup"}
 
@@ -49,6 +49,12 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
     values = _mapping(values if values is not None else {})
     root = Path(root)
     if action == "install":
+        if not isinstance(values.get("use_current_config", False), bool):
+            raise ValueError("Choose a workspace configuration")
+        if values.get("use_current_config"):
+            from scpy_installer.workspace_template import install
+            result = install(root, values.get("template_source"), values.get("template_revision"), shortcut=values.get("shortcut", False), emit=emit)
+            return {"root": str(result)}
         channel = values.get("channel", "stable")
         if channel not in {"stable", "rc", "latest", "pinned", "source", "github"}:
             raise ValueError("Choose a supported SpectroChemPy source")
@@ -64,6 +70,9 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
     root, manifest = core.read_installation(root)
     if action == "overview":
         return overview(root, emit)
+    if action == "workspace-template":
+        from scpy_installer.workspace_template import preview
+        return preview(root, emit=emit)
     if action == "preferences":
         return preferences.read_preferences(root)
     if action == "preferences-save":
