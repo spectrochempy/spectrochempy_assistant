@@ -11,7 +11,8 @@
   unsaved edits. Each conversation can work with its chosen study while you
   switch tabs. Reading leaves the notebook and kernel untouched.
 - **Return to Assistant Home.** The Home button works while JupyterLab is
-  opening a study. Open notebooks and unsaved edits stay available.
+  opening a study. Open notebooks and unsaved edits stay available. In Settings,
+  **Back to Home** is in the workspace bar.
 
 ## 0.1.0-beta.1
 

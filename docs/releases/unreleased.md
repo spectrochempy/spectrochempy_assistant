@@ -18,7 +18,8 @@
 ## Fixes
 
 - The JupyterLab Home button responds during study startup and preserves
-  open notebooks and unsaved edits when returning to Assistant Home.
+  open notebooks and unsaved edits when returning to Assistant Home. Desktop
+  Settings shows **Back to Home** in the workspace bar.
 
 - New macOS Desktop builds use an ad-hoc signature to seal the application and
   verify its embedded Electron, Python and uv binaries. Release collection

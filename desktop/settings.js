@@ -23,6 +23,7 @@
     $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
     $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
     $('copy-connection').disabled = working || !available;
+    $('settings-back').disabled = working;
     $('install-ai-interface').hidden = !!overview?.ai;
     $('configure-jupyternaut').disabled = working || !available || !overview?.ai;
     $('installation-template').querySelector('[value="current"]').disabled = !available;
@@ -36,6 +37,7 @@
   function screen(settings) {
     document.body.classList.toggle('settings-open',settings);
     $('home-screen').hidden = settings;
+    $('settings-back').hidden = !settings;
     $('settings-screen').hidden = !settings;
   }
   function channelFields() {

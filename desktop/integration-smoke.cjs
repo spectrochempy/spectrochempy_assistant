@@ -76,7 +76,9 @@ async function snapshot(page,name){await page.evaluate(()=>window.scrollTo(0,0))
  await page.locator('[data-panel="software"]').click();
  await snapshot(page,'software-small');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await page.locator('#settings-back').click();
+ const backToHome = page.locator('.workspace-bar').getByRole('button', {name:'Back to Home'});
+ await backToHome.click();
+ await backToHome.waitFor({state:'hidden'});
  assert.equal(await page.locator('#home-screen').isVisible(),true);
  assert.deepEqual(errors,[]);
  assert.equal(await application.evaluate(()=>global.fixtureConfirmations),2);
