@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from macos_signing import verify_bundle
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -35,6 +37,7 @@ def main():
         try:
             bundle = next(mount.glob("*.app"))
             shutil.copytree(bundle, destination / bundle.name, symlinks=True)
+            verify_bundle(destination / bundle.name)
             binary = destination / bundle.name / "Contents/MacOS/spectrochempy-assistant-desktop"
         finally:
             subprocess.run(["hdiutil", "detach", str(mount)], check=True)

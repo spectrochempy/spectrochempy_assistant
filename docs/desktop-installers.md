@@ -29,9 +29,14 @@ and recovery references remain available. Close the running source application
 before opening the installed version, because they share the profile's instance
 lock. This does not migrate or copy chat history.
 
-Preview artifacts are **unsigned and not notarized**. Follow the first-opening
+Preview artifacts have **no publisher certificate and are not notarized**.
+New macOS builds use an ad-hoc signature to seal the complete `.app`, including
+Electron helpers and the private Python/uv controller. This checks integrity,
+not the publisher's identity, and does not remove Gatekeeper's first-opening
+approval. Earlier published previews retain their original signing state;
+this build change does not alter downloaded copies. Follow the first-opening
 procedures below if the system warns that the developer or application is
-unrecognized. Signing, notarization and downloaded-app qualification remain
+unrecognized. Publisher signing, notarization and downloaded-app qualification remain
 distribution work. Desktop does not currently
 update its own Electron/application files automatically: install the next native
 package to replace them. Workspace software channels remain independent.
@@ -111,6 +116,26 @@ delete an existing build folder. `--dir` produces only an unpacked application
 for development; it does not install Linux sandbox integration. SHA256 files and
 `desktop-build.json` accompany the native installers. No automatic publication
 or credentials are configured by this build.
+
+The macOS build explicitly selects electron-builder's ad-hoc identity (`-`),
+keeps hardened runtime and strict verification enabled, and disables
+notarization. The pinned builder supplies its Electron entitlements, including
+library loading needed by ad-hoc code. Its signer processes nested code before
+sealing the app. A separate read-only check requires an ad-hoc signature with
+sealed resources and verifies every embedded Mach-O, including code under
+`Contents/Resources/controller`. It runs again on the application copied from
+the mounted DMG, before the installed smoke test. Verification failure stops
+the build or installation trial; it never re-signs a damaged artifact.
+
+The build manifest distinguishes `signed` (the macOS ad-hoc seal),
+`publisher_signed` and `notarized` (both false), and records `macos_signing`
+with the verification result and native-file count. Release collection rejects
+Mac builds without this evidence. Intel and Apple Silicon must each pass the
+native workflow before shipping this change. A successful runner smoke does
+not establish Gatekeeper behavior after a browser download on a user's Mac.
+See [Electron signing](https://www.electronjs.org/docs/latest/tutorial/code-signing)
+for the separate Developer ID and notarization path. This ad-hoc change requires
+no Apple account or certificate and adds no Windows publisher signature.
 
 The `.deb` uses electron-builder's default native menu, sandbox and AppArmor
 installation hooks. Sandboxing remains enabled: the installed application never

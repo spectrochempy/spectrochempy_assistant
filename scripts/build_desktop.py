@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from desktop import REVISION
+from macos_signing import verify_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -118,7 +119,8 @@ def build(upstream, work, output, directory=False):
                  "createDesktopShortcut": True, "createStartMenuShortcut": True,
                  "deleteAppDataOnUninstall": False},
         "mac": {"target": ["dmg"], "icon": str(icons / "icon.icns"),
-                "category": "public.app-category.education", "identity": None},
+                "category": "public.app-category.education", "identity": "-",
+                "hardenedRuntime": True, "strictVerify": True, "notarize": False},
         "dmg": {"sign": False},
     }
     config_path = work / "electron-builder.json"
@@ -128,6 +130,12 @@ def build(upstream, work, output, directory=False):
     if directory:
         command.append("--dir")
     subprocess.run(command, check=True)
+    macos_signing = None
+    if sys.platform == "darwin":
+        bundles = list((output / "mac").glob("*.app")) + list((output / "mac-arm64").glob("*.app"))
+        if len(bundles) != 1:
+            raise RuntimeError("Expected exactly one native Desktop .app to verify.")
+        macos_signing = verify_bundle(bundles[0])
     for path in output.iterdir():
         if path.suffix.lower() in {".deb", ".exe", ".dmg"} and path.is_file():
             with path.open("rb") as handle:
@@ -136,7 +144,8 @@ def build(upstream, work, output, directory=False):
     write_json(output / "desktop-build.json", {
         "version": metadata["version"], "upstream": REVISION, "electron": electron,
         "builder": builder, "platform": sys.platform, "architecture": platform.machine(),
-        "python": platform.python_version(), "signed": False,
+        "python": platform.python_version(), "signed": macos_signing is not None,
+        "publisher_signed": False, "notarized": False, "macos_signing": macos_signing,
         "source_commit": subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
         "source_dirty": bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True).strip()),
     })

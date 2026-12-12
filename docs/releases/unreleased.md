@@ -10,6 +10,13 @@
 
 ## Fixes
 
+- New macOS Desktop builds use an ad-hoc signature to seal the application and
+  verify its embedded Electron, Python and uv binaries. Release collection
+  requires verification evidence for both Mac targets. This does not provide a
+  publisher certificate or notarization; Gatekeeper approval may still be needed.
+  Previously downloaded installers are unchanged. Native Intel and Apple Silicon
+  builds and first-opening checks remain necessary before shipping this change.
+
 - Scientific workspace installation and subsequent addition of the AI interface
   now require prebuilt dependency wheels. On macOS x64, including under Rosetta,
   the resolver can select compatible releases instead of trying to compile

@@ -30,6 +30,9 @@ def builds(tmp_path, collector):
                  "architecture": sorted(architectures)[0], "source_commit": "a" * 40,
                  "source_dirty": False, "upstream": "pinned", "electron": "42.5.0",
                  "builder": "26.15.7"}
+        if platform == "darwin":
+            build.update(signed=True, publisher_signed=False, notarized=False,
+                         macos_signing={"mode": "ad-hoc", "verified": True, "native_files": 5})
         (folder / "desktop-artifacts/desktop-build.json").write_text(json.dumps(build))
         smoke = {**collector.SMOKE_EXPECTED, "platform": platform}
         (folder / "desktop-results/result.json").write_text(json.dumps(smoke))
@@ -70,5 +73,27 @@ def test_rejects_unqualified_collection_without_creating_output(tmp_path, builds
         (builds / "desktop-preview-macOS-X64").rename(tmp_path / "absent-target")
     output = tmp_path / "release"
     with pytest.raises(ValueError):
+        collector.collect(builds, output, "a" * 40)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("architecture", ["ARM64", "X64"])
+@pytest.mark.parametrize("failure", ["missing", "unverified", "no_native_code", "publisher"])
+def test_rejects_mac_artifact_without_qualified_ad_hoc_seal(
+    tmp_path, builds, collector, architecture, failure,
+):
+    path = builds / f"desktop-preview-macOS-{architecture}/desktop-artifacts/desktop-build.json"
+    record = json.loads(path.read_text())
+    if failure == "missing":
+        del record["macos_signing"]
+    elif failure == "unverified":
+        record["macos_signing"]["verified"] = False
+    elif failure == "no_native_code":
+        record["macos_signing"]["native_files"] = 0
+    else:
+        record["publisher_signed"] = True
+    path.write_text(json.dumps(record))
+    output = tmp_path / "release"
+    with pytest.raises(ValueError, match="ad-hoc seal"):
         collector.collect(builds, output, "a" * 40)
     assert not output.exists()
