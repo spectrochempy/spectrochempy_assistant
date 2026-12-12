@@ -183,6 +183,13 @@
           <button id="disable-external-mcp" hidden>Disable external connection</button>
         </div>
         <p id="external-mcp-help" class="muted"></p>
+        <fieldset id="external-mcp-permissions" hidden>
+          <legend>Notebook permissions</legend>
+          <p>These permissions apply to all connected external agents in this workspace until Assistant closes.</p>
+          <label><input id="external-mcp-edit" type="checkbox"> Edit and save notebooks</label>
+          <label><input id="external-mcp-execute" type="checkbox"> Execute cells using the notebook kernel</label>
+          <p>Executing code can access files and services available to your kernel.</p>
+        </fieldset>
         <h3>Jupyternaut</h3><p>Use Jupyter AI directly, without an external agent connector. Choose a provider and model in its native settings; provider credentials may be required.</p>
         <p id="jupyternaut-state" class="muted"></p>
         <button id="install-ai-interface" data-ready="true">Install optional AI interface…</button>

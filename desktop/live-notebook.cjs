@@ -7,15 +7,36 @@ function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null) {
   return true;
 }
 
-function readNotebook(origin, path, offset, detail = null, studyId = null) {
+function readNotebook(origin, path, offset, detail = null, studyId = null, operation = null) {
   if (window.location.origin !== origin) return {status: 'unavailable'};
   const lab = window.jupyterapp || window.jupyterlab;
   const panels = lab ? [...lab.shell.widgets('main')].filter(widget =>
     widget.context?.path === path && widget.content?.model?.cells && !widget.isDisposed) : [];
   if (!panels.length) return {status: 'notebook_closed', notebook: path};
-  const panel = panels.find(widget => window.scpyDesktopNotebookStudies?.get(widget) === studyId);
+  const matching = panels.filter(widget => window.scpyDesktopNotebookStudies?.get(widget) === studyId);
+  const [panel] = matching;
+  if (operation && matching.length !== 1 && matching.length > 0) return {status: 'notebook_ambiguous'};
   if (!panel) return {status: 'notebook_unbound', notebook: path};
-  const cells = panel.content.model.cells;
+  const model = panel.content.model;
+  const revisions = window.scpyDesktopNotebookRevisions ??= new WeakMap();
+  let current = revisions.get(panel);
+  if (!current) {
+    const changed = () => {current.revision = window.crypto.randomUUID();};
+    const kernelStatus = (_sender, status) => {
+      if (['restarting', 'autorestarting', 'terminating', 'dead'].includes(status)) changed();
+    };
+    current = {revision: window.crypto.randomUUID(), attempts: new Map()};
+    revisions.set(panel, current);
+    model.contentChanged?.connect(changed);
+    panel.sessionContext?.kernelChanged?.connect(changed);
+    panel.sessionContext?.statusChanged?.connect(kernelStatus);
+    panel.disposed?.connect(() => {
+      model.contentChanged?.disconnect(changed);
+      panel.sessionContext?.kernelChanged?.disconnect(changed);
+      panel.sessionContext?.statusChanged?.disconnect(kernelStatus);
+    });
+  }
+  const cells = model.cells;
   const clip = (value, limit, start = 0) => {
     const text = Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : '';
     const splitsSurrogatePair = index =>
@@ -29,12 +50,13 @@ function readNotebook(origin, path, offset, detail = null, studyId = null) {
   };
   const outputText = output => output.text ?? output.data?.['text/plain'] ??
     (output.output_type === 'error' ? [output.ename, ': ', output.evalue] : '');
+  if (operation) return operation(lab, panel, current, clip);
   if (detail) {
     const {cell: index, output: position, textOffset} = detail;
     if (index >= cells.length) return {status: 'cell_missing'};
     const cell = cells.get(index);
     const outputCount = cell.outputs?.length ?? 0;
-    const result = {status: 'open', index, id: cell.id, type: cell.type, output_count: outputCount};
+    const result = {status: 'open', revision: current.revision, index, id: cell.id, type: cell.type, output_count: outputCount};
     if (position == null) return {...result, ...clip(cell.sharedModel.getSource(), 12000, textOffset)};
     if (position >= outputCount) return {...result, status:'output_missing'};
     const output = cell.outputs.get(position).toJSON();
@@ -52,7 +74,7 @@ function readNotebook(origin, path, offset, detail = null, studyId = null) {
     page.push({index, id: cell.id, type: cell.type, source: clip(cell.sharedModel.getSource(), 12000),
       outputs: visible, outputs_truncated: (outputs?.length ?? 0) > visible.length});
   }
-  return {status: 'open', notebook: path, dirty: panel.context.model.dirty, cell_count: cells.length, cells: page,
+  return {status: 'open', notebook: path, revision: current.revision, dirty: panel.context.model.dirty, cell_count: cells.length, cells: page,
     next_offset: offset + page.length < cells.length ? offset + page.length : null};
 }
 

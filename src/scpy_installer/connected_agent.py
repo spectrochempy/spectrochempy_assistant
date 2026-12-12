@@ -32,7 +32,7 @@ class AssistantConnection:
                 raise ValueError("Invalid endpoint")
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise AssistantUnavailable("Assistant is unavailable. Call connect_assistant first.") from error
-        connection = HTTPConnection("127.0.0.1", port, timeout={"connect": 2, "open_study": 1200}.get(action, 30))
+        connection = HTTPConnection("127.0.0.1", port, timeout={"connect": 2, "open_study": 1200, "delete_cell": 120}.get(action, 30))
         try:
             connection.request(
                 "POST", "/assistant", json.dumps({"action": action, **arguments}),
@@ -85,7 +85,7 @@ class AssistantConnection:
 
 def serve(profile: Path, launch):
     from mcp.server.fastmcp import FastMCP
-    from mcp.types import ToolAnnotations
+    from mcp.types import ImageContent, TextContent, ToolAnnotations
 
     if (not isinstance(launch, list) or not launch or
             not all(isinstance(part, str) and part for part in launch) or not Path(launch[0]).is_absolute()):
@@ -141,5 +141,61 @@ def serve(profile: Path, launch):
         """
         return assistant.request("read_notebook_cell", handle=study_handle, cell=cell,
                                  output=output, text_offset=text_offset)
+
+    @server.tool()
+    def insert_cell(study_handle: str, expected_revision: str, cell_type: Literal["code", "markdown"],
+                    source: str, position: Literal["start", "end", "before", "after"],
+                    anchor_id: str | None = None) -> dict:
+        """Insert one cell without running or saving. Supply an anchor ID for before or after.
+        Use the current notebook revision. On revision_conflict, reread the notebook.
+        """
+        return assistant.request("insert_cell", handle=study_handle, expected_revision=expected_revision,
+                                 cell_type=cell_type, source=source, position=position, anchor_id=anchor_id)
+
+    @server.tool()
+    def update_cell(study_handle: str, expected_revision: str, cell_id: str, source: str) -> dict:
+        """Replace only the selected cell source. Existing outputs may describe the previous source."""
+        return assistant.request("update_cell", handle=study_handle, expected_revision=expected_revision,
+                                 cell_id=cell_id, source=source)
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=True))
+    def delete_cell(study_handle: str, expected_revision: str, cell_id: str, confirm: bool = False) -> dict:
+        """Remove one cell. Set confirm after the user requests deletion. Assistant asks locally before deleting."""
+        return assistant.request("delete_cell", handle=study_handle, expected_revision=expected_revision,
+                                 cell_id=cell_id, confirm=confirm)
+
+    @server.tool()
+    def save_notebook(study_handle: str, expected_revision: str) -> dict:
+        """Save the live notebook, including manual unsaved edits; requires user approval to save."""
+        return assistant.request("save_notebook", handle=study_handle, expected_revision=expected_revision)
+
+    @server.tool()
+    def execute_cell(study_handle: str, expected_revision: str, cell_id: str, attempt_id: str) -> dict:
+        """Run this code cell once. Generate a unique attempt ID for this request.
+        If the outcome is unknown, repeat only with the same attempt ID and original revision
+        to check the prior attempt. Do not retry with a new ID without user direction.
+        """
+        return assistant.request("execute_cell", handle=study_handle, expected_revision=expected_revision,
+                                 cell_id=cell_id, attempt_id=attempt_id)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def get_cell_outputs(study_handle: str, cell_id: str, output: int = 0, text_offset: int = 0):
+        """Read one retained output, including bounded text or a PNG, without running anything.
+        Follow next_output or next_text_offset. Outputs can be stale and do not represent live objects.
+        """
+        result = assistant.request("get_cell_outputs", handle=study_handle, cell_id=cell_id, output=output,
+                                   text_offset=text_offset)
+        png = result.pop("png", None)
+        content = [TextContent(type="text", text=json.dumps(result))]
+        if png:
+            content.append(ImageContent(type="image", data=png, mimeType="image/png"))
+        return content
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def inspect_kernel(study_handle: str) -> dict:
+        """Inspect a bounded list of live SpectroChemPy datasets and models in the notebook's idle kernel.
+        Runs only a fixed read-only inspection. It never uses code or expressions supplied by the client.
+        """
+        return assistant.request("inspect_kernel", handle=study_handle)
 
     server.run(transport="stdio")

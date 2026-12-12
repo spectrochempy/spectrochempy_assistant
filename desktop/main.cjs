@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { agentBridge, agentConfiguration } = require('./agent-bridge.cjs');
 const { bindNotebook, readNotebook } = require('./live-notebook.cjs');
+const {notebookActions, notebookRequest, operations} = require('./notebook-actions.cjs');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { installDesktopNavigation } = require('./lab-navigation.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
@@ -40,6 +41,8 @@ const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
 const agentStudies = new Map();
+const agentGrants = new Map();
+let agentDeletionPending = false;
 const agentConnection = agentBridge(profile, dispatchAgent);
 let navigation = 0;
 let win;
@@ -316,7 +319,12 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           await lab.commands.execute('@jupyter-ai/jupyternaut:open-settings');
         } else {
           const previousWidgets = new Set(lab.shell.widgets('main'));
-          const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
+          const activate = ${!agent} || ![...previousWidgets].some(open => open.content?.model?.cells);
+          const existing = !activate && [...previousWidgets].find(open =>
+            open.context?.path === ${notebook} && open.content?.model?.cells && !open.isDisposed);
+          const background = 'scpy-installer:open-notebook-background';
+          const command = !activate && lab.commands.hasCommand?.(background) ? background : 'docmanager:open';
+          const widget = existing || await lab.commands.execute(command, {path: ${notebook}, activate});
           if (!widget?.context) return false;
           await widget.context.ready;
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
@@ -400,6 +408,7 @@ async function stopRoots(roots, refreshHome = true) {
 }
 
 function forgetAgentStudies(root) {
+  agentGrants.delete(root);
   for (const [handle, binding] of agentStudies) {
     if (binding.root === root) agentStudies.delete(handle);
   }
@@ -455,7 +464,10 @@ async function dispatchAgent(request) {
       if (!active && !win.isDestroyed()) win.webContents.send('scpy:refresh', true);
     }
   }
-  if (!['get_study_context', 'read_open_notebook', 'read_notebook_cell'].includes(action)) throw new Error('Unknown Assistant operation.');
+  const acting = Object.hasOwn(operations, action);
+  if (!acting && !['get_study_context', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+    throw new Error('Unknown Assistant operation.');
+  }
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
@@ -463,6 +475,31 @@ async function dispatchAgent(request) {
   const verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (action === 'get_study_context') return {...verified, study_handle: handle};
+  const permission = acting ? operations[action] : null;
+  if (acting && root !== state.root) throw new Error('Select this workspace in Assistant and open the study again.');
+  if (permission && (!agentGrants.get(root)?.[permission] || busy)) {
+    throw new Error(busy ? 'Wait for the current Assistant operation to finish.' :
+      'This action requires permission in Assistant Settings → AI connectors.');
+  }
+  const args = acting ? notebookRequest(action, request) : null;
+  if (action === 'delete_cell' && args.confirm === true) {
+    if (agentDeletionPending) throw new Error('Respond to the pending notebook deletion first.');
+    agentDeletionPending = true;
+    const prompt = dialog.showMessageBox(win, {
+      type: 'question', title: 'Delete notebook cell?',
+      message: 'A connected agent requested a notebook cell deletion.',
+      detail: `${notebook}
+Cell ID: ${args.cell_id}`,
+      buttons: ['Cancel', 'Delete cell'], defaultId: 0, cancelId: 0,
+    }).finally(() => {agentDeletionPending = false;});
+    const answer = await withTimeout(prompt, 90000, 'Notebook deletion approval expired.');
+    if (answer.response !== 1) return {status: 'cancelled', notebook, study: folder, study_handle: handle};
+    const latest = await context();
+    if (state.root !== root || !agentGrants.get(root)?.edit || busy ||
+        agentStudies.get(handle) !== binding || latest.notebook !== notebook) {
+      throw new Error('The active workspace, permission or notebook changed. Reread the study before deleting.');
+    }
+  }
   const validIndex = value => Number.isInteger(value) && value >= 0 && value < 1_000_000_000;
   let detail = null;
   if (action === 'read_notebook_cell') {
@@ -470,15 +507,18 @@ async function dispatchAgent(request) {
       throw new Error('Choose non-negative indices and text offsets below one billion.');
     }
     detail = {cell, output, textOffset};
-  } else if (!validIndex(offset)) {
+  } else if (!acting && !validIndex(offset)) {
     throw new Error('Choose a non-negative cell offset below one billion.');
   }
   const contents = sessions.get(root)?.view.webContents;
   if (!contents || contents.isDestroyed()) throw new Error('The notebook is unavailable. Reopen the study.');
   const origin = sessionConfigs.get(root).url.origin;
+  const operation = acting
+    ? `(lab, panel, current, clip) => (${notebookActions.toString()})(lab, panel, ${JSON.stringify(action)}, ${JSON.stringify(args)}, current, clip)`
+    : 'null';
   const page = await withTimeout(contents.executeJavaScript(
-    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)})`
-  ), 5000, 'Notebook did not respond');
+    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(acting || detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)}, ${operation})`
+  ), acting ? 17000 : 5000, acting ? 'Notebook outcome is unknown. Reread before acting and reuse the same execution attempt ID.' : 'Notebook did not respond');
   if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
     throw new Error('The study notebook changed. Reopen the study.');
   }
@@ -639,6 +679,15 @@ app.whenReady().then(async () => {
   register('scpy:open-study', name => openStudy(name));
   register('scpy:home-ready', () => completeHomeStartup(), true);
   register('scpy:agent-status', () => state.agentConnectionEnabled === true, true);
+  register('scpy:agent-permissions', () => ({
+    available: Boolean(state.agentConnectionEnabled && state.root),
+    ...agentGrants.get(state.root),
+  }), true);
+  register('scpy:agent-permission', (permission, enabled) => {
+    if (!['edit', 'execute'].includes(permission) || typeof enabled !== 'boolean') throw new Error('Invalid permission.');
+    if (!state.agentConnectionEnabled || !state.root) throw new Error('Enable external agents and select a workspace first.');
+    agentGrants.set(state.root, {...agentGrants.get(state.root), [permission]: enabled});
+  }, true);
   register('scpy:agent-config', async client => {
     const source = path.resolve(__dirname, '../src');
     const configController = app.isPackaged ? controller : {...controller, prefix: ['-c',
@@ -656,6 +705,7 @@ app.whenReady().then(async () => {
     state.agentConnectionEnabled = false;
     saveState();
     agentStudies.clear();
+    agentGrants.clear();
     agentConnection.stop();
     return 'External agent connection disabled.';
   });

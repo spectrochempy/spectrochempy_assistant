@@ -72,7 +72,7 @@ function agentBridge(profile, dispatch) {
           req.setEncoding('utf8');
           for await (const chunk of req) {
             body += chunk;
-            if (body.length > 8192) {
+            if (body.length > 300000) {
               res.writeHead(413).end('{}');
               return;
             }

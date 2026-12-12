@@ -4,10 +4,12 @@ Status: experimental prototype, 11 December 2026. Priorities may change with
 user feedback. This is a working direction, not a release schedule. Planned
 features below are not promises or claims of implementation.
 
-## Beta.2 preview and main
+## Beta.3 preview and main
 
-The [beta 2 release](releases/spectrochempy_assistant-v0.1.0-beta.2.md)
-adds the local Desktop MCP connection and the independent extension wheel.
+The [beta 3 release](releases/spectrochempy_assistant-v0.1.0-beta.3.md)
+extends the Desktop MCP connection with notebook editing, execution and
+explicit saving. The [beta 2 release](releases/spectrochempy_assistant-v0.1.0-beta.2.md)
+introduced the local Desktop connection and the independent extension wheel.
 
 ### Beta.1 interface baseline
 

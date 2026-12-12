@@ -11,6 +11,14 @@ const plugin = {
   autoStart: true,
   requires: [IDocumentManager, ILayoutRestorer],
   activate: (app, manager, restorer) => {
+    app.commands.addCommand('scpy-installer:open-notebook-background', {
+      execute: ({path}) => {
+        if (typeof path !== 'string' || !/^studies\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9][a-zA-Z0-9._-]*\.ipynb$/.test(path)) {
+          throw new Error('Choose a study notebook.');
+        }
+        return manager.openOrReveal(path, 'Notebook', undefined, {activate: false});
+      },
+    });
     const settings = app.serviceManager.serverSettings;
     const socketURL = settings.wsUrl.replace(/\/$/, '') + '/scpy-installer-save/ws';
     const restartBase = settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save';

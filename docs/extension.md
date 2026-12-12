@@ -6,7 +6,7 @@ environment and its updates yourself. The application remains an alternative
 with guided environment setup and software management.
 
 Download the experimental extension wheel from the
-[beta 2 release assets](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
+[beta 3 release assets](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.3).
 Install it from the downloaded file. The prerelease is distributed on GitHub.
 
 ## Install in the server environment

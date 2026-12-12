@@ -26,12 +26,12 @@ a wheel for this experimental extension.
 
 | Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
-| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_win_x64.exe) |
-| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_arm64.dmg) |
-| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_x64.dmg) |
+| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_linux_amd64.deb) |
+| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_win_x64.exe) |
+| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_mac_arm64.dmg) |
+| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_mac_x64.dmg) |
 
-[Download spectrochempy_assistant 0.1.0-beta.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
+[Download spectrochempy_assistant 0.1.0-beta.3 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.3).
 Choose the asset matching your system and architecture. No existing Python or
 Node installation is needed to open the application. Creating a scientific
 workspace requires an Internet connection to download Python and scientific
@@ -59,7 +59,7 @@ restore points do not replace backups of research data or notebooks.
 
 ## Development status
 
-The current preview is **spectrochempy_assistant 0.1.0-beta.2**, intended for
+The current preview is **spectrochempy_assistant 0.1.0-beta.3**, intended for
 broader interface trials. It includes the simplified study panel, direct return
 to Desktop Home, offline application help and What's new, an Updates page, and
 creation of a separate workspace from supported settings of an existing one.
