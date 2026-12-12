@@ -75,10 +75,10 @@ function saveState() {
   fs.renameSync(`${stateFile}.new`, stateFile);
 }
 
-function backend(action, root, extra = [], input) {
+function backend(action, root, extra = [], input, timeout = 240000) {
   return new Promise((resolve, reject) => {
     const child = execFile(controller.executable, [...controller.prefix, action, root, ...extra],
-      { env: process.env, windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      { env: process.env, windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
         try {
           const message = JSON.parse(stdout);
           if (message.ok && !error) return resolve(message.result);
@@ -217,13 +217,15 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false) {
+async function openStudy(name, configureAI = false, agent = false) {
   const requestedNavigation = navigation;
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
   if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
-    const result = await recoveryForOpen(root, state, backend, saveState, async () => {
+    const recoveryBackend = agent ? metadataBackend : backend;
+    const result = await recoveryForOpen(root, state, recoveryBackend, saveState, async () => {
+      if (agent) throw new Error('Open the study in Assistant to confirm draft recovery, then retry from the agent.');
       const choice = await dialog.showMessageBox(win, {type:'warning', title:'Previous draft recovery unavailable',
         message:'The previous unsent-draft recovery file is no longer available.',
         detail:'It may already have been consumed by an earlier application version. Saved chats and notebooks are kept. Continue without restoring that old draft? Its reference will be kept for diagnosis.',
@@ -389,11 +391,15 @@ function forgetAgentStudies(root) {
   }
 }
 
+function metadataBackend(action, root, args) {
+  return backend(action, root, args, undefined, 10000);
+}
+
 async function dispatchAgent(request) {
   if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
   const {action, study, handle, offset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
-  if (action === 'list_studies') return backend('agent-studies', rootRequired());
+  if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
   if (action === 'open_study') {
     if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
     const root = rootRequired();
@@ -406,7 +412,7 @@ async function dispatchAgent(request) {
     busy = true;
     try {
       const requestedNavigation = navigation;
-      const {studies} = await backend('agent-studies', root);
+      const {studies} = await metadataBackend('agent-studies', root);
       const query = study.trim();
       const exactId = studies.find(item => item.name === query);
       const matches = exactId ? [exactId] : studies.filter(item => item.title.toLowerCase() === query.toLowerCase());
@@ -416,12 +422,12 @@ async function dispatchAgent(request) {
       }
       const item = matches[0];
       const folder = 'studies/' + item.name;
-      const context = await backend('agent-context', root, ['--study', folder]);
+      const context = await metadataBackend('agent-context', root, ['--study', folder]);
       if (navigation !== requestedNavigation) throw new Error('The Assistant view changed. Reopen the study.');
-      const message = await openStudy(item.name);
+      const message = await openStudy(item.name, false, true);
       const lab = sessions.get(root);
       if (message || navigation !== requestedNavigation || !lab) throw new Error(message || 'The Assistant view changed. Reopen the study.');
-      const current = await backend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
+      const current = await metadataBackend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
       if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
       const previous = [...agentStudies].find(([, binding]) =>
         binding.root === root && binding.studyId === current.study_id && binding.notebook === current.notebook);
@@ -434,7 +440,7 @@ async function dispatchAgent(request) {
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
-  const context = () => backend('agent-context', root, ['--study', folder, '--study-id', studyId]);
+  const context = () => metadataBackend('agent-context', root, ['--study', folder, '--study-id', studyId]);
   const verified = await context();
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (action === 'get_study_context') return {...verified, study_handle: handle};
@@ -687,9 +693,16 @@ app.whenReady().then(async () => {
     busy = true;
     return Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')).finally(() => { busy = false; });
   };
+  const goHome = () => {
+    try {
+      if (!resumeGallerySetup()) showHome(true, true);
+    } catch {
+      dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.');
+    }
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
-      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(true, true); }) },
+      { label: 'Home', accelerator: 'Alt+H', click: goHome },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }

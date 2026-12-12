@@ -174,9 +174,11 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const handlers = {};
   let errors = 0;
+  let home = 0;
   const context = vm.createContext({busy:false, allowClose:false, sessions:new Map(), state:{}, saveState(){},
     win:{getNormalBounds:()=>({x:10,y:20,width:1000,height:750}),on:(name, callback)=>{handlers[name]=callback;}, isDestroyed:()=>false, close:()=>handlers.close({preventDefault(){}})},
     app:{on:(name, callback)=>{handlers[name]=callback;}},
+    resumeGallerySetup:()=>false, showHome:()=>{home++;},
     dialog:{showErrorBox:()=>{errors++;}}});
   vm.runInContext(source.slice(source.indexOf("  win.on('close'"), source.indexOf("  register('scpy:status'")), context);
   vm.runInContext(source.slice(source.indexOf('  const invoke ='), source.indexOf('  Menu.setApplicationMenu')), context);
@@ -187,6 +189,9 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   const operation = vm.runInContext('invoke(()=>pending)', context);
   assert.equal(context.busy, true);
   assert.equal(vm.runInContext('invoke(()=>{throw Error("overlap")})', context), undefined);
+  vm.runInContext('goHome()', context);
+  assert.equal(home, 1);
+  assert.equal(context.busy, true);
   for (const name of ['close', 'before-quit']) {
     let prevented = false;
     handlers[name]({preventDefault:()=>{prevented=true;}});

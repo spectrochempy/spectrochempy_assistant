@@ -38,7 +38,7 @@ test('both client configurations point at the same profile and launcher', () => 
   });
   const codex = agentConfiguration('codex', controller, profile, launch, true);
   assert.match(codex, /\[mcp_servers\.spectrochempy_assistant\]/);
-  assert.match(codex, /tool_timeout_sec = 180/);
+  assert.match(codex, /tool_timeout_sec = 630/);
   assert.throws(() => agentConfiguration('invalid',controller,profile,launch,false));
 });
 
@@ -57,9 +57,9 @@ test('OpenCode, Vibe and custom clients use the same local stdio command', () =>
     assert.deepEqual(entry.command, [other.command, ...other.args]);
     assert.deepEqual(entry.environment, other.env);
   }
-  assert.equal(v1.timeout, 180000);
+  assert.equal(v1.timeout, 630000);
   assert.equal(v2.protocol, 'legacy');
   assert.match(emit('vibe'), /\[\[mcp_servers\]\]/);
   assert.match(emit('vibe'), /transport = "stdio"/);
-  assert.match(emit('vibe'), /tool_timeout_sec = 180/);
+  assert.match(emit('vibe'), /tool_timeout_sec = 630/);
 });
