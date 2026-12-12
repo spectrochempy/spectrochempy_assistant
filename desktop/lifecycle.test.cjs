@@ -1,3 +1,4 @@
+const {bindNotebook} = require('./live-notebook.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -88,14 +89,14 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
   const stale = new Promise(resolve => { resolveStale = resolve; });
   const renderer = vm.createContext({ window: { jupyterapp: {
     restored: barrier === 'app' ? stale : Promise.resolve(),
-    shell: { activateById() {} },
+    shell: { activateById() {}, widgets: () => [] },
     commands: { hasCommand: () => true, execute: async command => { if (command === 'scpy-assistant:ready') {if (barrier === 'assistant') await stale; return;} documentsOpened++; return { context: { ready: Promise.resolve() } }; } }
   } }, Date: { now: () => now } });
   const lab = { view: { webContents: { executeJavaScript: source => Promise.resolve(vm.runInContext(source, renderer)) } } };
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    navigation: 0,
+    navigation: 0, bindNotebook,
     crypto: require('node:crypto'),
     URL,
     rootRequired: () => '/fixture',
@@ -144,7 +145,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    navigation: 0, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
+    navigation: 0, bindNotebook, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
     rootRequired: () => '/fixture',
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
@@ -212,7 +213,7 @@ test('Jupyternaut settings reuse the retained Lab without creating or changing t
   }}}});
   const lab={view:{webContents:{executeJavaScript:code=>Promise.resolve(vm.runInContext(code,renderer))}}};
   let backendAction;
-  const context=vm.createContext({navigation:0,crypto:require('node:crypto'),URL,
+  const context=vm.createContext({navigation:0,bindNotebook,crypto:require('node:crypto'),URL,
     rootRequired:()=>'/fixture',backend:async action=>{backendAction=action;return {url:'http://127.0.0.1:9123/lab',port:9123};},
     state:{ports:{},lastStudies:{'/fixture':'existing'},recentStudies:{},recoveries:{},chatDocuments:{}},saveState(){},
     sessions:new Map([['/fixture',lab]]),failedLoads:new Set(),withTimeout,setTimeout,showHome(){},showLab(){}

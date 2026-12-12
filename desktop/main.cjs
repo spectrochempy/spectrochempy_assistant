@@ -312,11 +312,13 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           if (!lab.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) return false;
           await lab.commands.execute('@jupyter-ai/jupyternaut:open-settings');
         } else {
+          const previousWidgets = new Set(lab.shell.widgets('main'));
           const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
           if (!widget?.context) return false;
           await widget.context.ready;
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
-          if (!(${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)})) return 'study-replaced';
+          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget));
+          if (${agent} && !verified) return 'unverified-notebook';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
@@ -329,8 +331,8 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
       return false;
       })()`), Math.max(1, deadline - Date.now()), readinessError);
     } catch {}
-    if (opened === 'study-replaced') {
-      throw new Error('A notebook from the previous study is still open at this path. Close its tab, then reopen the study.');
+    if (opened === 'unverified-notebook') {
+      throw new Error('The open tab could not be verified for this study. Save any changes, close the tab, then reopen the study from the agent.');
     }
     if (opened) {
       if (configureAI) return '';
@@ -406,11 +408,12 @@ function metadataBackend(action, root, args) {
 
 async function dispatchAgent(request) {
   if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
-  const {action, study, handle, offset, cell, output, text_offset: textOffset} = request || {};
+  const {action, study, selector = 'auto', handle, offset, cell, output, text_offset: textOffset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
   if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
   if (action === 'open_study') {
     if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
+    if (!['auto', 'id', 'title'].includes(selector)) throw new Error('Choose an ID or title selector.');
     const root = rootRequired();
     const requestedNavigation = navigation;
     const queueTimeout = 600000;
@@ -425,10 +428,10 @@ async function dispatchAgent(request) {
     try {
       const {studies} = await metadataBackend('agent-studies', root);
       const query = study.trim();
-      const exactId = studies.find(item => item.name === query);
-      const matches = exactId ? [exactId] : studies.filter(item => item.title.toLowerCase() === query.toLowerCase());
+      const matches = studies.filter(item => (selector !== 'title' && item.name === query) ||
+        (selector !== 'id' && item.title.toLowerCase() === query.toLowerCase()));
       if (matches.length !== 1) {
-        throw new Error(matches.length ? 'Several studies match. Use an unambiguous study ID from list_studies.' :
+        throw new Error(matches.length ? "Several studies match. Use list_studies and open the intended study with selector 'id'." :
           'No study matches. Use list_studies to find the exact title or ID.');
       }
       const item = matches[0];

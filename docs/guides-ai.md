@@ -120,13 +120,17 @@ Assistant and open a study by name. The `connect_assistant` tool can start
 Desktop if it is closed. Select a workspace in Desktop Home if none is selected.
 
 Ask the agent to read the study context and the open notebook before working.
-`open_study` returns a handle for that study. `get_study_context` reads the saved
+`open_study` returns a handle for that study. For ambiguous names, use its exact
+ID from `list_studies` with `selector="id"`. `get_study_context` reads the saved
 guide steps and source selection. `read_open_notebook` uses that handle to read
 live cells and text outputs, including unsaved edits. Use `read_notebook_cell`
 to continue a long cell or read additional text outputs. Switching tabs does not
 change a handle. To use a different study in the same conversation, ask the
 agent to open it. Different conversations can use different handles at once. Assistant opens one
 study at a time, so a second open request can wait for the first to finish.
+If the agent reports an unverified tab, save any changes, close that tab
+and ask the agent to reopen the study. This can happen when JupyterLab restored
+a notebook or you opened it directly from the file browser.
 If Assistant is restarted or the workspace is stopped, reopen the study to
 obtain a new handle.
 

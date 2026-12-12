@@ -17,8 +17,9 @@ test('reads long unsaved sources and outputs beyond the notebook preview', () =>
     content: {model: {cells: {length: 1, get: () => cell}}},
   };
   const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
+  vm.runInNewContext(`(${bindNotebook.toString()})(panel, 'study-id', false)`, {window, panel});
   const read = detail => vm.runInNewContext(
-    `(${readNotebook.toString()})(origin, path, 0, detail)`, {window, origin, path, detail});
+    `(${readNotebook.toString()})(origin, path, 0, detail, 'study-id')`, {window, origin, path, detail});
   const preview = read(null);
   assert.equal(preview.dirty, true);
   assert.equal(preview.cells[0].outputs.length, 5);
@@ -43,14 +44,16 @@ test('a replaced study cannot bind to the previous notebook widget', () => {
     content: {model: {cells: {length: 0}}},
   };
   const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
-  const bind = studyId => vm.runInNewContext(`(${bindNotebook.toString()})(panel, studyId)`,
-    {window, panel, studyId});
+  const bind = (studyId, alreadyOpen) => vm.runInNewContext(
+    `(${bindNotebook.toString()})(panel, studyId, alreadyOpen)`, {window, panel, studyId, alreadyOpen});
   const read = studyId => vm.runInNewContext(
     `(${readNotebook.toString()})(origin, path, 0, null, studyId)`, {window, origin, path, studyId});
-  assert.equal(bind('old-id'), true);
-  assert.equal(bind('new-id'), false);
+  assert.equal(bind('new-id', true), false);
+  assert.equal(bind('old-id', false), true);
+  assert.equal(bind('old-id', true), true);
+  assert.equal(bind('new-id', true), false);
   assert.equal(read('new-id').status, 'notebook_unbound');
   panel = {...panel};
-  assert.equal(bind('new-id'), true);
+  assert.equal(bind('new-id', false), true);
   assert.equal(read('new-id').status, 'open');
 });

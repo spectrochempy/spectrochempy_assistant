@@ -7,6 +7,7 @@ import subprocess
 import time
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from typing import Literal
 
 from scpy_installer.core import clean_environment
 
@@ -103,14 +104,17 @@ def serve(profile: Path, launch):
         return assistant.request("list_studies")
 
     @server.tool()
-    def open_study(study: str) -> dict:
-        """Open the study by its exact title or ID. Ask the user if the title is ambiguous.
+    def open_study(study: str, selector: Literal["auto", "id", "title"] = "auto") -> dict:
+        """Open a study by its exact title or ID.
+
+        If a title or ID matches several studies, ask which the user wants,
+        then use its exact ID from list_studies with selector="id".
 
         Keep the returned study_handle for subsequent reads. Selecting another
         tab in JupyterLab does not change any handle. Open a different study when
         the user explicitly asks to switch or compare studies.
         """
-        return assistant.request("open_study", study=study)
+        return assistant.request("open_study", study=study, selector=selector)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_study_context(study_handle: str) -> dict:
