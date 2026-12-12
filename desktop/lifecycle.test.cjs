@@ -151,7 +151,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
     require: module => module.includes('labview') ? { LabView: FakeLabView } : { SessionConfig: { createRemote: url => ({ url: new URL(url) }) } },
     installDesktopNavigation: require('./lab-navigation.cjs').installDesktopNavigation,
-    loadLab, withTimeout, setTimeout, showHome() {}, showLab() {}
+    loadLab, metadataBackend: async () => ({studies: []}), withTimeout, setTimeout, showHome() {}, showLab() {}
   });
   vm.runInContext(source, context);
   await assert.rejects(vm.runInContext('openStudy("example")', context), /failed to load/);

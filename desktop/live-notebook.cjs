@@ -1,8 +1,8 @@
-function bindNotebook(widget, studyId, alreadyOpen) {
+function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null) {
   if (!studyId) return true;
   const bindings = window.scpyDesktopNotebookStudies ??= new WeakMap();
   const previous = bindings.get(widget);
-  if ((previous !== undefined || alreadyOpen) && previous !== studyId) return false;
+  if (previous !== undefined ? previous !== studyId : alreadyOpen && initialStudyId !== studyId) return false;
   bindings.set(widget, studyId);
   return true;
 }

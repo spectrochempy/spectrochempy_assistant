@@ -274,6 +274,8 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
     config.url = navigationURL;
     config.token = url.searchParams.get('token');
     try {
+      const inventory = await metadataBackend('agent-studies', root).catch(() => ({studies: []}));
+      lab.studyIdentities = new Map(inventory.studies.map(item => [item.notebook, item.study_id]));
       await loadLab(lab);
       failedLoads.delete(root);
     } catch (error) {
@@ -282,6 +284,7 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
     }
   }
   const notebook = JSON.stringify(connection.notebook);
+  const initialStudyId = lab.studyIdentities?.get(connection.notebook) ?? null;
   const request = JSON.stringify(crypto.randomUUID());
   const deadline = Date.now() + 120000;
   const readinessError = configureAI ? 'JupyterLab did not finish opening Jupyternaut settings. Check that the optional AI interface is installed, then retry. The workspace was left running.' : 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
@@ -317,7 +320,7 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           if (!widget?.context) return false;
           await widget.context.ready;
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
-          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget));
+          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)});
           if (${agent} && !verified) return 'unverified-notebook';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;

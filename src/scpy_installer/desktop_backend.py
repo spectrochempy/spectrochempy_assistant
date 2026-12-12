@@ -197,7 +197,8 @@ def main():
                                  emit=lambda line: print(json.dumps({"event": "progress", "text": str(line)}), file=protocol_output, flush=True))
             elif args.action == "agent-studies":
                 result = {"studies": [
-                    {"name": item["folder"].name, "title": item["title"]}
+                    {"name": item["folder"].name, "title": item["title"],
+                     "study_id": item["study_id"], "notebook": item["notebook"]}
                     for item in list_studies(args.root)["studies"]
                 ]}
             elif args.action in {"agent-study", "agent-context"}:

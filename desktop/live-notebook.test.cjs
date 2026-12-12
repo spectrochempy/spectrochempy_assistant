@@ -44,12 +44,14 @@ test('a replaced study cannot bind to the previous notebook widget', () => {
     content: {model: {cells: {length: 0}}},
   };
   const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
-  const bind = (studyId, alreadyOpen) => vm.runInNewContext(
-    `(${bindNotebook.toString()})(panel, studyId, alreadyOpen)`, {window, panel, studyId, alreadyOpen});
+  const bind = (studyId, alreadyOpen, initialStudyId) => vm.runInNewContext(
+    `(${bindNotebook.toString()})(panel, studyId, alreadyOpen, initialStudyId)`,
+    {window, panel, studyId, alreadyOpen, initialStudyId});
   const read = studyId => vm.runInNewContext(
     `(${readNotebook.toString()})(origin, path, 0, null, studyId)`, {window, origin, path, studyId});
   assert.equal(bind('new-id', true), false);
-  assert.equal(bind('old-id', false), true);
+  assert.equal(bind('new-id', true, 'old-id'), false);
+  assert.equal(bind('old-id', true, 'old-id'), true);
   assert.equal(bind('old-id', true), true);
   assert.equal(bind('new-id', true), false);
   assert.equal(read('new-id').status, 'notebook_unbound');

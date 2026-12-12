@@ -56,8 +56,12 @@ def list_studies(root):
                 raise ValueError("Linked study folder")
             folder = read_study(root, candidate)
             metadata = json.loads((folder / "study.json").read_text(encoding="utf-8"))
+            docs = study_documents(folder, metadata)
             title = metadata.get("title")
-            choices.append({"folder": folder, "title": title if isinstance(title, str) and title.strip() else folder.name})
+            choices.append({
+                "folder": folder, "title": title if isinstance(title, str) and title.strip() else folder.name,
+                "study_id": metadata.get("id"), "notebook": f"studies/{folder.name}/{docs['notebook']}",
+            })
         except (OSError, ValueError):
             skipped += 1
     return {"studies": choices, "skipped": skipped}

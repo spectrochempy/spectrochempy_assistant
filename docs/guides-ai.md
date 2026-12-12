@@ -129,8 +129,8 @@ change a handle. To use a different study in the same conversation, ask the
 agent to open it. Different conversations can use different handles at once. Assistant opens one
 study at a time, so a second open request can wait for the first to finish.
 If the agent reports an unverified tab, save any changes, close that tab
-and ask the agent to reopen the study. This can happen when JupyterLab restored
-a notebook or you opened it directly from the file browser.
+and ask the agent to reopen the study. This can happen when a study folder was
+replaced while JupyterLab still had the previous notebook open.
 If Assistant is restarted or the workspace is stopped, reopen the study to
 obtain a new handle.
 
