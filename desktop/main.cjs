@@ -8,7 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { agentBridge, agentConfiguration } = require('./agent-bridge.cjs');
-const { bindNotebook, readNotebook } = require('./live-notebook.cjs');
+const { bindNotebook, readNotebook, coordinateNotebookSaves } = require('./live-notebook.cjs');
 const {notebookActions, notebookRequest, operations} = require('./notebook-actions.cjs');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { installDesktopNavigation } = require('./lab-navigation.cjs');
@@ -328,7 +328,7 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           if (!widget?.context) return false;
           await widget.context.ready;
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
-          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)});
+          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)}, ${coordinateNotebookSaves.toString()}, lab.serviceManager?.contents);
           if (${agent} && !verified) return 'unverified-notebook';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
@@ -514,7 +514,7 @@ Cell ID: ${args.cell_id}`,
   if (!contents || contents.isDestroyed()) throw new Error('The notebook is unavailable. Reopen the study.');
   const origin = sessionConfigs.get(root).url.origin;
   const operation = acting
-    ? `(lab, panel, current, clip) => (${notebookActions.toString()})(lab, panel, ${JSON.stringify(action)}, ${JSON.stringify(args)}, current, clip)`
+    ? `(lab, panel, current, clip, saves) => (${notebookActions.toString()})(lab, panel, ${JSON.stringify(action)}, ${JSON.stringify(args)}, current, clip, saves)`
     : 'null';
   const page = await withTimeout(contents.executeJavaScript(
     `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(acting || detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)}, ${operation})`

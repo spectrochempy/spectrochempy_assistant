@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {notebookActions, notebookRequest} = require('./notebook-actions.cjs');
+const {coordinateNotebookSaves} = require('./live-notebook.cjs');
 
 function fixture() {
   const current = {revision: 'initial', attempts: new Map()};
@@ -30,10 +31,11 @@ function fixture() {
     content: {model: {cells, sharedModel}, widgets: [widget]},
     sessionContext: {session: {kernel}},
     context: {path: 'study.ipynb', model: {dirty: true}, get contentsModel() {return {hash: 'original'};},
-      save: async () => {panel.context.model.dirty = false;}},
+      save: async () => {await lab.serviceManager.contents.save(panel.context.path); panel.context.model.dirty = false;}},
   };
-  const lab = {serviceManager: {contents: {get: async () => ({hash: 'original'})}}};
-  const call = (action, args) => notebookActions(lab, panel, action, args, current, text => ({text}));
+  const lab = {serviceManager: {contents: {get: async () => ({hash: 'original'}), save: async () => {}}}};
+  const saves = coordinateNotebookSaves(panel.context, lab.serviceManager.contents);
+  const call = (action, args) => notebookActions(lab, panel, action, args, current, text => ({text}), saves);
   return {call, current, rows, cell, kernel, panel, lab, changed, reply, executions: () => executions};
 }
 
@@ -97,4 +99,32 @@ test('request validation rejects oversized sources, invalid positions and missin
   assert.throws(() => notebookRequest('insert_cell', args), /anchor/);
   assert.throws(() => notebookRequest('insert_cell', {...args, anchor_id: 'a', source: 'x'.repeat(48001)}), /source/);
   assert.throws(() => notebookRequest('execute_cell', {...args, cell_id: 'a'}), /attempt/);
+});
+
+
+test('native saves wait for MCP preflight and take their own fresh snapshot', async () => {
+  const {call, panel, lab} = fixture();
+  let resolveDisk;
+  lab.serviceManager.contents.get = () => new Promise(resolve => {resolveDisk = resolve;});
+  const agent = call('save_notebook', {expected_revision: 'initial'});
+  const native = panel.context.save();
+  assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'document_busy');
+  assert.equal(panel.context.model.dirty, true);
+  lab.serviceManager.contents.get = async () => ({hash: 'original'});
+  resolveDisk({hash: 'original'});
+  assert.equal((await agent).status, 'ok');
+  await native;
+  assert.equal(panel.context.model.dirty, false);
+});
+
+
+test('a removed file is never recreated by the native save fallback', async () => {
+  const {call, panel, lab} = fixture();
+  let requests = 0;
+  lab.serviceManager.contents.get = async () => {
+    if (++requests === 1) return {hash: 'original'};
+    throw Object.assign(new Error('Missing notebook'), {response: {status: 404}});
+  };
+  assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'disk_conflict');
+  assert.equal(panel.context.model.dirty, true);
 });

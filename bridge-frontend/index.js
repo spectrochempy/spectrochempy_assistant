@@ -13,7 +13,10 @@ const plugin = {
   activate: (app, manager, restorer) => {
     app.commands.addCommand('scpy-installer:open-notebook-background', {
       execute: ({path}) => {
-        if (typeof path !== 'string' || !/^studies\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9][a-zA-Z0-9._-]*\.ipynb$/.test(path)) {
+        const parts = typeof path === 'string' ? path.split('/') : [];
+        if (parts.length !== 3 || parts[0] !== 'studies' ||
+            !parts[1] || ['.', '..'].includes(parts[1]) || /[\\\0]/.test(parts[1]) ||
+            !/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.ipynb$/.test(parts[2])) {
           throw new Error('Choose a study notebook.');
         }
         return manager.openOrReveal(path, 'Notebook', undefined, {activate: false});

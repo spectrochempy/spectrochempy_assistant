@@ -1,5 +1,5 @@
 // These functions run in the retained JupyterLab renderer. Keep them self-contained.
-function notebookActions(lab, panel, action, args, current, clip) {
+function notebookActions(lab, panel, action, args, current, clip, saves) {
   const notebook = panel.content;
   const model = notebook.model;
   const cells = model.cells;
@@ -55,6 +55,8 @@ function notebookActions(lab, panel, action, args, current, clip) {
   if (args.expected_revision !== current.revision) return result('revision_conflict');
   if (current.saving) return result('document_busy');
   if (action === 'save_notebook') {
+    if (!saves) return result('save_unavailable');
+    if (saves.busy()) return result('document_busy');
     current.saving = true;
     const deadline = Date.now() + 12000;
     const includesUnsaved = panel.context.model.dirty;
@@ -62,8 +64,9 @@ function notebookActions(lab, panel, action, args, current, clip) {
     const sameVersion = (before, after) => before != null && after != null &&
       (before.hash && after.hash ? before.hash === after.hash :
         typeof before.last_modified === 'string' && before.last_modified === after.last_modified);
-    const check = () => lab.serviceManager.contents.get(panel.context.path, {content: false, hash: true});
-    return (async () => {
+    const path = panel.context.path;
+    const check = () => lab.serviceManager.contents.get(path, {content: false, hash: true});
+    return saves.run(async save => {
       try {
         const disk = await check();
         if (Date.now() > deadline) return result('save_timeout');
@@ -73,10 +76,21 @@ function notebookActions(lab, panel, action, args, current, clip) {
         if (!sameVersion(base, disk)) {
           return result('disk_conflict');
         }
-        // Native context save repeats the disk check and keeps edits arriving during save dirty.
-        await panel.context.save();
-        if (panel.isDisposed) return result('unknown');
-        return result('ok', {includes_unsaved_edits: includesUnsaved, dirty: panel.context.model.dirty});
+        // The native save keeps edits arriving during writing dirty. The extra
+        // check protects its write even when native conflict handling permits it.
+        const verify = async () => {
+          try {
+            const latest = await check();
+            return !panel.isDisposed && panel.context.path === path && sameVersion(base, latest);
+          } catch {
+            return false;
+          }
+        };
+        return await saves.protect(path, verify, async () => {
+          await save();
+          if (panel.isDisposed) return result('unknown');
+          return result('ok', {includes_unsaved_edits: includesUnsaved, dirty: panel.context.model.dirty});
+        });
       } catch (error) {
         if (error?.response?.status === 404 || /^Modal(?:Cancel|Duplicate)Error$/.test(error?.name)) {
           return result('disk_conflict');
@@ -85,7 +99,7 @@ function notebookActions(lab, panel, action, args, current, clip) {
       } finally {
         current.saving = false;
       }
-    })();
+    });
   }
   if (action === 'insert_cell') {
     if (args.anchor_id != null && cellIndex === -1) return result('cell_missing');

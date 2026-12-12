@@ -1,9 +1,71 @@
-function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null) {
+function coordinateNotebookSaves(context, contents, managers = new WeakMap()) {
+  const save = context.save.bind(context);
+  let pending;
+  const run = operation => {
+    const next = pending ? pending.catch(() => {}).then(() => operation(save)) : Promise.resolve().then(() => operation(save));
+    pending = next;
+    const clear = () => {if (pending === next) pending = undefined;};
+    next.then(clear, clear);
+    return next;
+  };
+  context.save = () => run(nativeSave => nativeSave());
+  if (!managers.has(contents)) {
+    const write = contents.save.bind(contents);
+    const activeChecks = new Map();
+    managers.set(contents, activeChecks);
+    contents.save = (path, options) => {
+      const check = activeChecks.get(path);
+      if (!check) return write(path, options);
+      // Check again at the actual write boundary, including the native 404
+      // fallback, which would otherwise recreate a removed notebook.
+      const guarded = async () => {
+        if (!await check.verify()) {
+          const error = new Error('The saved notebook changed before writing.');
+          error.name = 'ModalCancelError';
+          throw error;
+        }
+        return write(path, options);
+      };
+      const next = check.pending ? check.pending.catch(() => {}).then(guarded) : guarded();
+      check.pending = next;
+      return next;
+    };
+  }
+  const checks = managers.get(contents);
+  return {
+    run,
+    busy: () => Boolean(pending),
+    async protect(path, verify, operation) {
+      if (checks.has(path)) return {status: 'document_busy'};
+      const check = {verify};
+      const guardedPaths = new Set([path]);
+      const renamed = (_sender, next) => {
+        if (checks.has(next)) return;
+        checks.set(next, check);
+        guardedPaths.add(next);
+      };
+      checks.set(path, check);
+      context.pathChanged?.connect(renamed);
+      try {return await operation();}
+      finally {
+        context.pathChanged?.disconnect(renamed);
+        for (const guardedPath of guardedPaths) checks.delete(guardedPath);
+      }
+    },
+  };
+}
+
+function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null, coordinate = null, contents = null) {
   if (!studyId) return true;
   const bindings = window.scpyDesktopNotebookStudies ??= new WeakMap();
   const previous = bindings.get(widget);
   if (previous !== undefined ? previous !== studyId : alreadyOpen && initialStudyId !== studyId) return false;
   bindings.set(widget, studyId);
+  if (coordinate && typeof widget.context.save === 'function' && typeof contents?.save === 'function') {
+    const contexts = window.scpyDesktopNotebookSaves ??= new WeakMap();
+    const managers = window.scpyDesktopContentsChecks ??= new WeakMap();
+    if (!contexts.has(widget.context)) contexts.set(widget.context, coordinate(widget.context, contents, managers));
+  }
   return true;
 }
 
@@ -50,7 +112,7 @@ function readNotebook(origin, path, offset, detail = null, studyId = null, opera
   };
   const outputText = output => output.text ?? output.data?.['text/plain'] ??
     (output.output_type === 'error' ? [output.ename, ': ', output.evalue] : '');
-  if (operation) return operation(lab, panel, current, clip);
+  if (operation) return operation(lab, panel, current, clip, window.scpyDesktopNotebookSaves?.get(panel.context));
   if (detail) {
     const {cell: index, output: position, textOffset} = detail;
     if (index >= cells.length) return {status: 'cell_missing'};
@@ -78,4 +140,4 @@ function readNotebook(origin, path, offset, detail = null, studyId = null, opera
     next_offset: offset + page.length < cells.length ? offset + page.length : null};
 }
 
-module.exports = {bindNotebook, readNotebook};
+module.exports = {bindNotebook, readNotebook, coordinateNotebookSaves};

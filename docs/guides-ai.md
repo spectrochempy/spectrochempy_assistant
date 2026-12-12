@@ -166,8 +166,9 @@ the edit.” Ask separately to execute a particular code cell or save the docume
   size-limited PNG if present. `inspect_kernel` separately lists a bounded
   selection of live SpectroChemPy datasets and models from an idle kernel.
 - `save_notebook` uses JupyterLab's document save flow, including manual edits.
-  Resolve disk conflicts in JupyterLab. JupyterLab's own autosave can save changes
-  before an explicit MCP save.
+  Saves from the same JupyterLab document are serialized. Resolve disk conflicts
+  in JupyterLab, and avoid editing the same file from another application while
+  saving. JupyterLab's own autosave can save changes before an explicit MCP save.
 
 ## Connect an AI agent
 
