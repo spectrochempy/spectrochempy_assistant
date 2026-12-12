@@ -12,6 +12,8 @@ artifacts; they do not qualify a newly rebuilt Desktop installer.
 2. Review and merge the candidate through the normal tested PR workflow.
 3. Run **Validate Desktop installers** with `release-candidate` enabled. It
    builds Linux x64, Windows x64, macOS Apple Silicon and macOS Intel natively.
+   The collector also builds the independent JupyterLab wheel at the Python
+   release version and records its checksum with the installers.
 4. Inspect the installed-application evidence, checksums and collected release
    manifest. The controller excludes Tcl/Tk and its self-check exercises the
    headless runtime. Verify the actual embedded binaries, not only unit mocks.

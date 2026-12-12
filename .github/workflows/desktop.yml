@@ -95,7 +95,9 @@ jobs:
           pattern: desktop-preview-*
           path: ${{ runner.temp }}/desktop-builds
       - name: Verify and assemble release assets
-        run: python scripts/collect_desktop_release.py --source-sha "$GITHUB_SHA" --input "$RUNNER_TEMP/desktop-builds" --output "$RUNNER_TEMP/desktop-release"
+        env:
+          PYTHONPATH: src
+        run: python scripts/collect_desktop_release.py --include-lab-wheel --source-sha "$GITHUB_SHA" --input "$RUNNER_TEMP/desktop-builds" --output "$RUNNER_TEMP/desktop-release"
       - uses: actions/upload-artifact@v4
         with:
           overwrite: true

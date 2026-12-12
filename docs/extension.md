@@ -5,9 +5,9 @@ SpectroChemPy Assistant application is not required. You manage the Python
 environment and its updates yourself. The application remains an alternative
 with guided environment setup and software management.
 
-The independent wheel is prepared locally; it is not yet a published PyPI
-package or a qualified cross-platform release. Do not use a bare
-`pip install spectrochempy-assistant-lab` until a distribution is published.
+Download the experimental extension wheel from the
+[beta 2 release assets](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
+Install it from the downloaded file. The prerelease is distributed on GitHub.
 
 ## Install in the server environment
 

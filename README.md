@@ -19,25 +19,26 @@ is optional.
 
 An experimental [independent JupyterLab extension](docs/extension.md) can also
 be built from this checkout for use in standard JupyterLab or JupyterLab Desktop.
-It uses a separately managed Python environment and does not require the
-Assistant application. This path is not yet a published or qualified release.
+It uses a separately managed Python environment. The beta release includes
+a wheel for this experimental extension.
 
 ## Download the Desktop preview
 
 | Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_linux_amd64.deb) |
-| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_win_x64.exe) |
-| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_mac_arm64.dmg) |
-| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.1/spectrochempy_assistant_0.1.0-beta.1_mac_x64.dmg) |
+| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
+| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_win_x64.exe) |
+| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_arm64.dmg) |
+| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_x64.dmg) |
 
-[Download spectrochempy_assistant 0.1.0-beta.1 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.1).
+[Download spectrochempy_assistant 0.1.0-beta.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
 Choose the asset matching your system and architecture. No existing Python or
 Node installation is needed to open the application. Creating a scientific
 workspace requires an Internet connection to download Python and scientific
 packages.
 
-Preview builds are **unsigned; macOS builds are not notarized**. Installation
+macOS builds use an ad-hoc signature and lack notarization. Windows builds
+are unsigned. Installation
 and launch checks do not qualify every scientific workflow or AI provider.
 See the release notes for platform checks and known limitations, and
 [Desktop usage](docs/desktop.md) for the current source version.
@@ -58,7 +59,7 @@ restore points do not replace backups of research data or notebooks.
 
 ## Development status
 
-The current preview is **spectrochempy_assistant 0.1.0-beta.1**, intended for
+The current preview is **spectrochempy_assistant 0.1.0-beta.2**, intended for
 broader interface trials. It includes the simplified study panel, direct return
 to Desktop Home, offline application help and What's new, an Updates page, and
 creation of a separate workspace from supported settings of an existing one.

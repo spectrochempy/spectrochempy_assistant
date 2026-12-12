@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -48,9 +49,13 @@ def bridge_version():
     return "0.1.0+" + digest.hexdigest()[:12]
 
 
-def make_wheel(directory, *, standalone=False):
+def make_wheel(directory, *, standalone=False, release_version=None):
+    if release_version is not None and (
+        not standalone or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?", release_version)
+    ):
+        raise ValueError("Choose a canonical release version for the standalone extension")
     files = bridge_files()
-    version = bridge_version()
+    version = release_version if release_version is not None else bridge_version()
     name = "spectrochempy_assistant_lab" if standalone else NAME
     stem = f"{name}-{version}"
     info = stem + ".dist-info"
