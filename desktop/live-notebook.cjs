@@ -7,7 +7,12 @@ function readNotebook(origin, path, offset, detail = null) {
   const cells = panel.content.model.cells;
   const clip = (value, limit, start = 0) => {
     const text = Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : '';
-    const end = start + limit;
+    const splitsSurrogatePair = index =>
+      text.charCodeAt(index - 1) >= 0xD800 && text.charCodeAt(index - 1) <= 0xDBFF &&
+      text.charCodeAt(index) >= 0xDC00 && text.charCodeAt(index) <= 0xDFFF;
+    if (splitsSurrogatePair(start)) start--;
+    const boundary = start + limit;
+    const end = splitsSurrogatePair(boundary) ? boundary - 1 : boundary;
     return {text: text.slice(start, end), truncated: text.length > end,
       next_text_offset: text.length > end ? end : null};
   };
