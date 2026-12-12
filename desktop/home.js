@@ -93,7 +93,10 @@ $('choose').onclick = () => {controls();$('workspace-choice').showModal();};
 $('cancel-workspace-choice').onclick = () => $('workspace-choice').close();
 $('choose-existing-workspace').onclick = () => {
   $('workspace-choice').close();
-  return perform('Reading workspace…', async () => {await window.assistant.chooseWorkspace();await refresh();return checkStartupUpdates();});
+  return perform('Reading workspace…', async () => {
+    try { return (await window.assistant.chooseWorkspace())?.message; }
+    finally { await refresh(); }
+  });
 };
 $('refresh').onclick = () => perform('Refreshing…', refresh);
 $('manage').onclick = () => window.openWorkspaceSettings();

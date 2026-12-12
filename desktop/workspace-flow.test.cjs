@@ -74,3 +74,27 @@ test('external study opening waits for Home startup before locking the workspace
   assert.equal((await pending).study,'studies/first');
   assert.equal(opened,true);
 });
+
+test('workspace selection keeps the Desktop lock through the selected workspace startup check', async () => {
+  const handlers = {};
+  const frame = {url:'file:///home.html'};
+  const home = {mainFrame:frame};
+  const context = vm.createContext({
+    busy:false, homeURL:frame.url, win:{webContents:home}, ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
+    pickWorkspace:async()=>({root:'/new-workspace'}), selectWorkspace:root=>{context.root=root;},
+    settingsAction:action=>{
+      assert.equal(action,'startup');
+      assert.equal(context.root,'/new-workspace');
+      return new Promise(resolve=>{context.finishStartup=resolve;});
+    },
+  });
+  vm.runInContext(main.slice(main.indexOf('function register('),main.indexOf('app.whenReady()')),context);
+  vm.runInContext(main.slice(main.indexOf("  register('scpy:choose-workspace'"),main.indexOf("  register('scpy:open-study'")),context);
+  const event={sender:home,senderFrame:frame};
+  const selection=handlers['scpy:choose-workspace'](event);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.busy,true);
+  context.finishStartup({message:'Startup finished'});
+  assert.equal((await selection).message,'Startup finished');
+  assert.equal(context.busy,false);
+});

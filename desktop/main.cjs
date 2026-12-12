@@ -604,7 +604,9 @@ app.whenReady().then(async () => {
   }
   register('scpy:choose-workspace', async () => {
     const workspace = await pickWorkspace();
-    if (workspace) selectWorkspace(workspace.root);
+    if (!workspace) return;
+    selectWorkspace(workspace.root);
+    return settingsAction('startup');
   });
   register('scpy:open-study', name => openStudy(name));
   register('scpy:home-ready', () => completeHomeStartup(), true);
