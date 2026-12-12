@@ -55,7 +55,15 @@ def test_collects_four_checked_installers_with_assistant_tag(tmp_path, builds, c
     assert len((output / "SHA256SUMS").read_text().splitlines()) == 5
 
 
-def test_release_collects_versioned_extension_with_checksum(tmp_path, builds, collector):
+@pytest.fixture
+def release_checkout(collector, monkeypatch):
+    commands = {("rev-parse", "HEAD"): "a" * 40, ("status", "--porcelain"): ""}
+    monkeypatch.setattr(collector.subprocess, "check_output",
+                        lambda command, **options: commands[tuple(command[1:])])
+    return commands
+
+
+def test_release_collects_versioned_extension_with_checksum(tmp_path, builds, collector, release_checkout):
     (collector.ROOT / "pyproject.toml").write_text('[project]\nversion = "0.1.0a2"\n')
     output = tmp_path / "release"
     collector.collect(builds, output, "a" * 40, include_lab_wheel=True)
@@ -68,10 +76,22 @@ def test_release_collects_versioned_extension_with_checksum(tmp_path, builds, co
         assert b"Version: 0.1.0a2\n" in wheel.read("spectrochempy_assistant_lab-0.1.0a2.dist-info/METADATA")
 
 
-def test_release_rejects_mismatched_extension_version(tmp_path, builds, collector):
+def test_release_rejects_mismatched_extension_version(tmp_path, builds, collector, release_checkout):
     (collector.ROOT / "pyproject.toml").write_text('[project]\nversion = "0.1.0b1"\n')
     output = tmp_path / "release"
     with pytest.raises(ValueError, match="versions differ"):
+        collector.collect(builds, output, "a" * 40, include_lab_wheel=True)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("command,answer", [
+    (("rev-parse", "HEAD"), "b" * 40),
+    (("status", "--porcelain"), "?? changed_file"),
+])
+def test_release_rejects_different_wheel_source(tmp_path, builds, collector, release_checkout, command, answer):
+    release_checkout[command] = answer
+    output = tmp_path / "release"
+    with pytest.raises(ValueError, match="exact release commit"):
         collector.collect(builds, output, "a" * 40, include_lab_wheel=True)
     assert not output.exists()
 

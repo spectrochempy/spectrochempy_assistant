@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -35,6 +36,10 @@ def collect(input_dir, output, source_sha, *, include_lab_wheel=False):
     version = read_json(ROOT / "desktop" / "package.json")["version"]
     lab_version = None
     if include_lab_wheel:
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()
+        if head != source_sha or dirty:
+            raise ValueError("The extension wheel requires a clean checkout of the exact release commit")
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         lab_version = project["project"]["version"]
         expected = version.replace("-alpha.", "a").replace("-beta.", "b").replace("-rc.", "rc")
