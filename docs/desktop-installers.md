@@ -29,10 +29,68 @@ and recovery references remain available. Close the running source application
 before opening the installed version, because they share the profile's instance
 lock. This does not migrate or copy chat history.
 
-Preview artifacts are **unsigned and not notarized**. A public release still
-needs platform signing and distribution qualification. Desktop does not currently
+Preview artifacts are **unsigned and not notarized**. Follow the first-opening
+procedures below if the system warns that the developer or application is
+unrecognized. Signing, notarization and downloaded-app qualification remain
+distribution work. Desktop does not currently
 update its own Electron/application files automatically: install the next native
 package to replace them. Workspace software channels remain independent.
+
+## First opening: macOS and Windows security alerts
+
+Use these procedures only for a copy downloaded from the project's
+[GitHub releases](https://github.com/spectrochempy/spectrochempy_assistant/releases)
+that you trust. Choose the asset matching your system and architecture; on macOS,
+use ARM64 for Apple Silicon and x64/x86_64 for Intel. Release checksums can help
+check download integrity, but do not replace a publisher signature.
+
+### macOS: Open Anyway
+
+On both Intel and Apple Silicon Macs, macOS may say that the developer cannot be
+verified or that Apple cannot check the application for malicious software.
+
+1. Open the downloaded `.dmg` and drag **SpectroChemPy Assistant** into
+   **Applications**.
+2. Open **SpectroChemPy Assistant** from **Applications** once. If macOS blocks
+   it with an unverified-developer warning, dismiss the alert without moving the
+   application to the Trash.
+3. Open the Apple menu → **System Settings → Privacy & Security**
+   (**Réglages système → Confidentialité et sécurité**).
+4. Scroll to the **Security** section and find the notice about the blocked
+   application. Click **Open Anyway** (**Ouvrir quand même**).
+5. Confirm with **Open** (**Ouvrir**) and authenticate if macOS asks.
+
+macOS saves an exception for that application, so subsequent launches can use
+the normal application icon. An updated copy may prompt again. The labels above
+are for recent macOS versions; older versions use **System Preferences →
+Security & Privacy**. See [Apple's opening instructions](https://support.apple.com/en-us/102445).
+
+This procedure addresses an unidentified developer or missing notarization. If
+the warning instead says that the app is damaged or will harm the computer, stop
+and report the exact message rather than treating it as the same alert.
+
+### Windows: More info, then Run anyway
+
+Microsoft Defender SmartScreen may show **Windows protected your PC**
+(**Windows a protégé votre ordinateur**) when opening the downloaded `.exe`.
+
+1. Open the downloaded SpectroChemPy Assistant installer.
+2. In the SmartScreen window, click **More info**
+   (**Informations complémentaires**).
+3. Check that the application filename matches the installer you downloaded,
+   then click **Run anyway** (**Exécuter quand même**).
+4. Complete the installer, then open **SpectroChemPy Assistant** from its Start
+   menu entry or desktop shortcut.
+
+This option is not always available: Windows 11 **Smart App Control** or an
+organization's security policy can block an unsigned application. If there is no
+**Run anyway** option, report the exact message and, on a managed computer,
+contact your IT administrator. See
+[Microsoft's SmartScreen documentation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+
+On either platform, an institution-managed computer may prevent exceptions.
+These procedures authorize this particular application; they do not require
+disabling Gatekeeper, Microsoft Defender or Smart App Control globally.
 
 ## Build on the target system
 

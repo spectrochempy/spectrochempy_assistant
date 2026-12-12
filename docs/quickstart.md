@@ -31,6 +31,11 @@ visible to repository collaborators with write access. See the
 [release procedure](releasing.md) for asset verification and local builds.
 The binaries are unsigned and the macOS app is not notarized, so OS protection
 prompts may appear. Only run binaries from a source you trust.
+If you are installing the **Desktop application** from a DMG or NSIS installer,
+rather than the standalone configurator listed above, see the
+[Desktop first-opening procedures for macOS and Windows](desktop-installers.md#first-opening-macos-and-windows-security-alerts).
+They cover **Open Anyway** on Mac, **More info → Run anyway** on Windows, and
+the cases where system policy prevents opening the application.
 
 ## Create a workspace
 
