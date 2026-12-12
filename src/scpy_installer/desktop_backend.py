@@ -199,7 +199,7 @@ def main():
                 result = {"studies": [
                     {"name": item["folder"].name, "title": item["title"],
                      "study_id": item["study_id"], "notebook": item["notebook"]}
-                    for item in list_studies(args.root)["studies"]
+                    for item in list_studies(args.root, include_identity=True)["studies"]
                 ]}
             elif args.action in {"agent-study", "agent-context"}:
                 from scpy_installer.external_agent import StudyContext
