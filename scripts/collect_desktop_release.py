@@ -49,6 +49,18 @@ def collect(input_dir, output, source_sha):
             or build["source_dirty"] is not False
         ):
             raise ValueError(f"{artifact}: unexpected Desktop build source or target")
+        if platform == "darwin":
+            signing = build.get("macos_signing") or {}
+            if (
+                build.get("signed") is not True
+                or build.get("publisher_signed") is not False
+                or build.get("notarized") is not False
+                or signing.get("mode") != "ad-hoc"
+                or signing.get("verified") is not True
+                or type(signing.get("native_files")) is not int
+                or signing["native_files"] < 1
+            ):
+                raise ValueError(f"{artifact}: Desktop ad-hoc seal was not verified")
         toolchain = {key: build[key] for key in ("upstream", "electron", "builder")}
         if provenance is None:
             provenance = toolchain
