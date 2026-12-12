@@ -99,7 +99,7 @@ test('workspace selection keeps the Desktop lock through the selected workspace 
   assert.equal(context.busy,false);
 });
 
-test('Home refreshes during an agent open and the background notebook still gets a handle', async () => {
+for (const stage of ['lookup','notebook']) test(`Home during agent ${stage} leaves the notebook open in the background`, async () => {
   const handlers = {};
   const frame = {url:'file:///home.html'};
   const refreshes = [];
@@ -113,10 +113,15 @@ test('Home refreshes during an agent open and the background notebook still gets
     withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'), path,
     nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
     backend:async()=>({root:'/selected',studies:[]}),
-    metadataBackend:async action => action === 'agent-studies'
-      ? {studies:[{name:'first',title:'First'}]}
-      : {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'},
-    openStudy:()=>new Promise(resolve=>{context.finishOpen=resolve;}),
+    metadataBackend:async action => {
+      if (action !== 'agent-studies') return {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'};
+      if (stage === 'lookup') await new Promise(resolve=>{context.finishLookup=resolve;});
+      return {studies:[{name:'first',title:'First'}]};
+    },
+    openStudy:(_name,_settings,_agent,position)=>{
+      assert.equal(position,0);
+      return new Promise(resolve=>{context.finishOpen=resolve;});
+    },
   });
   vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('app.whenReady()')),context);
   vm.runInContext(main.slice(main.indexOf("  register('scpy:status'"),main.indexOf("  register('scpy:theme'")),context);
@@ -126,6 +131,10 @@ test('Home refreshes during an agent open and the background notebook still gets
   context.navigation++;
   context.active = undefined;
   assert.equal((await handlers['scpy:status']({sender:home,senderFrame:frame})).workspaceName,'selected');
+  if (stage === 'lookup') {
+    context.finishLookup();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
   context.finishOpen('');
   assert.ok((await pending).study_handle);
   assert.deepEqual(refreshes,[['scpy:refresh',true]]);

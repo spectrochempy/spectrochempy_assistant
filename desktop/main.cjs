@@ -219,8 +219,7 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false, agent = false) {
-  const requestedNavigation = navigation;
+async function openStudy(name, configureAI = false, agent = false, requestedNavigation = navigation) {
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
@@ -275,7 +274,7 @@ async function openStudy(name, configureAI = false, agent = false) {
       await loadLab(lab);
       failedLoads.delete(root);
     } catch (error) {
-      showHome();
+      if (navigation === requestedNavigation) showHome();
       throw error;
     }
   }
@@ -426,8 +425,7 @@ async function dispatchAgent(request) {
       const item = matches[0];
       const folder = 'studies/' + item.name;
       const context = await metadataBackend('agent-context', root, ['--study', folder]);
-      if (navigation !== requestedNavigation) throw new Error('The Assistant view changed. Reopen the study.');
-      const message = await openStudy(item.name, false, true);
+      const message = await openStudy(item.name, false, true, requestedNavigation);
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
