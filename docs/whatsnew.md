@@ -1,6 +1,6 @@
 # What's new
 
-## Unreleased
+## 0.1.0-beta.2
 
 - **Connect from your own agent.** Configure the local MCP connection once in
   Assistant Settings under **AI connectors**. Copy settings for Codex, Claude

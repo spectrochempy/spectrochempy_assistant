@@ -4,10 +4,15 @@ Status: experimental prototype, 11 December 2026. Priorities may change with
 user feedback. This is a working direction, not a release schedule. Planned
 features below are not promises or claims of implementation.
 
-## Beta.1 preview and main
+## Beta.2 preview and main
+
+The [beta 2 release](releases/spectrochempy_assistant-v0.1.0-beta.2.md)
+adds the local Desktop MCP connection and the independent extension wheel.
+
+### Beta.1 interface baseline
 
 [spectrochempy_assistant 0.1.0-beta.1](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.1)
-is the preview prepared from this source. Installers target Ubuntu/Debian Linux
+established the interface baseline. Installers target Ubuntu/Debian Linux
 x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
 publication status, exact assets, source revision and platform checks. The
 extension and scientific guides remain experimental.
