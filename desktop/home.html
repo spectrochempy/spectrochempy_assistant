@@ -166,6 +166,22 @@
         <h2 id="agents-title">AI connectors</h2><p>Install a connector, sign in through its own terminal, then choose the agent in a study chat.</p>
         <p class="muted">A local executable check does not verify account access. Opening settings or a chat sends no model request.</p><div id="agent-rows"></div>
         <button id="install-connectors" data-ready="true" class="primary">Install selected connectors</button>
+        <h3>Connect from an external agent</h3>
+        <p>Enable the local MCP connection and copy the configuration for your client. Add it to the client’s MCP settings once. From that client, ask to connect to Assistant and open a study.</p>
+        <div class="actions">
+          <label for="external-mcp-client">MCP client</label>
+          <select id="external-mcp-client" aria-describedby="external-mcp-help">
+            <option value="codex">Codex</option>
+            <option value="claude">Claude Code</option>
+            <option value="opencode">OpenCode 1.x</option>
+            <option value="opencode-v2">OpenCode 2.x</option>
+            <option value="vibe">Mistral Vibe</option>
+            <option value="other">Other MCP client</option>
+          </select>
+          <button id="copy-external-mcp">Enable and copy configuration</button>
+          <button id="disable-external-mcp" hidden>Disable external connection</button>
+        </div>
+        <p id="external-mcp-help" class="muted"></p>
         <h3>Jupyternaut</h3><p>Use Jupyter AI directly, without an external agent connector. Choose a provider and model in its native settings; provider credentials may be required.</p>
         <p id="jupyternaut-state" class="muted"></p>
         <button id="install-ai-interface" data-ready="true">Install optional AI interface…</button>

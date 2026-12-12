@@ -77,16 +77,64 @@ analysis. A missing plugin never triggers an implicit installation. No authentic
 model trial is claimed by the automated tests; inspect actual notebook results
 and verify a full run in a fresh kernel before scientific use.
 
-## Use an external terminal agent
+## Use an external agent through MCP
 
-On Desktop Home, choose **Open in an agent…** on a study card. Desktop offers
-the workspace's installed Codex and Claude Code connectors. The selected agent
-opens in a terminal in the study folder and uses its own sign-in.
+In Desktop, open **Settings → AI connectors → Connect from an external agent**.
+Select your client and copy its configuration. This enables access to this
+Desktop profile from local MCP clients.
 
-The agent can call `get_study_context` to read the notebook and notes locations,
-saved source selection and enabled guide steps. The MCP connection is linked to
-that study when it starts. It exposes saved context only. Live notebook and
-kernel operations are available through the managed JupyterLab integration.
+- For Claude Code, merge the copied server entry into the `mcpServers` object
+  in `~/.claude.json` or a project’s `.mcp.json`. Keep your other entries.
+- For OpenCode, choose the installed major version. Merge the entry into
+  `mcp` for 1.x or `mcp.servers` for 2.x in your OpenCode configuration.
+- For Mistral Vibe, add the copied server table to your Vibe `config.toml`.
+- For another MCP client, choose **Other MCP client** and use the copied
+  command, argument list and environment when adding a local stdio server.
+
+Keep your existing entries when merging configuration.
+
+### Codex Terminal
+
+1. In the client selector, choose **Codex**, then select **Enable and copy
+   configuration**.
+2. Open `~/.codex/config.toml` in a text editor. If you use `CODEX_HOME`, open
+   `config.toml` from that directory. Paste the copied TOML block. If
+   `[mcp_servers.spectrochempy_assistant]` is already there, replace that block
+   and keep your other settings.
+3. Save the file and run `codex mcp list`. Check that
+   `spectrochempy_assistant` is listed as `enabled`. The `Auth` column can show
+   `Unsupported` for this local stdio connector. It uses no separate MCP login.
+4. Start a new Codex Terminal session and try this request.
+
+   > Connect to SpectroChemPy Assistant, open Trial FTIR, and read its study
+   > context and the first cells of the notebook.
+
+If the command you use to start Codex differs from the one on your PATH, use
+that same executable to run `mcp list`.
+
+### Open and read a study
+
+Load the new MCP configuration in your client. After this one-time setup you can
+work from the agent without using chat inside Assistant. Ask it to connect to
+Assistant and open a study by name. The `connect_assistant` tool can start
+Desktop if it is closed. Select a workspace in Desktop Home if none is selected.
+
+Ask the agent to read the study context and the open notebook before working.
+`open_study` returns a handle for that study. `get_study_context` reads the saved
+guide steps and source selection. `read_open_notebook` uses that handle to read
+live cells and text outputs, including unsaved edits. Switching tabs does not
+change a handle. To use a different study in the same conversation, ask the
+agent to open it. Different conversations can use different handles at once.
+If Assistant is restarted or the workspace is stopped, reopen the study to
+obtain a new handle.
+
+The connector opens Desktop and notebooks and reads study context. It does not
+save or execute cells. Use **Disable external connection** in settings to
+revoke access. For client configuration details, see the
+[Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp) and
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp),
+[OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) and
+[Mistral Vibe MCP documentation](https://docs.mistral.ai/vibe/code/cli/mcp-servers).
 
 ## Connect an AI agent
 

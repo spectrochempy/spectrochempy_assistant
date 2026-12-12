@@ -219,6 +219,34 @@
   $('browse-datadir').onclick=()=>perform('Choosing data folder…',async()=>{const folder=await window.assistant.pickFolder('data');if(folder)$('preference-datadir').value=folder;return '';});
   $('restore-software').onclick=()=>change('restore',{id:$('restore-point').value});
   $('refresh-settings').onclick=()=>perform('Reading restore points…',async()=>{await loadOverview();return '';});
+  const mcpHelp = {
+    codex: 'Add the copied TOML section to your Codex config.toml.',
+    claude: 'Merge the copied server entry into mcpServers in ~/.claude.json or the project’s .mcp.json.',
+    opencode: 'Merge the copied entry into mcp in your opencode.json or opencode.jsonc.',
+    'opencode-v2': 'Merge the copied entry into mcp.servers in your opencode.json or opencode.jsonc.',
+    vibe: 'Add the copied TOML table to your Vibe config.toml.',
+    other: 'Use the copied name, command, arguments and environment in your client’s local stdio server settings.',
+  };
+  const mcpClient = $('external-mcp-client');
+  const showMcpHelp = () => {$('external-mcp-help').textContent = mcpHelp[mcpClient.value];};
+  mcpClient.onchange = showMcpHelp;
+  showMcpHelp();
+  async function refreshAgentConnection() {
+    const enabled = await window.assistant.agentStatus();
+    $('disable-external-mcp').hidden = !enabled;
+    $('copy-external-mcp').textContent = enabled ? 'Copy configuration' : 'Enable and copy configuration';
+  }
+  $('copy-external-mcp').onclick = () => perform('Preparing local MCP connection…', async () => {
+    const result = await window.assistant.copyAgentConfig(mcpClient.value);
+    await refreshAgentConnection();
+    return result;
+  });
+  $('disable-external-mcp').onclick = () => perform('Disabling external connection…', async () => {
+    const result = await window.assistant.disableAgentConnection();
+    await refreshAgentConnection();
+    return result;
+  });
+  void refreshAgentConnection().catch(() => {});
   $('copy-connection').onclick=()=>perform('Copying private local connection…',()=>window.assistant.copyConnection());
   $('uninstall-workspace').onclick=()=>change('uninstall',{});
   $('choose-installation-folder').onclick=()=>perform('Choosing a destination…',async()=>{const folder=await window.assistant.pickFolder('workspace');if(folder)$('installation-folder').value=folder;return '';});

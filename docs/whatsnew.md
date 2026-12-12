@@ -1,5 +1,18 @@
 # What's new
 
+## Unreleased
+
+- **Connect from your own agent.** Configure the local MCP connection once in
+  Assistant Settings under **AI connectors**. Copy settings for Codex, Claude
+  Code, OpenCode, Mistral Vibe or another local MCP client. Ask your agent to
+  start Assistant if needed and open a study by name.
+- **Read the open notebook.** Your agent can read saved study guidance and
+  source selection, plus live notebook cells and text outputs, including
+  unsaved edits. Each conversation can work with its chosen study while you
+  switch tabs. Reading leaves the notebook and kernel untouched.
+- **Return to Assistant Home.** The Home button works while JupyterLab is
+  opening a study. Open notebooks and unsaved edits stay available.
+
 ## 0.1.0-beta.1
 
 First experimental beta of SpectroChemPy Assistant.

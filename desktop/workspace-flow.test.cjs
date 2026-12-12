@@ -16,10 +16,10 @@ for(const running of [false,true])test(`Stop JupyterLab reports ${running?'stopp
 test('a completed managed stop can suppress the duplicate Home refresh while preserving save choice',async()=>{
  const calls=[];const shown=[];
  const context=vm.createContext({backend:async(action,root,args)=>{calls.push({action,args});return action==='session-state'?{running:true}:{had_server:false};},
-  dialog:{showMessageBox:async()=>({response:1})},win:{},sessions:new Map(),state:{chatDocuments:{}},showHome:refresh=>shown.push(refresh)});
+  dialog:{showMessageBox:async()=>({response:1})},win:{},sessions:new Map(),agentStudies:new Map([['handle',{root:'/selected'}]]),state:{chatDocuments:{}},showHome:refresh=>shown.push(refresh)});
  vm.runInContext(main.slice(main.indexOf('async function stopRoots('),main.indexOf('function register(')),context);
  assert.equal(await vm.runInContext('stopRoots(["/selected"],false)',context),true);
- assert.deepEqual([...calls.find(row=>row.action==='stop').args],['--mode','manual']);assert.deepEqual(shown,[false]);
+ assert.deepEqual([...calls.find(row=>row.action==='stop').args],['--mode','manual']);assert.deepEqual(shown,[false]);assert.equal(context.agentStudies.size,0);
 });
 
 test('Workspaces action remains available and offers creation in an already selected workspace',async()=>{

@@ -159,7 +159,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   assert.equal(userAgent, 'Electron fixture SpectroChemPyAssistantDesktop/1');
   assert.equal(context.sessions.size, 1);
   const retained = context.sessions.get('/fixture');
-  context.active = retained; context.busy = false;
+  context.active = retained; context.busy = true;
   let returnedHome = 0; context.showHome = () => returnedHome++;
   contents.getURL = () => 'http://127.0.0.1:9123/lab/tree/studies/example/example.ipynb';
   let prevented = false;
