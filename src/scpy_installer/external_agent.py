@@ -25,20 +25,21 @@ class StudyContext:
             raise ValueError("The study has no saved identity.")
         return identity
 
-    def snapshot(self):
-        if self._identity() != self.identity:
-            raise ValueError("This study has changed. Open a new agent session for it.")
+    def notebook_target(self):
         item = self.guides.studies._item(self.folder)
-        saved = self.context.read_saved(self.study)
         if self._identity() != self.identity:
+            raise ValueError("This study has changed. Reopen it from the agent.")
+        return {"study": self.study, "study_id": self.identity, "notebook": item["notebook"],
+                "notes": item["notes"], "language": item["language"]}
+
+    def snapshot(self):
+        target = self.notebook_target()
+        saved = self.context.read_saved(self.study)
+        if self.notebook_target() != target:
             raise ValueError("This study changed while reading its context.")
         return {
             "schema_version": 1,
-            "study": self.study,
-            "study_id": self.identity,
-            "notebook": item["notebook"],
-            "notes": item["notes"],
-            "language": item["language"],
+            **target,
             "selected_source": saved["selected_dataset"],
             "kernel_state": "not_inspected",
             "context_revision": saved["revision"],

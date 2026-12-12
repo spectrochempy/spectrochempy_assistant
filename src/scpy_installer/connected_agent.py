@@ -31,7 +31,7 @@ class AssistantConnection:
                 raise ValueError("Invalid endpoint")
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise AssistantUnavailable("Assistant is unavailable. Call connect_assistant first.") from error
-        connection = HTTPConnection("127.0.0.1", port, timeout={"connect": 2, "open_study": 600}.get(action, 30))
+        connection = HTTPConnection("127.0.0.1", port, timeout={"connect": 2, "open_study": 1200}.get(action, 30))
         try:
             connection.request(
                 "POST", "/assistant", json.dumps({"action": action, **arguments}),

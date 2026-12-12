@@ -14,7 +14,7 @@ function agentConfiguration(client, controller, profile, launch, packaged) {
       `[mcp_servers.${serverName}]`,
       `command = ${toml(controller.executable)}`,
       `args = ${toml(args)}`,
-      'tool_timeout_sec = 630',
+      'tool_timeout_sec = 1230',
       ...(env ? [`env = { PYINSTALLER_RESET_ENVIRONMENT = "1" }`] : []),
     ].join('\n') + '\n';
   }
@@ -28,7 +28,7 @@ function agentConfiguration(client, controller, profile, launch, packaged) {
     case 'opencode-v2': {
       const entry = {type: 'local', command: [controller.executable, ...args], environment: env};
       config = client === 'opencode'
-        ? {mcp: {[serverName]: {...entry, timeout: 630000}}}
+        ? {mcp: {[serverName]: {...entry, timeout: 1230000}}}
         : {mcp: {servers: {[serverName]: {...entry, protocol: 'legacy'}}}};
       break;
     }
@@ -39,7 +39,7 @@ function agentConfiguration(client, controller, profile, launch, packaged) {
         'transport = "stdio"',
         `command = ${toml(controller.executable)}`,
         `args = ${toml(args)}`,
-        'tool_timeout_sec = 630',
+        'tool_timeout_sec = 1230',
         ...(env ? ['env = { PYINSTALLER_RESET_ENVIRONMENT = "1" }'] : []),
       ].join('\n') + '\n';
     case 'other':

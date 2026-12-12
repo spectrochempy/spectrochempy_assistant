@@ -40,3 +40,11 @@ def test_external_instructions_stay_with_saved_study(workspace):
     context = StudyContext(workspace / "workspace", "studies/first-study").snapshot()
     assert "Saved context does not establish which objects are loaded" in context["instructions"]
     assert "Use the existing Jupyter notebook tools" not in context["instructions"]
+
+
+def test_notebook_target_is_available_with_invalid_saved_guides(workspace):
+    binding = StudyContext(workspace / "workspace", "studies/first-study")
+    (binding.folder / "assistant-context.local.json").write_text("{")
+    assert binding.notebook_target()["notebook"] == "studies/first-study/first-study.ipynb"
+    with pytest.raises(ValueError):
+        binding.snapshot()

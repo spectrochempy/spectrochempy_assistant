@@ -405,8 +405,9 @@ async function dispatchAgent(request) {
     if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
     const root = rootRequired();
     const requestedNavigation = navigation;
-    const deadline = Date.now() + 60000;
-    await withTimeout(homeStartup, 60000, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
+    const queueTimeout = 600000;
+    const deadline = Date.now() + queueTimeout;
+    await withTimeout(homeStartup, queueTimeout, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
     while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
     if (busy) throw new Error('Assistant is busy. Wait for the current operation to finish and retry.');
     if (state.agentConnectionEnabled !== true || win.isDestroyed() || root !== state.root) {
@@ -424,11 +425,11 @@ async function dispatchAgent(request) {
       }
       const item = matches[0];
       const folder = 'studies/' + item.name;
-      const context = await metadataBackend('agent-context', root, ['--study', folder]);
+      const context = await metadataBackend('agent-study', root, ['--study', folder]);
       const message = await openStudy(item.name, false, {agent: true, requestedNavigation});
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
-      const current = await metadataBackend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
+      const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
       if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
       const previous = [...agentStudies].find(([, binding]) =>
         binding.root === root && binding.studyId === current.study_id && binding.notebook === current.notebook);
@@ -444,8 +445,8 @@ async function dispatchAgent(request) {
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
-  const context = () => metadataBackend('agent-context', root, ['--study', folder, '--study-id', studyId]);
-  const verified = await context();
+  const context = (action = 'agent-study') => metadataBackend(action, root, ['--study', folder, '--study-id', studyId]);
+  const verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (action === 'get_study_context') return {...verified, study_handle: handle};
   if (!Number.isInteger(offset) || offset < 0 || offset >= 1_000_000_000) throw new Error('Choose a non-negative cell offset below one billion.');

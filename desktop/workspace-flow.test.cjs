@@ -54,7 +54,10 @@ test('external study opening waits for Home startup before locking the workspace
     state:{agentConnectionEnabled:true, root:'/selected'},
     rootRequired:()=>'/selected', win:{isDestroyed:()=>false,webContents:{send(){}}},
     homeStartup:startup, busy:false, active:{}, navigation:0, setTimeout,
-    withTimeout:require('./lifecycle.cjs').withTimeout,
+    withTimeout:(operation, timeout)=>{
+      assert.ok(timeout >= 120000);
+      return operation;
+    },
     metadataBackend:async action => action === 'agent-studies'
       ? {studies:[{name:'first',title:'First'}]}
       : {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'},
@@ -141,4 +144,35 @@ for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${s
   context.finishOpen('');
   assert.ok((await pending).study_handle);
   assert.deepEqual(refreshes,[['scpy:refresh',true]]);
+});
+
+test('a second agent open waits while the first study is still starting', async () => {
+  let timer;
+  let now = 0;
+  let finishFirst;
+  const context = vm.createContext({
+    state:{agentConnectionEnabled:true,root:'/selected'}, rootRequired:()=>'/selected',
+    win:{isDestroyed:()=>false}, active:{}, homeStartup:Promise.resolve(), busy:false,navigation:0,
+    Date:{now:()=>now}, setTimeout:fn=>{timer=fn;},
+    withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'),
+    agentStudies:new Map(), sessions:new Map([['/selected',{}]]),
+    metadataBackend:async(action,_root,args)=>{
+      if (action === 'agent-studies') return {studies:[{name:'a',title:'A'},{name:'b',title:'B'}]};
+      assert.equal(action,'agent-study');
+      return {study_id:args[1],study:args[1],notebook:args[1]+'/study.ipynb'};
+    },
+    openStudy:name=>name === 'a' ? new Promise(resolve=>{finishFirst=resolve;}) : '',
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const a = vm.runInContext("dispatchAgent({action:'open_study',study:'a'})", context);
+  await new Promise(resolve=>setImmediate(resolve));
+  const b = vm.runInContext("dispatchAgent({action:'open_study',study:'b'})", context);
+  await new Promise(resolve=>setImmediate(resolve));
+  now = 90000;
+  timer();
+  await new Promise(resolve=>setImmediate(resolve));
+  finishFirst('');
+  assert.equal((await a).study,'studies/a');
+  timer();
+  assert.equal((await b).study,'studies/b');
 });

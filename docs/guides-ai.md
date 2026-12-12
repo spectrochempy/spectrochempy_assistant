@@ -124,7 +124,8 @@ Ask the agent to read the study context and the open notebook before working.
 guide steps and source selection. `read_open_notebook` uses that handle to read
 live cells and text outputs, including unsaved edits. Switching tabs does not
 change a handle. To use a different study in the same conversation, ask the
-agent to open it. Different conversations can use different handles at once.
+agent to open it. Different conversations can use different handles at once. Assistant opens one
+study at a time, so a second open request can wait for the first to finish.
 If Assistant is restarted or the workspace is stopped, reopen the study to
 obtain a new handle.
 
