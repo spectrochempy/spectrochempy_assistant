@@ -122,7 +122,8 @@ Desktop if it is closed. Select a workspace in Desktop Home if none is selected.
 Ask the agent to read the study context and the open notebook before working.
 `open_study` returns a handle for that study. `get_study_context` reads the saved
 guide steps and source selection. `read_open_notebook` uses that handle to read
-live cells and text outputs, including unsaved edits. Switching tabs does not
+live cells and text outputs, including unsaved edits. Use `read_notebook_cell`
+to continue a long cell or read additional text outputs. Switching tabs does not
 change a handle. To use a different study in the same conversation, ask the
 agent to open it. Different conversations can use different handles at once. Assistant opens one
 study at a time, so a second open request can wait for the first to finish.

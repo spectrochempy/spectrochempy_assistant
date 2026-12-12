@@ -126,4 +126,16 @@ def serve(profile: Path, launch):
         """
         return assistant.request("read_open_notebook", handle=study_handle, offset=offset)
 
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def read_notebook_cell(study_handle: str, cell: int, output: int | None = None,
+                           text_offset: int = 0) -> dict:
+        """Read a cell's source or one text output by zero-based index.
+
+        Follow next_text_offset to retrieve the rest of long text. Use
+        output_count to find output entries omitted from the notebook preview.
+        Cell and output indices refer to the current open notebook.
+        """
+        return assistant.request("read_notebook_cell", handle=study_handle, cell=cell,
+                                 output=output, text_offset=text_offset)
+
     server.run(transport="stdio")

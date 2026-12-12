@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const vm = require('node:vm');
+const {readNotebook} = require('./live-notebook.cjs');
+
+test('reads long unsaved sources and outputs beyond the notebook preview', () => {
+  const origin = 'http://127.0.0.1:8888';
+  const path = 'studies/trial/trial.ipynb';
+  const source = 's'.repeat(12000) + 'unsaved source';
+  const output = 'o'.repeat(4000) + 'remaining output';
+  const cell = {
+    id: 'cell', type: 'code', sharedModel: {getSource: () => source},
+    outputs: {length: 6, get: () => ({toJSON: () => ({output_type: 'stream', text: output})})},
+  };
+  const panel = {
+    context: {path, model: {dirty: true}},
+    content: {model: {cells: {length: 1, get: () => cell}}},
+  };
+  const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
+  const read = detail => vm.runInNewContext(
+    `(${readNotebook.toString()})(origin, path, 0, detail)`, {window, origin, path, detail});
+  const preview = read(null);
+  assert.equal(preview.dirty, true);
+  assert.equal(preview.cells[0].outputs.length, 5);
+  assert.equal(preview.cells[0].outputs_truncated, true);
+  const rest = read({cell: 0, textOffset: preview.cells[0].source.next_text_offset});
+  assert.equal(rest.text, 'unsaved source');
+  assert.equal(rest.next_text_offset, null);
+  const sixthOutput = read({cell: 0, output: 5, textOffset: 0});
+  assert.equal(sixthOutput.output_count, 6);
+  assert.equal(read({cell: 0, output: 5, textOffset: sixthOutput.next_text_offset}).text, 'remaining output');
+  assert.equal(read({cell: 0, output: 6, textOffset: 0}).status, 'output_missing');
+});

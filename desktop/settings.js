@@ -192,10 +192,7 @@
   window.openNewWorkspace = (mode = 'defaults') => busy ? prepareNewWorkspace(mode) : perform('Preparing a new workspace…',()=>prepareNewWorkspace(mode));
   window.showWorkspaceHome=()=>{screen(false);window.resumeHomeDialog?.();};
   window.refreshWorkspaceSettings=async()=>{if(!$('settings-screen').hidden) await loadOverview();};
-  $('settings-back').onclick=()=>perform('',async()=>{
-    window.showWorkspaceHome();
-    await window.resumeGallerySetup?.();
-  });
+  $('settings-back').onclick=()=>perform('',()=>window.assistant.resourceAction('settings-home'));
   for(const button of document.querySelectorAll('#settings-nav button')) button.onclick=()=>showPanel(button.dataset.panel);
   $('check-versions').onclick=()=>perform('Checking published versions and official master commits…',async()=>{
     const selected=choices();const status=await rpc('check-updates',{selections:Object.keys(selected).length?selected:null});

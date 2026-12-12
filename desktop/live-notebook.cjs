@@ -1,14 +1,29 @@
-function readNotebook(origin, path, offset) {
+function readNotebook(origin, path, offset, detail = null) {
   if (window.location.origin !== origin) return {status: 'unavailable'};
   const lab = window.jupyterapp || window.jupyterlab;
   const panel = lab && [...lab.shell.widgets('main')].find(widget =>
     widget.context?.path === path && widget.content?.model?.cells && !widget.isDisposed);
   if (!panel) return {status: 'notebook_closed', notebook: path};
   const cells = panel.content.model.cells;
-  const clip = (value, limit) => {
+  const clip = (value, limit, start = 0) => {
     const text = Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : '';
-    return {text: text.slice(0, limit), truncated: text.length > limit};
+    const end = start + limit;
+    return {text: text.slice(start, end), truncated: text.length > end,
+      next_text_offset: text.length > end ? end : null};
   };
+  const outputText = output => output.text ?? output.data?.['text/plain'] ??
+    (output.output_type === 'error' ? [output.ename, ': ', output.evalue] : '');
+  if (detail) {
+    const {cell: index, output: position, textOffset} = detail;
+    if (index >= cells.length) return {status: 'cell_missing'};
+    const cell = cells.get(index);
+    const outputCount = cell.outputs?.length ?? 0;
+    const result = {status: 'open', index, id: cell.id, type: cell.type, output_count: outputCount};
+    if (position == null) return {...result, ...clip(cell.sharedModel.getSource(), 12000, textOffset)};
+    if (position >= outputCount) return {...result, status:'output_missing'};
+    const output = cell.outputs.get(position).toJSON();
+    return {...result, output: position, output_type: output.output_type, ...clip(outputText(output), 4000, textOffset)};
+  }
   const page = [];
   for (let index = offset; index < Math.min(offset + 5, cells.length); index++) {
     const cell = cells.get(index);
@@ -16,9 +31,7 @@ function readNotebook(origin, path, offset) {
     const visible = [];
     for (let position = 0; outputs && position < Math.min(outputs.length, 5); position++) {
       const output = outputs.get(position).toJSON();
-      const text = output.text ?? output.data?.['text/plain'] ??
-        (output.output_type === 'error' ? [output.ename, ': ', output.evalue] : '');
-      visible.push({type: output.output_type, ...clip(text, 4000)});
+      visible.push({type: output.output_type, ...clip(outputText(output), 4000)});
     }
     page.push({index, id: cell.id, type: cell.type, source: clip(cell.sharedModel.getSource(), 12000),
       outputs: visible, outputs_truncated: (outputs?.length ?? 0) > visible.length});

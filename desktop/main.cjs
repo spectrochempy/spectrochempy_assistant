@@ -398,7 +398,7 @@ function metadataBackend(action, root, args) {
 
 async function dispatchAgent(request) {
   if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
-  const {action, study, handle, offset} = request || {};
+  const {action, study, handle, offset, cell, output, text_offset: textOffset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
   if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
   if (action === 'open_study') {
@@ -441,7 +441,7 @@ async function dispatchAgent(request) {
       if (!active && !win.isDestroyed()) win.webContents.send('scpy:refresh', true);
     }
   }
-  if (action !== 'get_study_context' && action !== 'read_open_notebook') throw new Error('Unknown Assistant operation.');
+  if (!['get_study_context', 'read_open_notebook', 'read_notebook_cell'].includes(action)) throw new Error('Unknown Assistant operation.');
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
@@ -449,12 +449,21 @@ async function dispatchAgent(request) {
   const verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (action === 'get_study_context') return {...verified, study_handle: handle};
-  if (!Number.isInteger(offset) || offset < 0 || offset >= 1_000_000_000) throw new Error('Choose a non-negative cell offset below one billion.');
+  const validIndex = value => Number.isInteger(value) && value >= 0 && value < 1_000_000_000;
+  let detail = null;
+  if (action === 'read_notebook_cell') {
+    if (!validIndex(cell) || !validIndex(textOffset) || (output != null && !validIndex(output))) {
+      throw new Error('Choose non-negative indices and text offsets below one billion.');
+    }
+    detail = {cell, output, textOffset};
+  } else if (!validIndex(offset)) {
+    throw new Error('Choose a non-negative cell offset below one billion.');
+  }
   const contents = sessions.get(root)?.view.webContents;
   if (!contents || contents.isDestroyed()) throw new Error('The notebook is unavailable. Reopen the study.');
   const origin = sessionConfigs.get(root).url.origin;
   const page = await withTimeout(contents.executeJavaScript(
-    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${offset})`
+    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(offset ?? 0)}, ${JSON.stringify(detail)})`
   ), 5000, 'Notebook did not respond');
   if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
     throw new Error('The study notebook changed. Reopen the study.');
@@ -465,7 +474,7 @@ async function dispatchAgent(request) {
 function register(channel, handler, readOnly = false) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== homeURL) throw new Error('Untrusted desktop action.');
-    if (readOnly) return handler(...args);
+    if (typeof readOnly === 'function' ? readOnly(...args) : readOnly) return handler(...args);
     if (busy) throw new Error('Wait for the current operation to finish.');
     busy = true;
     try { return await handler(...args); } finally { busy = false; }
@@ -565,13 +574,14 @@ app.whenReady().then(async () => {
   register('scpy:resource-action', (action, draftId) => {
     if (action === 'back-to-assistant') showHome(true, true);
     else if (action === 'back-to-settings' || action === 'home') showHome(false);
+    else if (action === 'settings-home') { if (!resumeGallerySetup()) showHome(true, true); }
     else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
       const url = galleryDraft.source;
       galleryDraft = undefined;
       showResource({ title: 'Gallery example', url });
     } else if (action === 'resume-gallery') return resumeGallerySetup();
     else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
-  });
+  }, action => ['back-to-assistant', 'back-to-settings', 'home', 'settings-home', 'resume-gallery'].includes(action));
   register('scpy:pick-study', async () => {
     const requestedNavigation = navigation;
     const root = rootRequired();
