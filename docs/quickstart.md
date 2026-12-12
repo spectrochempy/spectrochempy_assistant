@@ -31,6 +31,9 @@ visible to repository collaborators with write access. See the
 [release procedure](releasing.md) for asset verification and local builds.
 The binaries are unsigned and the macOS app is not notarized, so OS protection
 prompts may appear. Only run binaries from a source you trust.
+See [first-opening procedures for macOS and Windows](desktop-installers.md#first-opening-macos-and-windows-security-alerts)
+for **Open Anyway** on Mac or **More info → Run anyway** on Windows, including
+the cases where system policy prevents opening the application.
 
 ## Create a workspace
 
