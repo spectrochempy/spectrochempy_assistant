@@ -8,7 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { agentBridge, agentConfiguration } = require('./agent-bridge.cjs');
-const { readNotebook } = require('./live-notebook.cjs');
+const { bindNotebook, readNotebook } = require('./live-notebook.cjs');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { installDesktopNavigation } = require('./lab-navigation.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
@@ -219,7 +219,7 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false, {agent = false, requestedNavigation = navigation} = {}) {
+async function openStudy(name, configureAI = false, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
@@ -239,6 +239,9 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
   const extra = configureAI ? [] : ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
   const connection = await backend(configureAI ? 'open-lab' : 'open', root, extra);
+  if (expectedStudy && (connection.study_id !== expectedStudy.study_id || connection.notebook !== expectedStudy.notebook)) {
+    throw new Error('The study notebook changed. Reopen the study.');
+  }
   const url = new URL(connection.url);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
@@ -312,6 +315,8 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
           if (!widget?.context) return false;
           await widget.context.ready;
+          if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
+          if (!(${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)})) return 'study-replaced';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
@@ -324,6 +329,9 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
       return false;
       })()`), Math.max(1, deadline - Date.now()), readinessError);
     } catch {}
+    if (opened === 'study-replaced') {
+      throw new Error('A notebook from the previous study is still open at this path. Close its tab, then reopen the study.');
+    }
     if (opened) {
       if (configureAI) return '';
       const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
@@ -426,7 +434,7 @@ async function dispatchAgent(request) {
       const item = matches[0];
       const folder = 'studies/' + item.name;
       const context = await metadataBackend('agent-study', root, ['--study', folder]);
-      const message = await openStudy(item.name, false, {agent: true, requestedNavigation});
+      const message = await openStudy(item.name, false, {agent: true, requestedNavigation, expectedStudy: context});
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
@@ -463,7 +471,7 @@ async function dispatchAgent(request) {
   if (!contents || contents.isDestroyed()) throw new Error('The notebook is unavailable. Reopen the study.');
   const origin = sessionConfigs.get(root).url.origin;
   const page = await withTimeout(contents.executeJavaScript(
-    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(offset ?? 0)}, ${JSON.stringify(detail)})`
+    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)})`
   ), 5000, 'Notebook did not respond');
   if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
     throw new Error('The study notebook changed. Reopen the study.');

@@ -1,9 +1,21 @@
-function readNotebook(origin, path, offset, detail = null) {
+function bindNotebook(widget, studyId) {
+  if (!studyId) return true;
+  const bindings = window.scpyDesktopNotebookStudies ??= new WeakMap();
+  const previous = bindings.get(widget);
+  if (previous !== undefined && previous !== studyId) return false;
+  bindings.set(widget, studyId);
+  return true;
+}
+
+function readNotebook(origin, path, offset, detail = null, studyId = null) {
   if (window.location.origin !== origin) return {status: 'unavailable'};
   const lab = window.jupyterapp || window.jupyterlab;
   const panel = lab && [...lab.shell.widgets('main')].find(widget =>
     widget.context?.path === path && widget.content?.model?.cells && !widget.isDisposed);
   if (!panel) return {status: 'notebook_closed', notebook: path};
+  if (studyId !== null && window.scpyDesktopNotebookStudies?.get(panel) !== studyId) {
+    return {status: 'notebook_unbound', notebook: path};
+  }
   const cells = panel.content.model.cells;
   const clip = (value, limit, start = 0) => {
     const text = Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : '';
@@ -45,4 +57,4 @@ function readNotebook(origin, path, offset, detail = null) {
     next_offset: offset + page.length < cells.length ? offset + page.length : null};
 }
 
-module.exports = {readNotebook};
+module.exports = {bindNotebook, readNotebook};

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
-const {readNotebook} = require('./live-notebook.cjs');
+const {bindNotebook, readNotebook} = require('./live-notebook.cjs');
 
 test('reads long unsaved sources and outputs beyond the notebook preview', () => {
   const origin = 'http://127.0.0.1:8888';
@@ -33,4 +33,24 @@ test('reads long unsaved sources and outputs beyond the notebook preview', () =>
   assert.equal(sixthOutput.next_text_offset, 3999);
   assert.equal(read({cell: 0, output: 5, textOffset: sixthOutput.next_text_offset}).text, '🧪 remaining output');
   assert.equal(read({cell: 0, output: 6, textOffset: 0}).status, 'output_missing');
+});
+
+test('a replaced study cannot bind to the previous notebook widget', () => {
+  const origin = 'http://127.0.0.1:8888';
+  const path = 'studies/trial/trial.ipynb';
+  let panel = {
+    context: {path, model: {dirty: true}},
+    content: {model: {cells: {length: 0}}},
+  };
+  const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
+  const bind = studyId => vm.runInNewContext(`(${bindNotebook.toString()})(panel, studyId)`,
+    {window, panel, studyId});
+  const read = studyId => vm.runInNewContext(
+    `(${readNotebook.toString()})(origin, path, 0, null, studyId)`, {window, origin, path, studyId});
+  assert.equal(bind('old-id'), true);
+  assert.equal(bind('new-id'), false);
+  assert.equal(read('new-id').status, 'notebook_unbound');
+  panel = {...panel};
+  assert.equal(bind('new-id'), true);
+  assert.equal(read('new-id').status, 'open');
 });

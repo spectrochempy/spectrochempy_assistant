@@ -40,6 +40,7 @@ def workspace_status(root):
 def open_study(root, name=None, port=None):
     root, _ = read_installation(root)
     folder = read_study(root, root / "workspace" / "studies" / name) if name else None
+    record = json.loads((folder / "study.json").read_text(encoding="utf-8")) if folder else {}
     servers = running_servers(root)
     if len(servers) > 1:
         raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
@@ -59,13 +60,14 @@ def open_study(root, name=None, port=None):
         raise DesktopCompatibilityError("This workspace is running without Desktop support. Save your work and close JupyterLab, then reopen the study here. No server or kernel was restarted.")
     if port is not None and server["port"] != port:
         raise RuntimeError("The previous workspace port is unavailable. The server was left running; reopen it from the configurator.")
-    notebook = (folder / study_documents(folder)["notebook"]).relative_to(root / "workspace").as_posix() if folder else None
+    notebook = (folder / study_documents(folder, record)["notebook"]).relative_to(root / "workspace").as_posix() if folder else None
     return {
         "url": f"http://127.0.0.1:{server['port']}/lab?" + urlencode({"token": server["token"]}),
         "notebook": notebook,
         "root": str(root),
         "port": server["port"],
         "study": folder.name if folder else None,
+        "study_id": record.get("id"),
     }
 
 
