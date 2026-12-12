@@ -1,3 +1,4 @@
+const {bindNotebook} = require('./live-notebook.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -88,14 +89,14 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
   const stale = new Promise(resolve => { resolveStale = resolve; });
   const renderer = vm.createContext({ window: { jupyterapp: {
     restored: barrier === 'app' ? stale : Promise.resolve(),
-    shell: { activateById() {} },
+    shell: { activateById() {}, widgets: () => [] },
     commands: { hasCommand: () => true, execute: async command => { if (command === 'scpy-assistant:ready') {if (barrier === 'assistant') await stale; return;} documentsOpened++; return { context: { ready: Promise.resolve() } }; } }
   } }, Date: { now: () => now } });
   const lab = { view: { webContents: { executeJavaScript: source => Promise.resolve(vm.runInContext(source, renderer)) } } };
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    navigation: 0,
+    navigation: 0, bindNotebook,
     crypto: require('node:crypto'),
     URL,
     rootRequired: () => '/fixture',
@@ -144,13 +145,13 @@ test('openStudy refreshes a failed view connection after server token replacemen
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    navigation: 0, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
+    navigation: 0, bindNotebook, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
     rootRequired: () => '/fixture',
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
     require: module => module.includes('labview') ? { LabView: FakeLabView } : { SessionConfig: { createRemote: url => ({ url: new URL(url) }) } },
     installDesktopNavigation: require('./lab-navigation.cjs').installDesktopNavigation,
-    loadLab, withTimeout, setTimeout, showHome() {}, showLab() {}
+    loadLab, metadataBackend: async () => ({studies: []}), withTimeout, setTimeout, showHome() {}, showLab() {}
   });
   vm.runInContext(source, context);
   await assert.rejects(vm.runInContext('openStudy("example")', context), /failed to load/);
@@ -159,7 +160,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   assert.equal(userAgent, 'Electron fixture SpectroChemPyAssistantDesktop/1');
   assert.equal(context.sessions.size, 1);
   const retained = context.sessions.get('/fixture');
-  context.active = retained; context.busy = false;
+  context.active = retained; context.busy = true;
   let returnedHome = 0; context.showHome = () => returnedHome++;
   contents.getURL = () => 'http://127.0.0.1:9123/lab/tree/studies/example/example.ipynb';
   let prevented = false;
@@ -174,9 +175,11 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const handlers = {};
   let errors = 0;
+  let home = 0;
   const context = vm.createContext({busy:false, allowClose:false, sessions:new Map(), state:{}, saveState(){},
     win:{getNormalBounds:()=>({x:10,y:20,width:1000,height:750}),on:(name, callback)=>{handlers[name]=callback;}, isDestroyed:()=>false, close:()=>handlers.close({preventDefault(){}})},
     app:{on:(name, callback)=>{handlers[name]=callback;}},
+    resumeGallerySetup:()=>false, showHome:()=>{home++;},
     dialog:{showErrorBox:()=>{errors++;}}});
   vm.runInContext(source.slice(source.indexOf("  win.on('close'"), source.indexOf("  register('scpy:status'")), context);
   vm.runInContext(source.slice(source.indexOf('  const invoke ='), source.indexOf('  Menu.setApplicationMenu')), context);
@@ -187,6 +190,9 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   const operation = vm.runInContext('invoke(()=>pending)', context);
   assert.equal(context.busy, true);
   assert.equal(vm.runInContext('invoke(()=>{throw Error("overlap")})', context), undefined);
+  vm.runInContext('goHome()', context);
+  assert.equal(home, 1);
+  assert.equal(context.busy, true);
   for (const name of ['close', 'before-quit']) {
     let prevented = false;
     handlers[name]({preventDefault:()=>{prevented=true;}});
@@ -207,7 +213,7 @@ test('Jupyternaut settings reuse the retained Lab without creating or changing t
   }}}});
   const lab={view:{webContents:{executeJavaScript:code=>Promise.resolve(vm.runInContext(code,renderer))}}};
   let backendAction;
-  const context=vm.createContext({navigation:0,crypto:require('node:crypto'),URL,
+  const context=vm.createContext({navigation:0,bindNotebook,crypto:require('node:crypto'),URL,
     rootRequired:()=>'/fixture',backend:async action=>{backendAction=action;return {url:'http://127.0.0.1:9123/lab',port:9123};},
     state:{ports:{},lastStudies:{'/fixture':'existing'},recentStudies:{},recoveries:{},chatDocuments:{}},saveState(){},
     sessions:new Map([['/fixture',lab]]),failedLoads:new Set(),withTimeout,setTimeout,showHome(){},showLab(){}

@@ -57,6 +57,7 @@ def test_open_resolves_metadata_without_reloading_or_editing(workspace, monkeypa
     monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must reuse the live server"))
     result = desktop_backend.open_study(workspace, study.name)
     assert result["notebook"] == "studies/existing/custom-notebook.ipynb"
+    assert result["study_id"] == metadata["id"]
     assert result["url"] == "http://127.0.0.1:9123/lab?token=private"
     assert notebook.read_bytes() == original
 

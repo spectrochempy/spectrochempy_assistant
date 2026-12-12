@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { agentBridge, agentConfiguration } = require('./agent-bridge.cjs');
+const { bindNotebook, readNotebook } = require('./live-notebook.cjs');
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { installDesktopNavigation } = require('./lab-navigation.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
@@ -20,7 +22,8 @@ fs.mkdirSync(app.getPath('userData'), { recursive: true, mode: 0o700 });
 const primaryInstance = app.requestSingleInstanceLock();
 if (!primaryInstance) app.quit();
 app.setAppLogsPath(path.join(app.getPath('userData'), 'logs'));
-const stateFile = path.join(app.getPath('userData'), 'workspace.json');
+const profile = app.getPath('userData');
+const stateFile = path.join(profile, 'workspace.json');
 const homeURL = pathToFileURL(path.join(__dirname, 'home.html')).href;
 const controller = runtime(app, process.resourcesPath, __dirname);
 const upstream = controller.upstream;
@@ -36,6 +39,8 @@ nativeTheme.themeSource = themes.has(state.theme) ? state.theme : 'system';
 const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
+const agentStudies = new Map();
+const agentConnection = agentBridge(profile, dispatchAgent);
 let navigation = 0;
 let win;
 let webResources;
@@ -45,6 +50,8 @@ let busy = false;
 let allowClose = false;
 let installationDestination;
 const startupRoots = new Set();
+let completeHomeStartup;
+const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
   application:applicationUpdates({version:app.getVersion(),directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
@@ -70,10 +77,10 @@ function saveState() {
   fs.renameSync(`${stateFile}.new`, stateFile);
 }
 
-function backend(action, root, extra = [], input) {
+function backend(action, root, extra = [], input, timeout = 240000) {
   return new Promise((resolve, reject) => {
     const child = execFile(controller.executable, [...controller.prefix, action, root, ...extra],
-      { env: process.env, windowsHide: true, timeout: 240000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      { env: process.env, windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
         try {
           const message = JSON.parse(stdout);
           if (message.ok && !error) return resolve(message.result);
@@ -201,6 +208,7 @@ async function settingsAction(action, values = {}) {
     const lab = sessions.get(root);
     if (lab) {if (active === lab) showHome(false); lab.view.webContents.close();}
     sessions.delete(root); sessionConfigs.delete(root); failedLoads.delete(root);
+    forgetAgentStudies(root);
   }
   return result;
 }
@@ -211,13 +219,14 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false) {
-  const requestedNavigation = navigation;
+async function openStudy(name, configureAI = false, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
   if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
-    const result = await recoveryForOpen(root, state, backend, saveState, async () => {
+    const recoveryBackend = agent ? metadataBackend : backend;
+    const result = await recoveryForOpen(root, state, recoveryBackend, saveState, async () => {
+      if (agent) throw new Error('Open the study in Assistant to confirm draft recovery, then retry from the agent.');
       const choice = await dialog.showMessageBox(win, {type:'warning', title:'Previous draft recovery unavailable',
         message:'The previous unsent-draft recovery file is no longer available.',
         detail:'It may already have been consumed by an earlier application version. Saved chats and notebooks are kept. Continue without restoring that old draft? Its reference will be kept for diagnosis.',
@@ -230,6 +239,9 @@ async function openStudy(name, configureAI = false) {
   const extra = configureAI ? [] : ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
   const connection = await backend(configureAI ? 'open-lab' : 'open', root, extra);
+  if (expectedStudy && (connection.study_id !== expectedStudy.study_id || connection.notebook !== expectedStudy.notebook)) {
+    throw new Error('The study notebook changed. Reopen the study.');
+  }
   const url = new URL(connection.url);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
@@ -250,9 +262,9 @@ async function openStudy(name, configureAI = false) {
     const contents = lab.view.webContents;
     contents.setUserAgent(contents.getUserAgent() + ' SpectroChemPyAssistantDesktop/1');
     installDesktopNavigation(contents, url.origin, destination => {
-      if (busy || active !== lab) return;
+      if (active !== lab) return;
       if (destination === 'home') showHome(true, true);
-      else showSettings('agents');
+      else if (!busy) showSettings('agents');
     });
     sessions.set(root, lab);
     failedLoads.add(root);
@@ -262,14 +274,17 @@ async function openStudy(name, configureAI = false) {
     config.url = navigationURL;
     config.token = url.searchParams.get('token');
     try {
+      const inventory = await metadataBackend('agent-studies', root).catch(() => ({studies: []}));
+      lab.studyIdentities = new Map(inventory.studies.map(item => [item.notebook, item.study_id]));
       await loadLab(lab);
       failedLoads.delete(root);
     } catch (error) {
-      showHome();
+      if (navigation === requestedNavigation) showHome();
       throw error;
     }
   }
   const notebook = JSON.stringify(connection.notebook);
+  const initialStudyId = lab.studyIdentities?.get(connection.notebook) ?? null;
   const request = JSON.stringify(crypto.randomUUID());
   const deadline = Date.now() + 120000;
   const readinessError = configureAI ? 'JupyterLab did not finish opening Jupyternaut settings. Check that the optional AI interface is installed, then retry. The workspace was left running.' : 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
@@ -300,9 +315,13 @@ async function openStudy(name, configureAI = false) {
           if (!lab.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) return false;
           await lab.commands.execute('@jupyter-ai/jupyternaut:open-settings');
         } else {
+          const previousWidgets = new Set(lab.shell.widgets('main'));
           const widget = await lab.commands.execute('docmanager:open', {path: ${notebook}});
           if (!widget?.context) return false;
           await widget.context.ready;
+          if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
+          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)});
+          if (${agent} && !verified) return 'unverified-notebook';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
@@ -315,6 +334,9 @@ async function openStudy(name, configureAI = false) {
       return false;
       })()`), Math.max(1, deadline - Date.now()), readinessError);
     } catch {}
+    if (opened === 'unverified-notebook') {
+      throw new Error('The open tab could not be verified for this study. Save any changes, close the tab, then reopen the study from the agent.');
+    }
     if (opened) {
       if (configureAI) return '';
       const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
@@ -361,6 +383,7 @@ async function stopRoots(roots, refreshHome = true) {
       if (saved) chatDocuments = saved;
     }
     const stopped = await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
+    forgetAgentStudies(root);
     if (lab) {
       if (chatDocuments) {
         state.chatDocuments[root] = chatDocuments;
@@ -376,10 +399,96 @@ async function stopRoots(roots, refreshHome = true) {
   return true;
 }
 
+function forgetAgentStudies(root) {
+  for (const [handle, binding] of agentStudies) {
+    if (binding.root === root) agentStudies.delete(handle);
+  }
+}
+
+function metadataBackend(action, root, args) {
+  return backend(action, root, args, undefined, 10000);
+}
+
+async function dispatchAgent(request) {
+  if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
+  const {action, study, selector = 'auto', handle, offset, cell, output, text_offset: textOffset} = request || {};
+  if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
+  if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
+  if (action === 'open_study') {
+    if (typeof study !== 'string' || !study.trim() || [...study].length > 255) throw new Error('Provide an exact study title or ID.');
+    if (!['auto', 'id', 'title'].includes(selector)) throw new Error('Choose an ID or title selector.');
+    const root = rootRequired();
+    const requestedNavigation = navigation;
+    const queueTimeout = 600000;
+    const deadline = Date.now() + queueTimeout;
+    await withTimeout(homeStartup, queueTimeout, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
+    while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+    if (busy) throw new Error('Assistant is busy. Wait for the current operation to finish and retry.');
+    if (state.agentConnectionEnabled !== true || win.isDestroyed() || root !== state.root) {
+      throw new Error('The Assistant workspace or connection changed. List the studies again.');
+    }
+    busy = true;
+    try {
+      const {studies} = await metadataBackend('agent-studies', root);
+      const query = study.trim();
+      const matches = studies.filter(item => (selector !== 'title' && (item.study_id === query || item.name === query)) ||
+        (selector !== 'id' && item.title.toLowerCase() === query.toLowerCase()));
+      if (matches.length !== 1) {
+        throw new Error(matches.length ? "Several studies match. Use list_studies and open the intended study with selector 'id'." :
+          'No study matches. Use list_studies to find the exact title or ID.');
+      }
+      const item = matches[0];
+      const folder = 'studies/' + item.name;
+      const context = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', item.study_id]);
+      const message = await openStudy(item.name, false, {agent: true, requestedNavigation, expectedStudy: context});
+      const lab = sessions.get(root);
+      if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
+      const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
+      if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
+      const previous = [...agentStudies].find(([, binding]) =>
+        binding.root === root && binding.studyId === current.study_id && binding.notebook === current.notebook);
+      const studyHandle = previous?.[0] ?? crypto.randomUUID();
+      if (!previous) agentStudies.set(studyHandle, {root, folder, studyId: current.study_id, notebook: current.notebook});
+      return {study_handle: studyHandle, study: current.study, title: item.title, notebook: current.notebook};
+    } finally {
+      busy = false;
+      if (!active && !win.isDestroyed()) win.webContents.send('scpy:refresh', true);
+    }
+  }
+  if (!['get_study_context', 'read_open_notebook', 'read_notebook_cell'].includes(action)) throw new Error('Unknown Assistant operation.');
+  const binding = agentStudies.get(handle);
+  if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
+  const {root, folder, studyId, notebook} = binding;
+  const context = (action = 'agent-study') => metadataBackend(action, root, ['--study', folder, '--study-id', studyId]);
+  const verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
+  if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
+  if (action === 'get_study_context') return {...verified, study_handle: handle};
+  const validIndex = value => Number.isInteger(value) && value >= 0 && value < 1_000_000_000;
+  let detail = null;
+  if (action === 'read_notebook_cell') {
+    if (!validIndex(cell) || !validIndex(textOffset) || (output != null && !validIndex(output))) {
+      throw new Error('Choose non-negative indices and text offsets below one billion.');
+    }
+    detail = {cell, output, textOffset};
+  } else if (!validIndex(offset)) {
+    throw new Error('Choose a non-negative cell offset below one billion.');
+  }
+  const contents = sessions.get(root)?.view.webContents;
+  if (!contents || contents.isDestroyed()) throw new Error('The notebook is unavailable. Reopen the study.');
+  const origin = sessionConfigs.get(root).url.origin;
+  const page = await withTimeout(contents.executeJavaScript(
+    `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)})`
+  ), 5000, 'Notebook did not respond');
+  if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
+    throw new Error('The study notebook changed. Reopen the study.');
+  }
+  return {...page, study: folder, study_handle: handle, notebook};
+}
+
 function register(channel, handler, readOnly = false) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== homeURL) throw new Error('Untrusted desktop action.');
-    if (readOnly) return handler(...args);
+    if (typeof readOnly === 'function' ? readOnly(...args) : readOnly) return handler(...args);
     if (busy) throw new Error('Wait for the current operation to finish.');
     busy = true;
     try { return await handler(...args); } finally { busy = false; }
@@ -415,16 +524,17 @@ app.whenReady().then(async () => {
     }).catch(error => dialog.showErrorBox('Desktop remains open', error.message || 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
   });
   register('scpy:status', async () => {
-    const status = state.root ? await backend('status', state.root) : {};
-    const lastStudy = state.lastStudies[state.root];
-    const recent = state.recentStudies[state.root];
+    const root = state.root;
+    const status = root ? await backend('status', root) : {};
+    const lastStudy = state.lastStudies[root];
+    const recent = state.recentStudies[root];
     const opened = new Map(Array.isArray(recent) ? recent.filter(item => typeof item?.opened === 'number')
       .map(item => [item.name, item.opened]) : []);
     for (const study of status.studies || []) study.opened = opened.get(study.name);
     status.studies?.sort((a, b) => (b.opened || 0) - (a.opened || 0) ||
       Number(b.name === lastStudy) - Number(a.name === lastStudy));
-    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(state.root) || Boolean(lastStudy) };
-  });
+    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
+  }, true);
   register('scpy:theme', theme => {
     if (!themes.has(theme)) throw new Error('Choose a supported theme.');
     state.theme = theme;
@@ -478,14 +588,16 @@ app.whenReady().then(async () => {
   register('scpy:resource-action', (action, draftId) => {
     if (action === 'back-to-assistant') showHome(true, true);
     else if (action === 'back-to-settings' || action === 'home') showHome(false);
+    else if (action === 'settings-home') { if (!resumeGallerySetup()) showHome(true, true); }
     else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
       const url = galleryDraft.source;
       galleryDraft = undefined;
       showResource({ title: 'Gallery example', url });
     } else if (action === 'resume-gallery') return resumeGallerySetup();
     else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
-  });
+  }, action => ['back-to-assistant', 'back-to-settings', 'home', 'settings-home', 'resume-gallery'].includes(action));
   register('scpy:pick-study', async () => {
+    const requestedNavigation = navigation;
     const root = rootRequired();
     const status = await backend('status', root);
     const studies = await fs.promises.realpath(path.join(root, 'workspace', 'studies')).catch(error => {
@@ -502,7 +614,7 @@ app.whenReady().then(async () => {
     if (path.dirname(selected) !== studies || !status.studies.some(item => item.name === name)) {
       throw new Error('Choose a study folder from the selected workspace.');
     }
-    return openStudy(name);
+    return openStudy(name, false, {requestedNavigation});
   });
   async function pickWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
@@ -520,28 +632,32 @@ app.whenReady().then(async () => {
   }
   register('scpy:choose-workspace', async () => {
     const workspace = await pickWorkspace();
-    if (workspace) selectWorkspace(workspace.root);
+    if (!workspace) return;
+    selectWorkspace(workspace.root);
+    return settingsAction('startup');
   });
   register('scpy:open-study', name => openStudy(name));
-  register('scpy:open-agent', async name => {
-    if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') {
-      throw new Error('Choose a study from the list.');
-    }
-    const root = rootRequired();
-    const study = ['--study', 'studies/' + name];
-    const {agents, study_id: studyId} = await backend('external-agents', root, study);
-    if (!agents.length) throw new Error('Install Codex or Claude Code in the workspace’s AI settings.');
-    let index = 0;
-    if (agents.length > 1) {
-      const choice = await dialog.showMessageBox(win, {
-        type: 'question', title: 'Open in an agent', message: 'Choose an agent for this study.',
-        buttons: [...agents.map(agent => agent.label), 'Cancel'], defaultId: 0, cancelId: agents.length,
-      });
-      index = choice.response;
-      if (index >= agents.length) return '';
-    }
-    const result = await backend('open-agent', root, [...study, '--study-id', studyId, '--agent', agents[index].id]);
-    return result.message;
+  register('scpy:home-ready', () => completeHomeStartup(), true);
+  register('scpy:agent-status', () => state.agentConnectionEnabled === true, true);
+  register('scpy:agent-config', async client => {
+    const source = path.resolve(__dirname, '../src');
+    const configController = app.isPackaged ? controller : {...controller, prefix: ['-c',
+      `import sys; sys.path.insert(0, ${JSON.stringify(source)}); from scpy_installer.desktop_backend import main; raise SystemExit(main())`]};
+    const launch = app.isPackaged ? [process.execPath] : [controller.executable, path.resolve(__dirname, '../scripts/desktop.py'),
+      'start', '--upstream', upstream, '--profile', profile];
+    const config = agentConfiguration(client, configController, profile, launch, app.isPackaged);
+    await agentConnection.start();
+    state.agentConnectionEnabled = true;
+    saveState();
+    clipboard.writeText(config);
+    return 'Configuration copied. Add it to your client’s MCP settings.';
+  });
+  register('scpy:agent-disable', () => {
+    state.agentConnectionEnabled = false;
+    saveState();
+    agentStudies.clear();
+    agentConnection.stop();
+    return 'External agent connection disabled.';
   });
   register('scpy:configure-jupyternaut', () => openStudy(null, true));
   const resumeStudy = async () => {
@@ -567,6 +683,7 @@ app.whenReady().then(async () => {
     if (dataDir !== undefined && (typeof dataDir !== 'string' || !studyDataSelection
         || studyDataSelection.root !== root || studyDataSelection.path !== dataDir)) throw new Error('Choose the external measurements folder with Browse.');
     if ((demo || draft) && (language !== 'en' || dataDir !== undefined || !linkData || !openAfter)) throw new Error('Use study options for a new blank study.');
+    const requestedNavigation = navigation;
     const created = await backend('create', root, [
       '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
       ...(language === 'en' ? [] : ['--language', language]), ...(dataDir === undefined ? [] : ['--data-dir', dataDir]), ...(!linkData ? ['--no-data-link'] : []),
@@ -576,7 +693,7 @@ app.whenReady().then(async () => {
     if (!openAfter) return { ...created, message: 'Open the new study from Recent studies when ready.' };
     try {
       if (root !== state.root) selectWorkspace(root);
-      return { ...created, message: await openStudy(created.study) };
+      return { ...created, message: await openStudy(created.study, false, {requestedNavigation}) };
     } catch (error) {
       return { ...created, openError: error.message };
     }
@@ -611,9 +728,16 @@ app.whenReady().then(async () => {
     busy = true;
     return Promise.resolve().then(operation).catch(() => dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.')).finally(() => { busy = false; });
   };
+  const goHome = () => {
+    try {
+      if (!resumeGallerySetup()) showHome(true, true);
+    } catch {
+      dialog.showErrorBox('Desktop operation', 'The operation failed. Return Home and refresh the workspace.');
+    }
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: process.platform === 'darwin' ? app.getName() : 'Assistant', submenu: [
-      { label: 'Home', accelerator: 'Alt+H', click: () => invoke(() => { if (!resumeGallerySetup()) showHome(true, true); }) },
+      { label: 'Home', accelerator: 'Alt+H', click: goHome },
       { label: 'Resume study', accelerator: 'Alt+S', click: () => invoke(resumeStudy) },
       { label: 'Workspace settings…', click: showSettings },
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
@@ -631,8 +755,12 @@ app.whenReady().then(async () => {
     ] }
   ]));
   await win.loadFile(path.join(__dirname, 'home.html'));
+  if (state.agentConnectionEnabled === true) {
+    await agentConnection.start().catch(error => dialog.showErrorBox('External agent connection', error.message));
+  }
 });
 
+app.on('will-quit', () => agentConnection.stop());
 app.on('window-all-closed', () => app.quit());
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', event => { if (!allowClose && (busy || sessions.size) && win && !win.isDestroyed()) { event.preventDefault(); win.close(); } });

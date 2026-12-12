@@ -79,11 +79,7 @@ async function refresh() {
     button.onclick = () => perform('Opening study…', () => window.assistant.openStudy(item.name));
     const row = document.createElement('div');
     row.className = 'study-row';
-    const agent = document.createElement('button');
-    agent.textContent = 'Open in an agent…';
-    agent.title = `Open ${item.title} in a terminal agent`;
-    agent.onclick = () => perform('Opening agent…', () => window.assistant.openAgent(item.name));
-    row.append(button, agent);
+    row.append(button);
     $('studies').append(row);
   }
   const empty = !state.studies?.length;
@@ -97,7 +93,10 @@ $('choose').onclick = () => {controls();$('workspace-choice').showModal();};
 $('cancel-workspace-choice').onclick = () => $('workspace-choice').close();
 $('choose-existing-workspace').onclick = () => {
   $('workspace-choice').close();
-  return perform('Reading workspace…', async () => {await window.assistant.chooseWorkspace();await refresh();return checkStartupUpdates();});
+  return perform('Reading workspace…', async () => {
+    try { return (await window.assistant.chooseWorkspace())?.message; }
+    finally { await refresh(); }
+  });
 };
 $('refresh').onclick = () => perform('Refreshing…', refresh);
 $('manage').onclick = () => window.openWorkspaceSettings();
@@ -352,4 +351,5 @@ async function checkStartupUpdates() {
   if (result.changed) await refresh();
   return result.message;
 }
-perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();});
+void perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();})
+  .finally(() => window.assistant.homeReady?.());

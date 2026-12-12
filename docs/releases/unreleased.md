@@ -2,6 +2,14 @@
 
 ## Additions
 
+- Desktop provides a local MCP configuration for Codex, Claude Code,
+  OpenCode, Mistral Vibe and other stdio clients. A configured client can
+  start Assistant, find and open studies, and read saved context and live
+  notebook cells and text outputs, including unsaved edits. Explicit study
+  handles let conversations read different studies concurrently. See
+  [external agent setup](../guides-ai.md#use-an-external-agent-through-mcp).
+  ([PR #31](https://github.com/spectrochempy/spectrochempy_assistant/pull/31))
+
 - An experimental independent wheel supplies the study panel, guides and project
   preparation command for standard JupyterLab and JupyterLab Desktop, without
   the Assistant application. See [independent installation](../extension.md)
@@ -9,6 +17,11 @@
   ([PR #26](https://github.com/spectrochempy/spectrochempy_assistant/pull/26))
 
 ## Fixes
+
+- The JupyterLab Home button responds during study startup and preserves
+  open notebooks and unsaved edits when returning to Assistant Home. Desktop
+  Settings shows **Back to Home** in the workspace bar.
+  ([PR #31](https://github.com/spectrochempy/spectrochempy_assistant/pull/31))
 
 - New macOS Desktop builds use an ad-hoc signature to seal the application and
   verify its embedded Electron, Python and uv binaries. Release collection

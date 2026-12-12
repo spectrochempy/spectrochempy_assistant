@@ -8,10 +8,10 @@ const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
 function studyHandlers() {
   const handlers = new Map(), calls = [], opened = [];
   const state = {root:'/workspace'};
-  const context = vm.createContext({state, galleryDraft:undefined,
+  const context = vm.createContext({state, navigation:0, galleryDraft:undefined,
     register:(name, handler)=>handlers.set(name, handler), rootRequired:()=>state.root,
-    backend:async(action, root, args)=>{calls.push({action, root, args:[...args]});return {study:'new-study'};},
-    openStudy:async name=>{opened.push(name);return 'Study opened';}, settingsAction(){}, win:{},
+    backend:async(action, root, args)=>{calls.push({action, root, args:[...args]});context.navigation++;return {study:'new-study'};},
+    openStudy:async(name,_configureAI,{requestedNavigation})=>{assert.equal(requestedNavigation,0);opened.push(name);return 'Study opened';}, settingsAction(){}, win:{},
     dialog:{showOpenDialog:async()=>({canceled:false,filePaths:['/original measurements/échantillon']})}
   });
   vm.runInContext(source.slice(source.indexOf('  let studyDataSelection;'), source.indexOf("  register('scpy:pick-plugin'")), context);

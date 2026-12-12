@@ -2,9 +2,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('assistant', Object.freeze({
   status: () => ipcRenderer.invoke('scpy:status'),
+  homeReady: () => ipcRenderer.invoke('scpy:home-ready'),
   chooseWorkspace: () => ipcRenderer.invoke('scpy:choose-workspace'),
   openStudy: name => ipcRenderer.invoke('scpy:open-study', name),
-  openAgent: name => ipcRenderer.invoke('scpy:open-agent', name),
+  agentStatus: () => ipcRenderer.invoke('scpy:agent-status'),
+  copyAgentConfig: client => ipcRenderer.invoke('scpy:agent-config', client),
+  disableAgentConnection: () => ipcRenderer.invoke('scpy:agent-disable'),
   createStudy: (title, demo, galleryId, options) => ipcRenderer.invoke('scpy:create-study', title, demo, galleryId, options),
   pickStudy: () => ipcRenderer.invoke('scpy:pick-study'),
   setTheme: theme => ipcRenderer.invoke('scpy:theme', theme),

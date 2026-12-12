@@ -43,7 +43,7 @@ def read_study(root, folder):
     return folder
 
 
-def list_studies(root):
+def list_studies(root, *, include_identity=False):
     """List recognized studies without following data links or editing files."""
     _, directory = _study_root(root)
     choices = []
@@ -57,7 +57,11 @@ def list_studies(root):
             folder = read_study(root, candidate)
             metadata = json.loads((folder / "study.json").read_text(encoding="utf-8"))
             title = metadata.get("title")
-            choices.append({"folder": folder, "title": title if isinstance(title, str) and title.strip() else folder.name})
+            choice = {"folder": folder, "title": title if isinstance(title, str) and title.strip() else folder.name}
+            if include_identity:
+                docs = study_documents(folder, metadata)
+                choice.update(study_id=metadata.get("id"), notebook=f"studies/{folder.name}/{docs['notebook']}")
+            choices.append(choice)
         except (OSError, ValueError):
             skipped += 1
     return {"studies": choices, "skipped": skipped}

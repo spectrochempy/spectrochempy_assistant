@@ -16,10 +16,10 @@ for(const running of [false,true])test(`Stop JupyterLab reports ${running?'stopp
 test('a completed managed stop can suppress the duplicate Home refresh while preserving save choice',async()=>{
  const calls=[];const shown=[];
  const context=vm.createContext({backend:async(action,root,args)=>{calls.push({action,args});return action==='session-state'?{running:true}:{had_server:false};},
-  dialog:{showMessageBox:async()=>({response:1})},win:{},sessions:new Map(),state:{chatDocuments:{}},showHome:refresh=>shown.push(refresh)});
+  dialog:{showMessageBox:async()=>({response:1})},win:{},sessions:new Map(),agentStudies:new Map([['handle',{root:'/selected'}]]),state:{chatDocuments:{}},showHome:refresh=>shown.push(refresh)});
  vm.runInContext(main.slice(main.indexOf('async function stopRoots('),main.indexOf('function register(')),context);
  assert.equal(await vm.runInContext('stopRoots(["/selected"],false)',context),true);
- assert.deepEqual([...calls.find(row=>row.action==='stop').args],['--mode','manual']);assert.deepEqual(shown,[false]);
+ assert.deepEqual([...calls.find(row=>row.action==='stop').args],['--mode','manual']);assert.deepEqual(shown,[false]);assert.equal(context.agentStudies.size,0);
 });
 
 test('Workspaces action remains available and offers creation in an already selected workspace',async()=>{
@@ -44,4 +44,158 @@ test('a queued Home refresh does not erase the completed stop message',async()=>
  const stop=get('stop').onclick();onHome();resolveStop('JupyterLab stopped. The workspace remains selected.');
  await stop;await new Promise(resolve=>setImmediate(resolve));
  assert.match(get('status').textContent,/JupyterLab stopped/);
+});
+
+test('external study opening waits for Home startup before locking the workspace', async () => {
+  let startupComplete;
+  const startup = new Promise(resolve => {startupComplete = resolve;});
+  let opened = false;
+  const context = vm.createContext({
+    state:{agentConnectionEnabled:true, root:'/selected'},
+    rootRequired:()=>'/selected', win:{isDestroyed:()=>false,webContents:{send(){}}},
+    homeStartup:startup, busy:false, active:{}, navigation:0, setTimeout,
+    withTimeout:(operation, timeout)=>{
+      assert.ok(timeout >= 120000);
+      return operation;
+    },
+    metadataBackend:async action => action === 'agent-studies'
+      ? {studies:[{name:'first',title:'First'}]}
+      : {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'},
+    openStudy:async()=>{opened=true;return '';}, sessions:new Map([['/selected',{}]]),
+    agentStudies:new Map(), crypto:require('node:crypto'),
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const pending = vm.runInContext("dispatchAgent({action:'open_study',study:'first'})",context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(opened,false);
+  assert.equal(context.busy,false);
+  context.busy = true;
+  startupComplete();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(opened,false);
+  context.busy = false;
+  assert.equal((await pending).study,'studies/first');
+  assert.equal(opened,true);
+});
+
+test('workspace selection keeps the Desktop lock through the selected workspace startup check', async () => {
+  const handlers = {};
+  const frame = {url:'file:///home.html'};
+  const home = {mainFrame:frame};
+  const context = vm.createContext({
+    busy:false, homeURL:frame.url, win:{webContents:home}, ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
+    pickWorkspace:async()=>({root:'/new-workspace'}), selectWorkspace:root=>{context.root=root;},
+    settingsAction:action=>{
+      assert.equal(action,'startup');
+      assert.equal(context.root,'/new-workspace');
+      return new Promise(resolve=>{context.finishStartup=resolve;});
+    },
+  });
+  vm.runInContext(main.slice(main.indexOf('function register('),main.indexOf('app.whenReady()')),context);
+  vm.runInContext(main.slice(main.indexOf("  register('scpy:choose-workspace'"),main.indexOf("  register('scpy:open-study'")),context);
+  const event={sender:home,senderFrame:frame};
+  const selection=handlers['scpy:choose-workspace'](event);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.busy,true);
+  context.finishStartup({message:'Startup finished'});
+  assert.equal((await selection).message,'Startup finished');
+  assert.equal(context.busy,false);
+});
+
+for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${stage} leaves the notebook open in the background`, async () => {
+  const handlers = {};
+  const frame = {url:'file:///home.html'};
+  const refreshes = [];
+  const home = {mainFrame:frame,send:(...args)=>refreshes.push(args)};
+  const lab = {};
+  let finishStartup;
+  const startup = stage === 'startup' ? new Promise(resolve=>{finishStartup=resolve;}) : Promise.resolve();
+  const context = vm.createContext({
+    busy:false, homeURL:frame.url, win:{webContents:home,isDestroyed:()=>false},
+    ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
+    state:{agentConnectionEnabled:true, root:'/selected',lastStudies:{},recentStudies:{}},
+    rootRequired:()=>'/selected', homeStartup:startup, active:lab, navigation:0, setTimeout,
+    withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'), path,
+    nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
+    backend:async()=>({root:'/selected',studies:[]}),
+    metadataBackend:async action => {
+      if (action !== 'agent-studies') return {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'};
+      if (stage === 'lookup') await new Promise(resolve=>{context.finishLookup=resolve;});
+      return {studies:[{name:'first',title:'First'}]};
+    },
+    openStudy:(_name,_settings,{requestedNavigation})=>{
+      assert.equal(requestedNavigation,0);
+      return new Promise(resolve=>{context.finishOpen=resolve;});
+    },
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('app.whenReady()')),context);
+  vm.runInContext(main.slice(main.indexOf("  register('scpy:status'"),main.indexOf("  register('scpy:theme'")),context);
+  const pending = vm.runInContext("dispatchAgent({action:'open_study',study:'first'})",context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.busy,stage !== 'startup');
+  context.navigation++;
+  context.active = undefined;
+  assert.equal((await handlers['scpy:status']({sender:home,senderFrame:frame})).workspaceName,'selected');
+  if (stage !== 'notebook') {
+    if (stage === 'startup') finishStartup();
+    else context.finishLookup();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  context.finishOpen('');
+  assert.ok((await pending).study_handle);
+  assert.deepEqual(refreshes,[['scpy:refresh',true]]);
+});
+
+test('a second agent open waits while the first study is still starting', async () => {
+  let timer;
+  let now = 0;
+  let finishFirst;
+  const context = vm.createContext({
+    state:{agentConnectionEnabled:true,root:'/selected'}, rootRequired:()=>'/selected',
+    win:{isDestroyed:()=>false}, active:{}, homeStartup:Promise.resolve(), busy:false,navigation:0,
+    Date:{now:()=>now}, setTimeout:fn=>{timer=fn;},
+    withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'),
+    agentStudies:new Map(), sessions:new Map([['/selected',{}]]),
+    metadataBackend:async(action,_root,args)=>{
+      if (action === 'agent-studies') return {studies:[{name:'a',title:'A'},{name:'b',title:'B'}]};
+      assert.equal(action,'agent-study');
+      return {study_id:args[1],study:args[1],notebook:args[1]+'/study.ipynb'};
+    },
+    openStudy:name=>name === 'a' ? new Promise(resolve=>{finishFirst=resolve;}) : '',
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const a = vm.runInContext("dispatchAgent({action:'open_study',study:'a'})", context);
+  await new Promise(resolve=>setImmediate(resolve));
+  const b = vm.runInContext("dispatchAgent({action:'open_study',study:'b'})", context);
+  await new Promise(resolve=>setImmediate(resolve));
+  now = 90000;
+  timer();
+  await new Promise(resolve=>setImmediate(resolve));
+  finishFirst('');
+  assert.equal((await a).study,'studies/a');
+  timer();
+  assert.equal((await b).study,'studies/b');
+});
+
+test('agent study selectors distinguish a title from another study ID', async () => {
+  const unicodeTitle = '🧪'.repeat(159) + 'C';
+  const studies = [{name:'a', title:'First', study_id:'uuid-a'}, {name:'b', title:'a', study_id:'uuid-b'}, {name:'c', title:unicodeTitle, study_id:'uuid-c'}];
+  const context = vm.createContext({
+    state:{agentConnectionEnabled:true,root:'/selected'}, rootRequired:()=>'/selected',
+    win:{isDestroyed:()=>false}, active:{}, homeStartup:Promise.resolve(), busy:false,navigation:0,
+    withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'),
+    agentStudies:new Map(), sessions:new Map([['/selected',{}]]), unicodeTitle,
+    metadataBackend:async (action,_root,args) => action === 'agent-studies' ? {studies} :
+      {study_id:args[3], study:args[1], notebook:args[1]+'/study.ipynb'},
+    openStudy:async (_name, _settings, options) => {
+      assert.match(options.expectedStudy.study_id, /^uuid-/);
+      return '';
+    },
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  await assert.rejects(vm.runInContext("dispatchAgent({action:'open_study',study:'a'})", context), /Several studies match/);
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'id'})", context)).study,'studies/a');
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'uuid-b',selector:'id'})", context)).study,'studies/b');
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'title'})", context)).study,'studies/b');
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:unicodeTitle})", context)).study,'studies/c');
 });
