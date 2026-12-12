@@ -162,12 +162,15 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "manage", "settings", "session-state", "recovery-state", "external-agents", "open-agent", "agent-session", "agent-mcp"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "external-agents", "open-agent", "agent-session", "agent-mcp"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--study-id")
     parser.add_argument("--agent", choices=("codex", "claude"))
     parser.add_argument("--title")
+    parser.add_argument("--language", choices=("en", "fr"), default="en")
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--no-data-link", action="store_true")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--gallery-import", action="store_true")
     parser.add_argument("--recovery")
@@ -196,11 +199,6 @@ def main():
                     raise ValueError("Choose a supported workspace action")
                 result = execute(args.root, request.get("action"), request.get("values"), save_mode=request.get("save_mode"),
                                  emit=lambda line: print(json.dumps({"event": "progress", "text": str(line)}), file=protocol_output, flush=True))
-            elif args.action == "manage":
-                from scpy_installer.app import graphical
-
-                graphical(initial_root=args.root, desktop=True, on_ready=lambda: print(json.dumps({"event": "ready"}), file=protocol_output, flush=True))
-                result = {}
             elif args.action in {"external-agents", "open-agent"}:
                 from scpy_installer.external_agent import AGENTS, StudyContext, external_agents, start_agent
 
@@ -240,7 +238,9 @@ def main():
                     starter = downloaded_gallery_starter(json.load(sys.stdin))
                 else:
                     starter = add_demo_material if args.demo else None
-                result = {"study": create_study(args.root, args.title, language="en", starter=starter).name}
+                result = {"study": create_study(args.root, args.title, language=args.language,
+                                                data_dir=args.data_dir, link_data=not args.no_data_link,
+                                                starter=starter).name}
             else:
                 result = stop_workspace(args.root, args.mode)
         print(json.dumps({"ok": True, "result": result}))
@@ -249,8 +249,6 @@ def main():
         if args.action in {"agent-session", "agent-mcp"}:
             print(f"External agent: {exc}", file=sys.stderr)
             return 1
-        if args.action == "manage":
-            print(f"Software manager: {type(exc).__name__}: {exc}", file=sys.stderr)
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
         if args.action in {"create", "check-gallery-import", "external-agents", "open-agent"} and isinstance(exc, ValueError):
             message = str(exc)

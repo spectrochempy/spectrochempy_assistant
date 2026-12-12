@@ -1,5 +1,6 @@
 """Console-protocol controller bundled privately with the Desktop application."""
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -9,7 +10,6 @@ from scpy_installer import core, desktop_backend
 
 def main():
     if sys.argv[1:] == ["--self-check"]:
-        import tkinter
         from mcp.server.fastmcp import FastMCP
 
         # Check bundled assets and binaries without opening a workspace or window.
@@ -17,8 +17,10 @@ def main():
         assert core.uv_binary().is_file()
         assert (core.ASSETS / "profile.json").is_file()
         assert core.ASSETS.with_name("launcher.py").is_file()
+        if getattr(sys, "frozen", False) and importlib.util.find_spec("tkinter") is not None:
+            raise RuntimeError("The Desktop controller must not bundle tkinter.")
         version = subprocess.check_output([str(core.uv_binary()), "--version"], env=core.clean_environment(), text=True).strip()
-        print(json.dumps({"ok": True, "frozen": bool(getattr(sys, "frozen", False)), "tk": tkinter.TkVersion, "uv": version}))
+        print(json.dumps({"ok": True, "frozen": bool(getattr(sys, "frozen", False)), "interface": "electron", "tk_bundled": False, "uv": version}))
         return 0
     return desktop_backend.main()
 

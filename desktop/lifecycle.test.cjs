@@ -95,7 +95,7 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    managers: new Map(), navigation: 0,
+    navigation: 0,
     crypto: require('node:crypto'),
     URL,
     rootRequired: () => '/fixture',
@@ -144,7 +144,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    managers: new Map(), navigation: 0, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
+    navigation: 0, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
     rootRequired: () => '/fixture',
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
@@ -153,10 +153,6 @@ test('openStudy refreshes a failed view connection after server token replacemen
     loadLab, withTimeout, setTimeout, showHome() {}, showLab() {}
   });
   vm.runInContext(source, context);
-  context.managers.set('/fixture', {});
-  await assert.rejects(vm.runInContext('openStudy("example")', context), /Close Manage software/);
-  assert.equal(attempts, 0);
-  context.managers.clear();
   await assert.rejects(vm.runInContext('openStudy("example")', context), /failed to load/);
   assert.equal(await vm.runInContext('openStudy("example")', context), '');
   assert.deepEqual(loadedTokens, ['token1', 'token2']);
@@ -211,7 +207,7 @@ test('Jupyternaut settings reuse the retained Lab without creating or changing t
   }}}});
   const lab={view:{webContents:{executeJavaScript:code=>Promise.resolve(vm.runInContext(code,renderer))}}};
   let backendAction;
-  const context=vm.createContext({managers:new Map(),navigation:0,crypto:require('node:crypto'),URL,
+  const context=vm.createContext({navigation:0,crypto:require('node:crypto'),URL,
     rootRequired:()=>'/fixture',backend:async action=>{backendAction=action;return {url:'http://127.0.0.1:9123/lab',port:9123};},
     state:{ports:{},lastStudies:{'/fixture':'existing'},recentStudies:{},recoveries:{},chatDocuments:{}},saveState(){},
     sessions:new Map([['/fixture',lab]]),failedLoads:new Set(),withTimeout,setTimeout,showHome(){},showLab(){}

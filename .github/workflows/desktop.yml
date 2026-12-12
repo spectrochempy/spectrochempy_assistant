@@ -41,7 +41,7 @@ jobs:
           PYTHON
       - name: Linux native prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk libnss3 libgtk-3-0 libgbm1 libasound2t64
+        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2t64
       - name: Install controller build dependencies
         run: python -m pip install -e '.[test,build]'
       - name: Prepare pinned LabView and Electron

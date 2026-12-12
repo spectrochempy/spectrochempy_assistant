@@ -93,6 +93,15 @@
         <h2 id="study-dialog-heading">New study</h2>
         <p id="gallery-import-note" class="muted" hidden>Outputs are cleared. Add any required example data separately.</p>
         <label for="title">Study title</label><input id="title" required maxlength="160" autofocus>
+        <details id="study-options"><summary>Study options</summary>
+          <label for="study-language">Notebook and study notes language</label>
+          <select id="study-language"><option value="en">English</option><option value="fr">French</option></select>
+          <label for="study-data-dir">External measurements folder (optional)</label>
+          <div class="actions"><input id="study-data-dir" readonly placeholder="Use the workspace data folder"><button id="choose-study-data" type="button">Browse…</button><button id="clear-study-data" type="button">Clear</button></div>
+          <p class="muted">Measurements stay in the selected folder. A data link lets the study access the originals; it does not make them read-only.</p>
+          <label class="check"><input id="study-link-data" type="checkbox" checked disabled>Create a data link in the study</label>
+          <label class="check"><input id="study-open-after" type="checkbox" checked>Open JupyterLab after creation</label>
+        </details>
         <p id="study-error" class="error" role="alert"></p>
         <div class="actions"><button type="button" id="cancel-study">Cancel</button><button id="create" type="submit" class="primary">Create study</button></div>
       </form>
@@ -189,7 +198,7 @@
           <button type="submit" id="install-workspace" class="primary">Install workspace</button>
         </form></details>
         <details><summary>Advanced maintenance</summary><p class="muted">Software removal preserves workspace/ with your studies and original data. Stop active work first.</p>
-          <div class="actions"><button id="copy-connection" title="Copy the private local browser connection without displaying its token">Copy browser connection…</button><button id="legacy-configurator" title="Open the previous Tk configurator for advanced troubleshooting">Open separate configurator…</button><button id="uninstall-workspace" class="danger">Remove workspace software…</button></div>
+          <div class="actions"><button id="copy-connection" title="Copy the private local browser connection without displaying its token">Copy browser connection…</button><button id="uninstall-workspace" class="danger">Remove workspace software…</button></div>
         </details>
       </section>
       </div>

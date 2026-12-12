@@ -1,7 +1,7 @@
 # Development and CI
 
 See CONTRIBUTING.md in the repository root for local setup. The product has a
-pure-Python study engine, a Tk configurator, an authenticated Jupyter server
+pure-Python study engine, an Electron Desktop, an authenticated Jupyter server
 extension, and a prebuilt JavaScript JupyterLab sidebar. The generated bridge
 wheel bundles the same study engine and guide catalogue. Internal module and
 bridge names are retained to support existing prototype workspaces.
@@ -15,9 +15,9 @@ wheel/sdist checks, frontend and Desktop lifecycle unit tests, and AI contracts
 without model calls. Unknown paths default to code validation. Main-branch pushes
 do not repeat the pull-request runs.
 
-The manual general workflow defaults to Linux. The legacy configurator release
-workflow and the manual full-profile option use the Linux, Windows and macOS
-matrix. The full-profile option also exercises scientific installation.
+The manual general workflow defaults to Linux. The manual full-profile option
+uses the Linux, Windows and macOS matrix and exercises the headless scientific
+installation. The retired configurator build/release workflow is no longer shipped.
 **Validate Desktop installers** is manual and defaults to Linux. Enable
 `release-candidate` to build and test each of the four native installers before
 distribution, or to check a change that affects Windows or macOS.

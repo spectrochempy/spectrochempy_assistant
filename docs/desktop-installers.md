@@ -1,8 +1,7 @@
 # Desktop preview installers
 
-The specialized Desktop application has a separate native packaging path from
-the existing Tk configurator. It bundles Electron, the pinned JupyterLab Desktop
-LabView and a private Python controller, including Tk and uv. End users do not
+The Desktop application is the graphical interface. It bundles Electron, the
+pinned JupyterLab Desktop LabView and a private headless Python controller with uv. End users do not
 need a terminal, Python or Node to open the application. Creating a scientific
 workspace still downloads its separate environment through the existing manager.
 
@@ -18,7 +17,7 @@ The existing SCP logo is converted into PNG, multi-size ICO and ICNS containers
 for the application, window and native shortcuts. The source logo is currently
 150 pixels; the generated large sizes are resampled versions, not new artwork.
 The Desktop installer has its own executable and application identity, distinct
-from both the standalone configurator and standard JupyterLab Desktop.
+from standard JupyterLab Desktop.
 
 Application files and scientific workspaces remain separate. The native
 uninstaller removes application files; workspace removal remains the explicit
@@ -99,7 +98,7 @@ disabling Gatekeeper, Microsoft Defender or Smart App Control globally.
 
 ## Build on the target system
 
-Use Python 3.13 with Tk, Node 24.15.0, Git and the build dependencies. The build
+Use Python 3.13, Node 24.15.0, Git and the build dependencies. The build
 uses the pinned upstream Yarn lockfile, Electron 42.5.0 and electron-builder
 26.15.7. It never uses an upstream Conda environment installer. Native packages
 must be built on their own system and architecture.
@@ -155,14 +154,14 @@ page/logo, checks the frozen controller and bundled resources, and creates a
 study through the actual Desktop IPC boundary in a disposable inventory venv.
 It does not launch a scientific kernel, execute a notebook, submit a model
 request, or qualify scientific package installation and rollback. Artifacts and
-screenshots are retained separately from the configurator's CI outputs.
+screenshots are retained with the Desktop CI outputs.
 
 Local Linux evidence currently covers building the `.deb`, inspecting its native
 menu/icon entries, and launching its unpacked application with a fresh profile.
 That local trial explicitly disabled the Chromium sandbox; it does not qualify
 the installed Linux sandbox. Check the dedicated workflow results for actual
 installed Linux, Windows and macOS build/smoke status at the desired revision.
-The older configurator CI does not establish Desktop qualification.
+Historical configurator CI does not establish Desktop qualification.
 
 For a disposable local unpacked trial, set `SCPY_JLD_SOURCE` to the prepared
 checkout, `SCPY_PACKAGED_BINARY` to the packaged executable,

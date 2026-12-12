@@ -19,7 +19,6 @@
     }
     $('restore-software').disabled = working || !$('restore-point').value || !selected;
     $('uninstall-workspace').disabled = working || !selected || overview?.status === 'uninstalled';
-    $('legacy-configurator').disabled = working || !selected;
     $('apply-scientific').disabled = working || !available || ![...scientificRows.values()].some(row=>row.checked.checked);
     $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
     $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
@@ -221,7 +220,6 @@
   $('restore-software').onclick=()=>change('restore',{id:$('restore-point').value});
   $('refresh-settings').onclick=()=>perform('Reading restore points…',async()=>{await loadOverview();return '';});
   $('copy-connection').onclick=()=>perform('Copying private local connection…',()=>window.assistant.copyConnection());
-  $('legacy-configurator').onclick=()=>perform('Opening separate configurator…',()=>window.assistant.manageSoftware());
   $('uninstall-workspace').onclick=()=>change('uninstall',{});
   $('choose-installation-folder').onclick=()=>perform('Choosing a destination…',async()=>{const folder=await window.assistant.pickFolder('workspace');if(folder)$('installation-folder').value=folder;return '';});
   $('choose-installation-source').onclick=()=>perform('Choosing source folder…',async()=>{const folder=await window.assistant.pickFolder('source');if(folder)$('installation-source').value=folder;return '';});

@@ -13,7 +13,7 @@ remain in a separate, pinned build checkout; there is no remote fork.
 
 ## Run locally
 
-Use a Python with the Assistant dependencies and Tk available. Preparation
+Use Python with the Assistant dependencies installed. Preparation
 downloads the pinned upstream tree, installs its frozen Yarn lockfile using
 Node 24.15.0 and Yarn 1.22.22, and builds its components. Node is local to the npm
 execution; the machine's Node installation is not replaced.
@@ -82,10 +82,11 @@ the application as root or disable Ubuntu's protections globally to launch it.
 - Workspace creation has its own new/empty-folder picker, scientific source options
   and progress display. Software removal confirms the affected workspace and
   safely stops Lab first; study documents and data remain in workspace/.
-- Advanced maintenance retains access to the separate configurator. Its native
-  readiness handshake and version refresh remain available for troubleshooting;
-  close it before applying changes in the integrated settings panels.
-- New study uses the existing English scaffold. Select a study to launch through
+- Workspace maintenance uses the integrated settings panels. The former
+  separate configurator and its native-window handshake have been retired.
+- New study defaults to the existing English scaffold. Study options also offer
+  French notebook/notes, an external measurements folder, an optional data link
+  and creation without opening JupyterLab immediately. Select a study to launch through
   the private Python launcher and open its metadata-defined notebook. Data links,
   notes, guides and native chat remain the existing extension's responsibility.
 - Assistant → Home (`Alt+H`) retains the Lab view and its document/input models.
@@ -172,7 +173,8 @@ with distinct unsent drafts and an existing offline-seeded native chat message.
 It checked the original chat identities, both draft texts and unchanged message
 IDs/bodies, including a draft in a study left unopened through another quit.
 It also exercised the manager's guarded restart path with no package replacement.
-A separate native-window trial opened the real Tk configurator from Desktop,
+A historical native-window trial, before retirement of the Tk interface, opened
+the former configurator from Desktop,
 checked the selected workspace and software/preferences/recovery entry points,
 then checked version refresh on normal close. No provider message was submitted.
 
@@ -196,9 +198,8 @@ this trial at a personal study or workspace.
 Desktop second, an existing native chat file in the former and a **fresh** profile.
 It edits drafts, checks visible-chat/collapsed/Inspector sidebar restoration across
 application relaunches, and cycles the server through maintenance
-without replacing packages. `desktop/manager-smoke.cjs` opens the real configurator
-through a test-only Python wrapper that closes its window after readiness;
-it changes no packages. Both use the same explicit environment variables above.
+without replacing packages. It uses the same explicit environment variables
+above. The former Tk manager smoke has been retired with that interface.
 
 `desktop/recovery-smoke.cjs` uses one disposable study named Receipt trial and a
 fresh profile. It checks Cancel/Continue for a missing legacy receipt, restores

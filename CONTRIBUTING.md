@@ -4,7 +4,7 @@ This standalone repository contains the optional configurator, JupyterLab panel,
 and bundled workflow guides. SpectroChemPy algorithms remain in the core package.
 The legacy Assistant is a separate archived repository.
 
-Use Python 3.13 with Tk support for development and native builds:
+Use Python 3.13 for development and controller builds:
 
 ```sh
 python -m venv .venv
@@ -15,16 +15,17 @@ python -m pytest tests -q
 python -m sphinx -W --keep-going -b html docs docs/_build/html
 ```
 
-Linux GUI tests need a display (`xvfb-run -a python -m pytest tests -q` on CI).
-Missing Tk/display is not a successful GUI validation. Native artifacts must be
+Python tests are headless. Electron UI checks need a display (Xvfb on Linux).
+Native artifacts must be
 built on their target OS. Downloading and executing a private scientific profile
 is a separate integration test, not part of the ordinary offline unit suite.
 
-Node 24/npm are needed only to rebuild the frontend:
+Node 24/npm are needed for Lab frontend and Electron Desktop builds. Prepare
+the pinned upstream as described in [Desktop development](docs/desktop.md):
 
 ```sh
 python scripts/build_save_bridge.py
-python scripts/build.py --work-dir build/native --output dist
+python scripts/build_desktop.py --upstream /path/to/prepared-jupyterlab-desktop --work-dir build/desktop --output desktop-artifacts
 ```
 
 The frontend build installs the npm lockfile and replaces tracked prebuilt assets.
