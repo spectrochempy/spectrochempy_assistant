@@ -219,7 +219,7 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false, agent = false, requestedNavigation = navigation) {
+async function openStudy(name, configureAI = false, {agent = false, requestedNavigation = navigation} = {}) {
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
@@ -404,6 +404,7 @@ async function dispatchAgent(request) {
   if (action === 'open_study') {
     if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
     const root = rootRequired();
+    const requestedNavigation = navigation;
     const deadline = Date.now() + 60000;
     await withTimeout(homeStartup, 60000, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
     while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
@@ -413,7 +414,6 @@ async function dispatchAgent(request) {
     }
     busy = true;
     try {
-      const requestedNavigation = navigation;
       const {studies} = await metadataBackend('agent-studies', root);
       const query = study.trim();
       const exactId = studies.find(item => item.name === query);
@@ -425,7 +425,7 @@ async function dispatchAgent(request) {
       const item = matches[0];
       const folder = 'studies/' + item.name;
       const context = await metadataBackend('agent-context', root, ['--study', folder]);
-      const message = await openStudy(item.name, false, true, requestedNavigation);
+      const message = await openStudy(item.name, false, {agent: true, requestedNavigation});
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
@@ -572,6 +572,7 @@ app.whenReady().then(async () => {
     else if (['back', 'reload', 'browser'].includes(action)) return webResources.navigate(action);
   });
   register('scpy:pick-study', async () => {
+    const requestedNavigation = navigation;
     const root = rootRequired();
     const status = await backend('status', root);
     const studies = await fs.promises.realpath(path.join(root, 'workspace', 'studies')).catch(error => {
@@ -588,7 +589,7 @@ app.whenReady().then(async () => {
     if (path.dirname(selected) !== studies || !status.studies.some(item => item.name === name)) {
       throw new Error('Choose a study folder from the selected workspace.');
     }
-    return openStudy(name);
+    return openStudy(name, false, {requestedNavigation});
   });
   async function pickWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
@@ -657,6 +658,7 @@ app.whenReady().then(async () => {
     if (dataDir !== undefined && (typeof dataDir !== 'string' || !studyDataSelection
         || studyDataSelection.root !== root || studyDataSelection.path !== dataDir)) throw new Error('Choose the external measurements folder with Browse.');
     if ((demo || draft) && (language !== 'en' || dataDir !== undefined || !linkData || !openAfter)) throw new Error('Use study options for a new blank study.');
+    const requestedNavigation = navigation;
     const created = await backend('create', root, [
       '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
       ...(language === 'en' ? [] : ['--language', language]), ...(dataDir === undefined ? [] : ['--data-dir', dataDir]), ...(!linkData ? ['--no-data-link'] : []),
@@ -666,7 +668,7 @@ app.whenReady().then(async () => {
     if (!openAfter) return { ...created, message: 'Open the new study from Recent studies when ready.' };
     try {
       if (root !== state.root) selectWorkspace(root);
-      return { ...created, message: await openStudy(created.study) };
+      return { ...created, message: await openStudy(created.study, false, {requestedNavigation}) };
     } catch (error) {
       return { ...created, openError: error.message };
     }

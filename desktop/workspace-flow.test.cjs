@@ -99,17 +99,19 @@ test('workspace selection keeps the Desktop lock through the selected workspace 
   assert.equal(context.busy,false);
 });
 
-for (const stage of ['lookup','notebook']) test(`Home during agent ${stage} leaves the notebook open in the background`, async () => {
+for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${stage} leaves the notebook open in the background`, async () => {
   const handlers = {};
   const frame = {url:'file:///home.html'};
   const refreshes = [];
   const home = {mainFrame:frame,send:(...args)=>refreshes.push(args)};
   const lab = {};
+  let finishStartup;
+  const startup = stage === 'startup' ? new Promise(resolve=>{finishStartup=resolve;}) : Promise.resolve();
   const context = vm.createContext({
     busy:false, homeURL:frame.url, win:{webContents:home,isDestroyed:()=>false},
     ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
     state:{agentConnectionEnabled:true, root:'/selected',lastStudies:{},recentStudies:{}},
-    rootRequired:()=>'/selected', homeStartup:Promise.resolve(), active:lab, navigation:0, setTimeout,
+    rootRequired:()=>'/selected', homeStartup:startup, active:lab, navigation:0, setTimeout,
     withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'), path,
     nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
     backend:async()=>({root:'/selected',studies:[]}),
@@ -118,8 +120,8 @@ for (const stage of ['lookup','notebook']) test(`Home during agent ${stage} leav
       if (stage === 'lookup') await new Promise(resolve=>{context.finishLookup=resolve;});
       return {studies:[{name:'first',title:'First'}]};
     },
-    openStudy:(_name,_settings,_agent,position)=>{
-      assert.equal(position,0);
+    openStudy:(_name,_settings,{requestedNavigation})=>{
+      assert.equal(requestedNavigation,0);
       return new Promise(resolve=>{context.finishOpen=resolve;});
     },
   });
@@ -127,12 +129,13 @@ for (const stage of ['lookup','notebook']) test(`Home during agent ${stage} leav
   vm.runInContext(main.slice(main.indexOf("  register('scpy:status'"),main.indexOf("  register('scpy:theme'")),context);
   const pending = vm.runInContext("dispatchAgent({action:'open_study',study:'first'})",context);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(context.busy,true);
+  assert.equal(context.busy,stage !== 'startup');
   context.navigation++;
   context.active = undefined;
   assert.equal((await handlers['scpy:status']({sender:home,senderFrame:frame})).workspaceName,'selected');
-  if (stage === 'lookup') {
-    context.finishLookup();
+  if (stage !== 'notebook') {
+    if (stage === 'startup') finishStartup();
+    else context.finishLookup();
     await new Promise(resolve=>setImmediate(resolve));
   }
   context.finishOpen('');
