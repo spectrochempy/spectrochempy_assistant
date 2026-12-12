@@ -429,7 +429,7 @@ async function dispatchAgent(request) {
       if (navigation !== requestedNavigation) throw new Error('The Assistant view changed. Reopen the study.');
       const message = await openStudy(item.name, false, true);
       const lab = sessions.get(root);
-      if (message || navigation !== requestedNavigation || !lab) throw new Error(message || 'The Assistant view changed. Reopen the study.');
+      if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-context', root, ['--study', folder, '--study-id', context.study_id]);
       if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
       const previous = [...agentStudies].find(([, binding]) =>
@@ -437,7 +437,10 @@ async function dispatchAgent(request) {
       const studyHandle = previous?.[0] ?? crypto.randomUUID();
       if (!previous) agentStudies.set(studyHandle, {root, folder, studyId: current.study_id, notebook: current.notebook});
       return {study_handle: studyHandle, study: current.study, title: item.title, notebook: current.notebook};
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      if (!active && !win.isDestroyed()) win.webContents.send('scpy:refresh', true);
+    }
   }
   if (action !== 'get_study_context' && action !== 'read_open_notebook') throw new Error('Unknown Assistant operation.');
   const binding = agentStudies.get(handle);
@@ -499,16 +502,17 @@ app.whenReady().then(async () => {
     }).catch(error => dialog.showErrorBox('Desktop remains open', error.message || 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
   });
   register('scpy:status', async () => {
-    const status = state.root ? await backend('status', state.root) : {};
-    const lastStudy = state.lastStudies[state.root];
-    const recent = state.recentStudies[state.root];
+    const root = state.root;
+    const status = root ? await backend('status', root) : {};
+    const lastStudy = state.lastStudies[root];
+    const recent = state.recentStudies[root];
     const opened = new Map(Array.isArray(recent) ? recent.filter(item => typeof item?.opened === 'number')
       .map(item => [item.name, item.opened]) : []);
     for (const study of status.studies || []) study.opened = opened.get(study.name);
     status.studies?.sort((a, b) => (b.opened || 0) - (a.opened || 0) ||
       Number(b.name === lastStudy) - Number(a.name === lastStudy));
-    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(state.root) || Boolean(lastStudy) };
-  });
+    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
+  }, true);
   register('scpy:theme', theme => {
     if (!themes.has(theme)) throw new Error('Choose a supported theme.');
     state.theme = theme;

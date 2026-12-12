@@ -52,8 +52,8 @@ test('external study opening waits for Home startup before locking the workspace
   let opened = false;
   const context = vm.createContext({
     state:{agentConnectionEnabled:true, root:'/selected'},
-    rootRequired:()=>'/selected', win:{isDestroyed:()=>false},
-    homeStartup:startup, busy:false, navigation:0, setTimeout,
+    rootRequired:()=>'/selected', win:{isDestroyed:()=>false,webContents:{send(){}}},
+    homeStartup:startup, busy:false, active:{}, navigation:0, setTimeout,
     withTimeout:require('./lifecycle.cjs').withTimeout,
     metadataBackend:async action => action === 'agent-studies'
       ? {studies:[{name:'first',title:'First'}]}
@@ -97,4 +97,36 @@ test('workspace selection keeps the Desktop lock through the selected workspace 
   context.finishStartup({message:'Startup finished'});
   assert.equal((await selection).message,'Startup finished');
   assert.equal(context.busy,false);
+});
+
+test('Home refreshes during an agent open and the background notebook still gets a handle', async () => {
+  const handlers = {};
+  const frame = {url:'file:///home.html'};
+  const refreshes = [];
+  const home = {mainFrame:frame,send:(...args)=>refreshes.push(args)};
+  const lab = {};
+  const context = vm.createContext({
+    busy:false, homeURL:frame.url, win:{webContents:home,isDestroyed:()=>false},
+    ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
+    state:{agentConnectionEnabled:true, root:'/selected',lastStudies:{},recentStudies:{}},
+    rootRequired:()=>'/selected', homeStartup:Promise.resolve(), active:lab, navigation:0, setTimeout,
+    withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'), path,
+    nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
+    backend:async()=>({root:'/selected',studies:[]}),
+    metadataBackend:async action => action === 'agent-studies'
+      ? {studies:[{name:'first',title:'First'}]}
+      : {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'},
+    openStudy:()=>new Promise(resolve=>{context.finishOpen=resolve;}),
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('app.whenReady()')),context);
+  vm.runInContext(main.slice(main.indexOf("  register('scpy:status'"),main.indexOf("  register('scpy:theme'")),context);
+  const pending = vm.runInContext("dispatchAgent({action:'open_study',study:'first'})",context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.busy,true);
+  context.navigation++;
+  context.active = undefined;
+  assert.equal((await handlers['scpy:status']({sender:home,senderFrame:frame})).workspaceName,'selected');
+  context.finishOpen('');
+  assert.ok((await pending).study_handle);
+  assert.deepEqual(refreshes,[['scpy:refresh',true]]);
 });
