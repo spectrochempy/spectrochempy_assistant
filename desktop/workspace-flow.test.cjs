@@ -179,19 +179,23 @@ test('a second agent open waits while the first study is still starting', async 
 
 test('agent study selectors distinguish a title from another study ID', async () => {
   const unicodeTitle = '🧪'.repeat(159) + 'C';
-  const studies = [{name:'a', title:'First'}, {name:'b', title:'a'}, {name:'c', title:unicodeTitle}];
+  const studies = [{name:'a', title:'First', study_id:'uuid-a'}, {name:'b', title:'a', study_id:'uuid-b'}, {name:'c', title:unicodeTitle, study_id:'uuid-c'}];
   const context = vm.createContext({
     state:{agentConnectionEnabled:true,root:'/selected'}, rootRequired:()=>'/selected',
     win:{isDestroyed:()=>false}, active:{}, homeStartup:Promise.resolve(), busy:false,navigation:0,
     withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'),
     agentStudies:new Map(), sessions:new Map([['/selected',{}]]), unicodeTitle,
     metadataBackend:async (action,_root,args) => action === 'agent-studies' ? {studies} :
-      {study_id:args[1], study:args[1], notebook:args[1]+'/study.ipynb'},
-    openStudy:async () => '',
+      {study_id:args[3], study:args[1], notebook:args[1]+'/study.ipynb'},
+    openStudy:async (_name, _settings, options) => {
+      assert.match(options.expectedStudy.study_id, /^uuid-/);
+      return '';
+    },
   });
   vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
   await assert.rejects(vm.runInContext("dispatchAgent({action:'open_study',study:'a'})", context), /Several studies match/);
   assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'id'})", context)).study,'studies/a');
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'uuid-b',selector:'id'})", context)).study,'studies/b');
   assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'title'})", context)).study,'studies/b');
   assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:unicodeTitle})", context)).study,'studies/c');
 });

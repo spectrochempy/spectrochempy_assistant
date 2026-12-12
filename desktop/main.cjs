@@ -431,7 +431,7 @@ async function dispatchAgent(request) {
     try {
       const {studies} = await metadataBackend('agent-studies', root);
       const query = study.trim();
-      const matches = studies.filter(item => (selector !== 'title' && item.name === query) ||
+      const matches = studies.filter(item => (selector !== 'title' && (item.study_id === query || item.name === query)) ||
         (selector !== 'id' && item.title.toLowerCase() === query.toLowerCase()));
       if (matches.length !== 1) {
         throw new Error(matches.length ? "Several studies match. Use list_studies and open the intended study with selector 'id'." :
@@ -439,7 +439,7 @@ async function dispatchAgent(request) {
       }
       const item = matches[0];
       const folder = 'studies/' + item.name;
-      const context = await metadataBackend('agent-study', root, ['--study', folder]);
+      const context = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', item.study_id]);
       const message = await openStudy(item.name, false, {agent: true, requestedNavigation, expectedStudy: context});
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
