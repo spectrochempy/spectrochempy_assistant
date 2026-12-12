@@ -50,6 +50,8 @@ let busy = false;
 let allowClose = false;
 let installationDestination;
 const startupRoots = new Set();
+let completeHomeStartup;
+const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
   application:applicationUpdates({version:app.getVersion(),directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
@@ -403,7 +405,8 @@ async function dispatchAgent(request) {
   if (action === 'open_study') {
     if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
     const root = rootRequired();
-    const deadline = Date.now() + 30000;
+    const deadline = Date.now() + 60000;
+    await withTimeout(homeStartup, 60000, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
     while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
     if (busy) throw new Error('Assistant is busy. Wait for the current operation to finish and retry.');
     if (state.agentConnectionEnabled !== true || win.isDestroyed() || root !== state.root) {
@@ -604,6 +607,7 @@ app.whenReady().then(async () => {
     if (workspace) selectWorkspace(workspace.root);
   });
   register('scpy:open-study', name => openStudy(name));
+  register('scpy:home-ready', () => completeHomeStartup(), true);
   register('scpy:agent-status', () => state.agentConnectionEnabled === true, true);
   register('scpy:agent-config', async client => {
     const source = path.resolve(__dirname, '../src');

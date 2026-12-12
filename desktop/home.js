@@ -348,4 +348,5 @@ async function checkStartupUpdates() {
   if (result.changed) await refresh();
   return result.message;
 }
-perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();});
+void perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();})
+  .finally(() => window.assistant.homeReady?.());

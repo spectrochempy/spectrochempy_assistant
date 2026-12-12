@@ -45,3 +45,32 @@ test('a queued Home refresh does not erase the completed stop message',async()=>
  await stop;await new Promise(resolve=>setImmediate(resolve));
  assert.match(get('status').textContent,/JupyterLab stopped/);
 });
+
+test('external study opening waits for Home startup before locking the workspace', async () => {
+  let startupComplete;
+  const startup = new Promise(resolve => {startupComplete = resolve;});
+  let opened = false;
+  const context = vm.createContext({
+    state:{agentConnectionEnabled:true, root:'/selected'},
+    rootRequired:()=>'/selected', win:{isDestroyed:()=>false},
+    homeStartup:startup, busy:false, navigation:0, setTimeout,
+    withTimeout:require('./lifecycle.cjs').withTimeout,
+    metadataBackend:async action => action === 'agent-studies'
+      ? {studies:[{name:'first',title:'First'}]}
+      : {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'},
+    openStudy:async()=>{opened=true;return '';}, sessions:new Map([['/selected',{}]]),
+    agentStudies:new Map(), crypto:require('node:crypto'),
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const pending = vm.runInContext("dispatchAgent({action:'open_study',study:'first'})",context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(opened,false);
+  assert.equal(context.busy,false);
+  context.busy = true;
+  startupComplete();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(opened,false);
+  context.busy = false;
+  assert.equal((await pending).study,'studies/first');
+  assert.equal(opened,true);
+});
