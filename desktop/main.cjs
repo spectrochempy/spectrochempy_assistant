@@ -415,7 +415,7 @@ async function dispatchAgent(request) {
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
   if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
   if (action === 'open_study') {
-    if (typeof study !== 'string' || !study.trim() || study.length > 255) throw new Error('Provide an exact study title or ID.');
+    if (typeof study !== 'string' || !study.trim() || [...study].length > 255) throw new Error('Provide an exact study title or ID.');
     if (!['auto', 'id', 'title'].includes(selector)) throw new Error('Choose an ID or title selector.');
     const root = rootRequired();
     const requestedNavigation = navigation;

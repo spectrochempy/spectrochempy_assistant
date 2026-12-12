@@ -178,12 +178,13 @@ test('a second agent open waits while the first study is still starting', async 
 });
 
 test('agent study selectors distinguish a title from another study ID', async () => {
-  const studies = [{name:'a', title:'First'}, {name:'b', title:'a'}];
+  const unicodeTitle = '🧪'.repeat(159) + 'C';
+  const studies = [{name:'a', title:'First'}, {name:'b', title:'a'}, {name:'c', title:unicodeTitle}];
   const context = vm.createContext({
     state:{agentConnectionEnabled:true,root:'/selected'}, rootRequired:()=>'/selected',
     win:{isDestroyed:()=>false}, active:{}, homeStartup:Promise.resolve(), busy:false,navigation:0,
     withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'),
-    agentStudies:new Map(), sessions:new Map([['/selected',{}]]),
+    agentStudies:new Map(), sessions:new Map([['/selected',{}]]), unicodeTitle,
     metadataBackend:async (action,_root,args) => action === 'agent-studies' ? {studies} :
       {study_id:args[1], study:args[1], notebook:args[1]+'/study.ipynb'},
     openStudy:async () => '',
@@ -192,4 +193,5 @@ test('agent study selectors distinguish a title from another study ID', async ()
   await assert.rejects(vm.runInContext("dispatchAgent({action:'open_study',study:'a'})", context), /Several studies match/);
   assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'id'})", context)).study,'studies/a');
   assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:'a',selector:'title'})", context)).study,'studies/b');
+  assert.equal((await vm.runInContext("dispatchAgent({action:'open_study',study:unicodeTitle})", context)).study,'studies/c');
 });
