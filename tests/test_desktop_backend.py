@@ -21,6 +21,30 @@ def workspace(tmp_path, monkeypatch):
     return root
 
 
+@pytest.mark.parametrize("linked", [False, True])
+def test_study_options_preserve_external_measurements_and_language(workspace, tmp_path, monkeypatch, capsys, linked):
+    from scpy_installer import studies
+
+    external = tmp_path / "Original measurements é"
+    external.mkdir()
+    original = external / "raw.txt"
+    original.write_bytes(b"unique input\n")
+    monkeypatch.setattr(studies, "inspect_extensions", lambda *a, **k: {"packages": [], "plugins": []})
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "create", str(workspace), "--title", "Étude",
+                                     "--language", "fr", "--data-dir", str(external),
+                                     *([] if linked else ["--no-data-link"])])
+    assert desktop_backend.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"]
+    folder = workspace / "workspace/studies" / result["result"]["study"]
+    assert (folder / "study.json").is_file()
+    assert original.read_bytes() == b"unique input\n"
+    assert (folder / "data").exists() is linked
+    if linked:
+        assert (folder / "data/raw.txt").read_bytes() == original.read_bytes()
+    assert '"language": "fr"' in (folder / "study.json").read_text()
+
+
 def test_open_resolves_metadata_without_reloading_or_editing(workspace, monkeypatch):
     study = study_files.create_study_files(workspace / "workspace", "Existing", [])
     notebook = study / "custom-notebook.ipynb"
@@ -88,24 +112,6 @@ def test_status_preserves_missing_environment_and_studies(workspace, monkeypatch
     result = desktop_backend.workspace_status(workspace)
     assert result["studies"] == [{"name": "existing", "title": "Existing"}]
     assert result["inventory_error"]
-
-
-def test_manager_ready_event_is_emitted_only_by_gui_ready_callback(tmp_path, monkeypatch, capsys):
-    import sys
-    from scpy_installer import app
-    events = []
-    def graphical(**kwargs):
-        assert kwargs["initial_root"] == tmp_path
-        assert kwargs["desktop"] is True
-        assert capsys.readouterr().out == ""
-        kwargs["on_ready"]()
-        events.append("ready")
-    monkeypatch.setattr(app, "graphical", graphical)
-    monkeypatch.setattr(sys, "argv", ["desktop_backend", "manage", str(tmp_path)])
-    assert desktop_backend.main() == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert [json.loads(line) for line in lines] == [{"event": "ready"}, {"ok": True, "result": {}}]
-    assert events == ["ready"]
 
 
 def test_ordinary_browser_server_is_not_restarted_for_desktop(workspace, monkeypatch):

@@ -5,7 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
-from release import MANIFEST, SUMS, empty_directory, file_record
+from release_manifest import MANIFEST, SUMS, empty_directory, file_record
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {

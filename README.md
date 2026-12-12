@@ -90,21 +90,23 @@ Priorities may change with user feedback. This roadmap is not a release schedule
 See the [detailed roadmap and acceptance checks](docs/roadmap.md) for what exists
 and what remains planned.
 
-## Source development and standalone configurator
+## Source development and command-line tools
 
-For the Desktop source launcher, see [Desktop development](docs/desktop.md).
-The commands below launch the separate Tk configurator, not the Desktop app.
-With Python 3.11+ and Tk available, run from a source checkout:
+Electron Desktop is the only graphical application. For its source launcher,
+see [Desktop development](docs/desktop.md). The Python wheel retains the
+workspace command-line tools, JupyterLab extension and workflow guides:
 
 ```sh
 python -m pip install .
-spectrochempy-assistant
+spectrochempy-assistant --help
 ```
 
-`spectrochempy-setup` remains an equivalent compatibility command. The configurator
-can create a scientific workspace and manage plugins, connectors and recovery.
-The separate configurator release workflow is described in
-[release preparation](docs/releasing.md). No PyPI publication is configured.
+`spectrochempy-assistant` and `spectrochempy-setup`, without arguments, open the
+installed Electron Desktop. They do not download or bundle Electron in the
+Python wheel. For a custom application location, set `SCPY_ASSISTANT_DESKTOP`
+to the Desktop executable (or the macOS `.app` bundle). Headless operations such
+as `--install`, `--launch` and `--restore-software` remain available. No Tcl/Tk
+installation is required. See [release preparation](docs/releasing.md).
 
 The default scientific profile currently pins SpectroChemPy 1.4.0, JupyterLab
 4.6.7 and Python 3.13. An exact release, official GitHub revision or local source
@@ -125,7 +127,7 @@ notes for its exact feature set and qualification.
 - [Updates, restart and recovery](docs/management.md)
 - [Read the Docs integration](docs/rtd.md)
 - [Development and CI](docs/development.md)
-- [Detailed French prototype instructions](USER_GUIDE.fr.md)
+- [French overview](USER_GUIDE.fr.md)
 
 Build the English Sphinx documentation locally:
 

@@ -20,6 +20,31 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
+def build_controller(work):
+    """Freeze and verify the headless controller without requiring an Electron build."""
+    work = Path(work).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    package = ROOT / "src/scpy_installer"
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("Install the Python build profile, including uv, first.")
+    subprocess.run([
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
+        "--exclude-module", "tkinter", "--exclude-module", "_tkinter",
+        "--console", "--name", "SCPY-Desktop-Controller", "--paths", str(ROOT / "src"),
+        "--distpath", str(work / "python"), "--workpath", str(work / "pyinstaller"),
+        "--specpath", str(work), "--copy-metadata", "mcp",
+        "--collect-data", "rfc3987_syntax",
+        "--add-binary", f"{uv}{os.pathsep}bin",
+        "--add-data", f"{package}{os.pathsep}scpy_installer",
+        str(ROOT / "scripts/desktop_controller.py"),
+    ], cwd=ROOT, check=True)
+    controller = work / "python/SCPY-Desktop-Controller"
+    binary = controller / ("SCPY-Desktop-Controller.exe" if os.name == "nt" else "SCPY-Desktop-Controller")
+    subprocess.run([str(binary), "--self-check"], check=True)
+    return controller
+
+
 def build(upstream, work, output, directory=False):
     upstream, work, output = (p.expanduser().resolve() for p in (upstream, work, output))
     revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
@@ -82,23 +107,7 @@ def build(upstream, work, output, directory=False):
         logo.resize((size, size), Image.Resampling.LANCZOS).save(linux_icons / f"{size}x{size}.png")
     shutil.copy2(icons / "icon.png", stage / "icon.png")
 
-    package = ROOT / "src/scpy_installer"
-    uv = shutil.which("uv")
-    if not uv:
-        raise RuntimeError("Install the Python build profile, including uv, first.")
-    subprocess.run([
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
-        "--console", "--name", "SCPY-Desktop-Controller", "--paths", str(ROOT / "src"),
-        "--distpath", str(work / "python"), "--workpath", str(work / "pyinstaller"),
-        "--specpath", str(work), "--copy-metadata", "mcp",
-        "--collect-data", "rfc3987_syntax",
-        "--add-binary", f"{uv}{os.pathsep}bin",
-        "--add-data", f"{package}{os.pathsep}scpy_installer",
-        str(ROOT / "scripts/desktop_controller.py"),
-    ], cwd=ROOT, check=True)
-    controller = work / "python/SCPY-Desktop-Controller"
-    binary = controller / ("SCPY-Desktop-Controller.exe" if os.name == "nt" else "SCPY-Desktop-Controller")
-    subprocess.run([str(binary), "--self-check"], check=True)
+    controller = build_controller(work)
     config = {
         "appId": "org.spectrochempy.assistant.desktop",
         "productName": "SpectroChemPy Assistant",

@@ -39,38 +39,6 @@ test('only the matching loopback neutral page supplies a recovery reference', ()
   ]) assert.throws(() => checkpointFromURL(url, 8888), /not confirmed/);
 });
 
-test('software manager waits for native readiness and prevents duplicate launches', async () => {
-  const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
-  const functionSource = source.slice(source.indexOf('async function manageSoftware('), source.indexOf('async function openStudy('));
-  const child = new EventEmitter();
-  child.stdout = new EventEmitter();
-  let launches = 0;
-  let refreshed = 0;
-  const managers = new Map();
-  const context = vm.createContext({
-    rootRequired: () => '/fixture', managers,
-    fs: {openSync: () => 1, closeSync() {}}, path,
-    app: {getPath: () => '/profile'}, controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},
-    spawn: () => { launches++; return child; }, withTimeout,
-    win: {isDestroyed: () => false, webContents:{send: () => {refreshed++;}}},
-    dialog:{showErrorBox() {}}
-  });
-  vm.runInContext(functionSource, context);
-  let settled = false;
-  const opening = vm.runInContext('manageSoftware()', context).then(value => {settled = true; return value;});
-  assert.equal(settled, false);
-  assert.match(await vm.runInContext('manageSoftware()', context), /already open/);
-  assert.equal(launches, 1);
-  child.stdout.emit('data', '{"event":');
-  assert.equal(settled, false);
-  child.stdout.emit('data', '"ready"}\n');
-  assert.match(await opening, /opened/);
-  child.emit('exit', 0);
-  assert.equal(managers.size, 0);
-  assert.equal(refreshed, 1);
-});
-
-
 test('Home receives the safe compatibility explanation from the backend', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const context = vm.createContext({controller:{executable:'/python',prefix:['-m','scpy_installer.desktop_backend']}, process:{env:{}},

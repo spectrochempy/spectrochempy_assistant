@@ -15,23 +15,19 @@ client-independent terms. Host adapters handle opening documents, selecting the
 kernel, clipboard and lifecycle. Shared terminology and file formats matter more
 than identical button positions.
 
-## Native configurator (implemented)
+## Electron Desktop and command-line compatibility
 
-Sources: src/scpy_installer/app.py, branding.py and the focused *_dialog.py
-modules. Use the existing Tk/ttk structure and font configuration. The form can
-scroll; progress and actions must remain usable. The current layout is exercised
-at 900×760 and 720×600, but OS scaling and font metrics also matter.
+Electron is the graphical application. Workspace, scientific software, plugins,
+connectors, preferences and restore points use the integrated Home/settings
+flows and shared Python services. The former Tk dialogs and separate manager
+have been retired. Keep save/continue/cancel behavior and data preservation.
 
-After resizing, let the native event loop process geometry changes before
-judging the layout. Watch worker completion states rather than a fixed short
-sleep. A font or canvas edit should not trigger a costly resize loop.
-
-Native launchers are separate client boundaries: cmd.exe, PowerShell and POSIX
-shells have different quoting. A string inspection or execution through an
-explicit shell does not prove that the production subprocess call works. Use
-native regressions for the actual invocation and representative paths when
-changing these boundaries. Current Windows limitations are recorded in the PR
-checks and docs/validation.md.
+The Python commands remain stable: headless options use workspace services;
+without options they open the installed Electron application. The wheel does
+not bundle Electron. Preserve actionable failure for a missing Desktop and
+support explicit custom executable locations without a shell command string.
+Validate native command execution and paths with spaces on the real target OS;
+a Linux launch test does not qualify Windows or macOS.
 
 ## Shared user help
 

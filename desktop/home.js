@@ -200,6 +200,13 @@ function showStudyDialog(title, mode) {
   $('gallery-import-note').hidden = mode !== 'gallery';
   $('new-study').dataset.mode = mode;
   $('title').value = mode === 'demo' ? 'Example FTIR study' : '';
+  $('study-options').hidden = mode !== 'blank';
+  $('study-options').open = false;
+  $('study-language').value = 'en';
+  $('study-data-dir').value = '';
+  $('study-link-data').checked = true;
+  $('study-link-data').disabled = true;
+  $('study-open-after').checked = true;
   $('study-error').textContent = '';
   studyDialog.showModal();
 }
@@ -241,6 +248,16 @@ function cancelStudy() {
   if (draftId) return perform('', () => window.assistant.resourceAction('cancel-gallery-draft', draftId));
 }
 $('cancel-study').onclick = cancelStudy;
+$('choose-study-data').onclick = async () => {
+  try {
+    const folder = await window.assistant.pickFolder('study-data');
+    if (folder) { $('study-data-dir').value = folder; $('study-link-data').disabled = false; }
+  } catch (error) { $('study-error').textContent = error.message; }
+};
+$('clear-study-data').onclick = () => {
+  $('study-data-dir').value = '';
+  $('study-link-data').disabled = true;
+};
 studyDialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (!busy) void cancelStudy();
@@ -249,11 +266,16 @@ $('new-study').onsubmit = event => {
   event.preventDefault();
   const mode = event.currentTarget.dataset.mode;
   $('study-error').textContent = '';
-  perform('Creating study and opening JupyterLab…', async () => {
+  const options = mode === 'blank' ? {
+    language: $('study-language').value, data_dir: $('study-data-dir').value || undefined,
+    link_data: $('study-link-data').checked, open_after: $('study-open-after').checked,
+  } : {};
+  perform(options.open_after === false ? 'Creating study…' : 'Creating study and opening JupyterLab…', async () => {
     let result;
     try {
       result = await window.assistant.createStudy(
         $('title').value, mode === 'demo', mode === 'gallery' ? galleryDraftId : undefined,
+        options,
       );
     } catch (error) {
       $('study-error').textContent = error.message;

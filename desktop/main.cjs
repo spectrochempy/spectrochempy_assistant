@@ -36,7 +36,6 @@ nativeTheme.themeSource = themes.has(state.theme) ? state.theme : 'system';
 const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
-const managers = new Map();
 let navigation = 0;
 let win;
 let webResources;
@@ -134,40 +133,6 @@ function rootRequired() {
   return state.root;
 }
 
-async function manageSoftware() {
-  const root = rootRequired();
-  if (managers.has(root)) return 'The software manager is already open for this workspace.';
-  const log = fs.openSync(path.join(app.getPath('userData'), 'software-manager.log'), 'a', 0o600);
-  let child;
-  try {
-    child = spawn(controller.executable, [...controller.prefix, 'manage', root], { env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', log] });
-  } finally { fs.closeSync(log); }
-  managers.set(root, child);
-  let confirmed = false;
-  const ready = new Promise((resolve, reject) => {
-    let output = '';
-    child.stdout.on('data', chunk => {
-      output += chunk.toString();
-      const lines = output.split('\n');
-      output = lines.pop().slice(-65536);
-      for (const line of lines) {
-        try {
-          const value = JSON.parse(line);
-          if (value.event === 'ready') { confirmed = true; resolve(); }
-        } catch {}
-      }
-    });
-    child.once('error', () => { managers.delete(root); reject(new Error('The software manager could not start. See software-manager.log in the Desktop profile.')); });
-    child.once('exit', code => {
-      managers.delete(root);
-      if (!confirmed) reject(new Error('The software manager did not open. See software-manager.log in the Desktop profile.'));
-      else if (code !== 0 && !win.isDestroyed()) dialog.showErrorBox('Software manager', 'The software manager stopped unexpectedly. Your study remains open; see software-manager.log.');
-      if (!win.isDestroyed()) win.webContents.send('scpy:refresh');
-    });
-  });
-  await withTimeout(ready, 45000, 'The software manager has not confirmed opening. Check its window or software-manager.log before retrying.');
-  return 'Software manager opened for this workspace. Installed versions refresh when it closes.';
-}
 
 function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
   return new Promise((resolve, reject) => {
@@ -205,7 +170,6 @@ async function settingsAction(action, values = {}) {
   const root = action === 'install' ? installationDestination : rootRequired();
   if (!root) throw new Error('Choose a new or empty workspace folder first.');
   if (action === 'install' && values.use_current_config === true) values = {...values,template_source:rootRequired()};
-  if (managers.has(root)) throw new Error('Close the separate configurator before using Desktop settings.');
   let saveMode;
   if (['scientific','extension','plugins','connectors','ai-interface','restore'].includes(action)) {
     const running = (await backend('session-state', root)).running;
@@ -251,7 +215,6 @@ async function openStudy(name, configureAI = false) {
   const requestedNavigation = navigation;
   if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
   const root = rootRequired();
-  if (managers.has(root)) throw new Error('Close Manage software before starting or opening a study.');
   let recovery = state.recoveries[root];
   if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
     const result = await recoveryForOpen(root, state, backend, saveState, async () => {
@@ -588,7 +551,8 @@ app.whenReady().then(async () => {
     else if (state.lastStudies[state.root]) return openStudy(state.lastStudies[state.root]);
   };
   register('scpy:resume-study', resumeStudy);
-  register('scpy:create-study', async (title, demo = false, galleryId) => {
+  let studyDataSelection;
+  register('scpy:create-study', async (title, demo = false, galleryId, options = {}) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
     if (typeof demo !== 'boolean') throw new Error('Choose a supported study type.');
     const draft = galleryId === undefined ? undefined : galleryDraft;
@@ -596,11 +560,20 @@ app.whenReady().then(async () => {
       throw new Error('Return to the gallery example and prepare the import again.');
     }
     const root = draft?.root || rootRequired();
-    if (managers.has(root)) throw new Error('Close Manage software before creating a study.');
+    if (!options || typeof options !== 'object' || Array.isArray(options)
+        || Object.keys(options).some(key => !['language','data_dir','link_data','open_after'].includes(key))) throw new Error('Choose supported study options.');
+    const {language = 'en', data_dir: dataDir, link_data: linkData = true, open_after: openAfter = true} = options;
+    if (!['en','fr'].includes(language) || typeof linkData !== 'boolean' || typeof openAfter !== 'boolean') throw new Error('Choose supported study options.');
+    if (dataDir !== undefined && (typeof dataDir !== 'string' || !studyDataSelection
+        || studyDataSelection.root !== root || studyDataSelection.path !== dataDir)) throw new Error('Choose the external measurements folder with Browse.');
+    if ((demo || draft) && (language !== 'en' || dataDir !== undefined || !linkData || !openAfter)) throw new Error('Use study options for a new blank study.');
     const created = await backend('create', root, [
       '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
+      ...(language === 'en' ? [] : ['--language', language]), ...(dataDir === undefined ? [] : ['--data-dir', dataDir]), ...(!linkData ? ['--no-data-link'] : []),
     ], draft && { source: draft.source, notebook: draft.notebook });
+    studyDataSelection = undefined;
     if (draft) galleryDraft = undefined;
+    if (!openAfter) return { ...created, message: 'Open the new study from Recent studies when ready.' };
     try {
       if (root !== state.root) selectWorkspace(root);
       return { ...created, message: await openStudy(created.study) };
@@ -608,7 +581,6 @@ app.whenReady().then(async () => {
       return { ...created, openError: error.message };
     }
   });
-  register('scpy:manage-software', manageSoftware);
   register('scpy:settings', settingsAction);
   register('scpy:copy-connection', async () => {
     const result = await settingsBackend(rootRequired(), 'connection');
@@ -618,10 +590,11 @@ app.whenReady().then(async () => {
     return 'Private local connection copied. Keep this link private.';
   });
   register('scpy:pick-folder', async purpose => {
-    if (!['workspace','data','source','plugin'].includes(purpose)) throw new Error('Choose a supported folder.');
-    const selected = await dialog.showOpenDialog(win, {title:purpose === 'workspace' ? 'Choose a new or empty workspace folder' : 'Choose a folder', properties:['openDirectory','createDirectory']});
+    if (!['workspace','data','study-data','source','plugin'].includes(purpose)) throw new Error('Choose a supported folder.');
+    const selected = await dialog.showOpenDialog(win, {title:purpose === 'workspace' ? 'Choose a new or empty workspace folder' : purpose === 'study-data' ? 'Choose external measurements folder' : 'Choose a folder', properties:['openDirectory','createDirectory']});
     if (selected.canceled) return null;
     if (purpose === 'workspace') installationDestination = selected.filePaths[0];
+    if (purpose === 'study-data') studyDataSelection = {root: rootRequired(), path: selected.filePaths[0]};
     return selected.filePaths[0];
   });
   register('scpy:pick-plugin', async () => {

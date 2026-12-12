@@ -78,7 +78,8 @@ Windows. A successful native installation and fresh-kernel notebook remain
 separate qualification steps. This fix requires a rebuilt installer; previously
 downloaded installers retain their original setup behavior.
 
-Windows CI has also exhibited intermittent Tcl init.tcl initialization failures
-while repeatedly creating test windows. A single-job rerun passed for an earlier
-revision; that does not establish a root cause or guarantee later runs. Keep the
-failed attempt visible, inspect the exact-head checks, and investigate recurrence.
+Historical Tk-based Windows CI exhibited intermittent Tcl init.tcl failures
+while repeatedly creating test windows. Those observations remain valid for the
+older builds. Retiring that interface and excluding Tcl/Tk from new controllers
+does not identify or retroactively fix their root cause. New Electron artifacts
+need their own native qualification.
