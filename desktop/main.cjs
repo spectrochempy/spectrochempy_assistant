@@ -1,3 +1,4 @@
+const { activeContext } = require('./active-context.cjs');
 const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, screen, shell } = require('electron');
 const { windowGeometry } = require('./window-geometry.cjs');
 const { applicationUpdates } = require('./application-updates.cjs');
@@ -405,6 +406,17 @@ async function dispatchAgent(request) {
   if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
   const {action, study, selector = 'auto', handle, offset, cell, output, text_offset: textOffset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
+  if (action === 'get_active_context') {
+    const root = state.root;
+    const lab = active;
+    const generation = navigation;
+    if (!root || !lab || sessions.get(root) !== lab) return {status: 'none'};
+    if (busy) return {status: 'busy'};
+    return activeContext(lab.view.webContents, sessionConfigs.get(root).url.origin,
+      () => state.agentConnectionEnabled && !busy && state.root === root && navigation === generation &&
+        active === lab && sessions.get(root) === lab,
+      (command, args) => metadataBackend(command, root, args));
+  }
   if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
   if (action === 'get_workspace_diagnostics') {
     const root = rootRequired();

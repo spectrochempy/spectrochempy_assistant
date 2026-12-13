@@ -105,8 +105,24 @@ def serve_connection(assistant, *, desktop=True, live=True):
 
     @server.tool()
     def connect_assistant() -> dict:
-        """Connect to the configured Assistant endpoint."""
-        return assistant.connect()
+        """Connect and report active_context when available on Desktop."""
+        result = assistant.connect()
+        if desktop and result.get("workspace_selected"):
+            result = {**result, "active_context": get_active_context()}
+        return result
+
+    @desktop_tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def get_active_context() -> dict:
+        """Read Desktop selection without opening a study or changing existing handles.
+
+        For an unambiguous selected study use open_study with study_id and selector="id".
+        If the intended target is unclear, ask the user. Refresh before relying on a
+        previous selection. Confirm the cell ID against the live notebook before editing.
+        """
+        try:
+            return assistant.request("get_active_context")
+        except RuntimeError:
+            return {"status": "unavailable"}
 
     if not desktop:
         @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
