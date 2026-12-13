@@ -6,6 +6,13 @@ import { notebookRelayUrl } from './notebook-relay-url.js';
 export function registerAgentNotebook(app, settings, palette) {
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
   if (!local || navigator.userAgent.includes('SpectroChemPyAssistantDesktop/')) return;
+  const initialIds = new WeakMap();
+  const shared = new WeakMap();
+  const invalidated = new WeakSet();
+  const close = panel => {
+    shared.get(panel)?.close();
+    shared.delete(panel);
+  };
   // Lab's Context retains its contents version but strips additional response keys.
   const loads = new Map();
   const issued = model => model?.last_modified && JSON.stringify([model.path, model.last_modified, model.hash ?? null]);
@@ -14,38 +21,44 @@ export function registerAgentNotebook(app, settings, palette) {
   contents.get = async (...args) => {
     const model = await get(...args);
     const key = issued(model);
-    if (model.type === 'notebook' && model.content != null && key) {
+    if (model.type === 'notebook' && model.content != null) {
       const identity = model.scpy_study_id ?? null;
-      if (loads.has(key)) {
-        if (loads.get(key) !== identity) loads.set(key, null);
-      } else if (loads.size < 4096) {
-        loads.set(key, identity);
+      if (key) {
+        if (loads.has(key)) {
+          if (loads.get(key) !== identity) loads.set(key, null);
+        } else if (loads.size < 4096) {
+          loads.set(key, identity);
+        }
+      }
+      // Revert reuses the panel. Disarm it before foreign content can reach its model.
+      for (const panel of app.shell.widgets('main')) {
+        const original = initialIds.get(panel)?.identity;
+        if (panel.context?.path === model.path && original && identity !== original) {
+          invalidated.add(panel);
+          close(panel);
+        }
       }
     }
     return model;
   };
-  const initialIds = new WeakMap();
-  const shared = new WeakMap();
   const isNotebook = panel => !!panel?.content?.model?.cells && /^studies\/[^/]+\/[^/]+\.ipynb$/.test(panel.context?.path);
   const remember = panel => {
     if (!isNotebook(panel)) return;
     if (!initialIds.has(panel)) {
-      initialIds.set(panel, panel.context.ready.then(
-        () => loads.get(issued(panel.context.contentsModel)) ?? null,
+      const original = {};
+      original.ready = panel.context.ready.then(
+        () => (original.identity = loads.get(issued(panel.context.contentsModel)) ?? null),
         () => null,
-      ));
+      );
+      initialIds.set(panel, original);
     }
-    return initialIds.get(panel);
+    return initialIds.get(panel).ready;
   };
   const rememberOpenNotebooks = () => {
     for (const panel of app.shell.widgets('main')) remember(panel);
   };
   app.shell.layoutModified?.connect(rememberOpenNotebooks);
   rememberOpenNotebooks();
-  const close = panel => {
-    shared.get(panel)?.close();
-    shared.delete(panel);
-  };
   app.commands.addCommand('scpy-assistant:unshare-agent-notebook', {
     label: 'Stop sharing this notebook with the local agent',
     isEnabled: () => shared.has(app.shell.currentWidget),
@@ -60,7 +73,7 @@ export function registerAgentNotebook(app, settings, palette) {
       const initialId = await remember(panel);
       if (panel.isDisposed || app.shell.currentWidget !== panel || shared.has(panel)) return;
       const path = panel.context.path;
-      if (!initialId) throw new Error('The original study could not be verified. Save your work and reopen the notebook to share it.');
+      if (!initialId || invalidated.has(panel)) throw new Error('The original study could not be verified. Save your work and reopen the notebook to share it.');
       const socket = new WebSocket(notebookRelayUrl(window.location, settings.baseUrl, path));
       const confirmations = new Map();
       let identity;
@@ -87,6 +100,7 @@ export function registerAgentNotebook(app, settings, palette) {
         socket.addEventListener('close', finish, {once:true});
         socket.onmessage = async event => {
           const message = JSON.parse(event.data);
+          if (invalidated.has(panel)) return;
           if (!identity) {
             if (panel.isDisposed || panel.context.path !== path || app.shell.currentWidget !== panel ||
                 message.study_id !== initialId || !bindNotebook(panel, message.study_id, true, initialId, coordinateNotebookSaves)) {

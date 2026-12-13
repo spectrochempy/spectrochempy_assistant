@@ -30,6 +30,11 @@ using the [extension guide](../docs/extension.md). Run the headless checks first
    study while live operations report that no document is shared. Reusing the
    same handle after restarting the server must fail. Reopen the study and
    share the notebook again.
+5. In a disposable project, revert a shared notebook from the same study and
+   verify that it remains shared. Replace the study ID on disk at the same
+   path, revert again in the existing tab, then restore the original ID on
+   disk. Verify that live calls report no shared document and that the
+   retained tab must be reopened before it can be shared again.
 
 `tests/test_standalone.py` covers the project, wheel, rights defaults,
 revocation and unambiguous routing. The Desktop renderer and adapter tests
