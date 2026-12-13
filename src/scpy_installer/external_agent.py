@@ -1,6 +1,10 @@
 """Read the saved context of a verified study."""
 
+import hashlib
 import json
+import os
+import stat
+from pathlib import Path
 
 from scpy_installer.active_context import ActiveContextService
 from scpy_installer.assistant_service import StudyService
@@ -32,9 +36,87 @@ class StudyContext:
         return {"study": self.study, "study_id": self.identity, "notebook": item["notebook"],
                 "notes": item["notes"], "language": item["language"]}
 
+    def preview_workflow(self, expected, guides):
+        """Validate a proposed workflow with the same service as the panel."""
+        if type(expected) is not int or expected < 0:
+            raise ValueError("Provide the context revision returned by get_study_context.")
+        target = self.notebook_target()
+        saved = self.context.read_saved(self.study)
+        if expected != saved["revision"]:
+            return {**target, "status": "revision_conflict", "context_revision": saved["revision"]}
+        proposed = self.context.assemble(self.study, {
+            **target, "guides": guides, "selected_dataset": saved["selected_dataset"],
+        })["guides"]
+        projected = []
+        for requested, guide in zip(guides, proposed, strict=True):
+            for key in ("instance", "target"):
+                if requested.get(key) != guide.get(key):
+                    raise ValueError("This panel version cannot represent the proposed guide occurrence or focus.")
+            projected.append({
+                key: guide[key] for key in ("id", "instance", "title", "steps", "target", "target_details")
+                if key in guide
+            })
+        current = self.context.read_saved(self.study)
+        if self.notebook_target() != target:
+            raise ValueError("This study changed while preparing the proposal.")
+        if current["revision"] != expected:
+            return {**target, "status": "revision_conflict", "context_revision": current["revision"]}
+        return {**target, "status": "preview", "context_revision": expected,
+                "before": saved["guides"], "after": projected}
+
+    def read_notes(self, offset):
+        if type(offset) is not int or offset < 0:
+            raise ValueError("Choose a non-negative notes offset.")
+        target = self.notebook_target()
+        path = self.folder / Path(target["notes"]).name
+        limit = 1024 * 1024
+        try:
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(descriptor, "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(opened, path.lstat()):
+                    raise ValueError("The study notes are not a regular file.")
+                content = stream.read(limit + 1)
+                if os.fstat(stream.fileno()).st_mtime_ns != opened.st_mtime_ns:
+                    raise ValueError("The study notes changed while reading. Retry from offset zero.")
+            if len(content) > limit:
+                raise ValueError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
+            text = content.decode("utf-8")
+        except OSError:
+            raise ValueError("The study notes could not be read.") from None
+        if self.notebook_target() != target or not os.path.samestat(opened, path.lstat()):
+            raise ValueError("The study notes changed while reading. Retry from offset zero.")
+        end = offset + 8000
+        return {**target, "text": text[offset:end], "offset": offset,
+                "next_offset": end if end < len(text) else None,
+                "notes_revision": hashlib.sha256(content).hexdigest()}
+
     def snapshot(self):
         target = self.notebook_target()
         saved = self.context.describe_saved_context(self.study)
+        assembled = self.context.assemble(self.study, {
+            **target,
+            "guides": saved["guides"],
+            "selected_dataset": saved["selected_dataset"],
+        })
+        workflow = []
+        focus = None
+        for guide in assembled["guides"]:
+            key = {"guide_id": guide["id"], "instance": guide.get("instance")}
+            workflow.append({
+                **key, "title": guide["title"], "requirements": guide["requirements"],
+                "target": guide.get("target"),
+                "steps": guide["steps"],
+                "active_steps": [
+                    {"index": index, "text": step["text"]}
+                    for index, step in enumerate(guide["steps"]) if step["enabled"]
+                ],
+            })
+            if guide.get("target"):
+                details = guide["target_details"]
+                focus = {**key, "target": guide["target"], "label": details["label"],
+                         "prerequisite": details["requires"]}
+
         if self.notebook_target() != target:
             raise ValueError("This study changed while reading its context.")
         return {
@@ -42,6 +124,12 @@ class StudyContext:
             **target,
             "selected_source": saved["selected_dataset"],
             "nmr_target": saved["nmr_target"],
+            "workflow": workflow,
+            "methods": [
+                {key: guide[key] for key in ("id", "title", "requirements", "status", "execution_status")}
+                for guide in self.guides._catalog()["guides"]
+            ],
+            "focus": focus,
             "kernel_state": "not_inspected",
             "context_revision": saved["revision"],
             "guides": [
@@ -52,7 +140,8 @@ class StudyContext:
             ],
             "instructions": (
                 "Use the latest user request to decide what to do. The saved source and enabled "
-                "steps are reference context for this study. Verify the source before acting, "
+                "steps are reference context for this study. A focus describes the intended step, "
+                "without establishing completion or authorizing its execution. Verify the source before acting, "
                 "preserve raw measurements, and ask if the intended input is ambiguous. "
                 "Saved context does not establish which objects are loaded or authorize notebook "
                 "changes. For an explanation, answer without editing or running cells."

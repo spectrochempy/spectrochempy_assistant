@@ -37,6 +37,32 @@ def workspace_status(root):
     return result
 
 
+def agent_workspace_diagnostics(root):
+    from packaging.specifiers import SpecifierSet
+    from scpy_installer.management import normalize
+
+    root, manifest = read_installation(root)
+    result = {"status": manifest.get("status"), "versions": {}, "plugins": [], "incompatibilities": []}
+    if result["status"] != "ready":
+        return result
+    try:
+        inventory = inspect_extensions(root, emit=lambda line: None)
+    except Exception:
+        return {**result, "inventory_status": "unavailable"}
+    result["inventory_status"] = "available"
+    installed = {normalize(item["name"]): item["version"] for item in inventory["packages"]}
+    for name, supported in {"jupyterlab": ">=4.6,<5", "spectrochempy": ">=1.4,<2"}.items():
+        version = installed.get(name)
+        result["versions"][name] = version
+        if version is None or not SpecifierSet(supported).contains(version, prereleases=True):
+            result["incompatibilities"].append({"package": name, "required": supported, "installed": version})
+    result["plugins"] = [
+        {key: item[key] for key in ("id", "name", "version")}
+        for item in inventory["plugins"]
+    ]
+    return result
+
+
 def open_study(root, name=None, port=None):
     root, manifest = read_installation(root)
     folder = read_study(root, root / "workspace" / "studies" / name) if name else None
@@ -166,10 +192,11 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-mcp"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-workflow-preview", "agent-diagnostics", "agent-mcp"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--study-id")
+    parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--desktop-command")
     parser.add_argument("--title")
     parser.add_argument("--language", choices=("en", "fr"), default="en")
@@ -203,12 +230,22 @@ def main():
                      "study_id": item["study_id"], "notebook": item["notebook"]}
                     for item in list_studies(args.root, include_identity=True)["studies"]
                 ]}
-            elif args.action in {"agent-study", "agent-context"}:
+            elif args.action in {"agent-study", "agent-context", "agent-notes", "agent-workflow-preview"}:
                 from scpy_installer.external_agent import StudyContext
 
                 root, _ = read_installation(args.root)
                 binding = StudyContext(root / "workspace", args.study, args.study_id)
-                result = binding.snapshot() if args.action == "agent-context" else binding.notebook_target()
+                if args.action == "agent-context":
+                    result = binding.snapshot()
+                elif args.action == "agent-workflow-preview":
+                    proposal = json.load(sys.stdin)
+                    result = binding.preview_workflow(proposal.get("expected_context_revision"), proposal.get("guides"))
+                elif args.action == "agent-notes":
+                    result = binding.read_notes(args.offset)
+                else:
+                    result = binding.notebook_target()
+            elif args.action == "agent-diagnostics":
+                result = agent_workspace_diagnostics(args.root)
             elif args.action == "session-state":
                 result = session_state(args.root)
             elif args.action == "recovery-state":
@@ -247,7 +284,7 @@ def main():
             print(f"External agent: {exc}", file=sys.stderr)
             return 1
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action in {"create", "check-gallery-import", "agent-studies", "agent-study", "agent-context"} and isinstance(exc, ValueError):
+        if args.action in {"create", "check-gallery-import", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-workflow-preview"} and isinstance(exc, ValueError):
             message = str(exc)
         if args.action == "stop":
             from scpy_installer.desktop_diagnostics import settings_error

@@ -118,8 +118,52 @@ def serve(profile: Path, launch):
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_study_context(study_handle: str) -> dict:
-        """Read the selected source and saved guide steps for this study handle."""
+        """Read the saved source, ordered guide steps and selected focus for this study handle."""
         return assistant.request("get_study_context", handle=study_handle)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def preview_study_workflow(study_handle: str, expected_context_revision: int, guides: list[dict]) -> dict:
+        """Validate a workflow proposal and return the before and after views.
+
+        Send the complete ordered list of guide occurrences, including the
+        existing entries whose edits should be kept. Each item takes a guide
+        id, optional instance and target, and steps with text and enabled.
+        This preview changes nothing in the study and runs no cells.
+        """
+        return assistant.request("preview_study_workflow", handle=study_handle,
+                                 expected_context_revision=expected_context_revision, guides=guides)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def read_study_notes(study_handle: str, offset: int = 0) -> dict:
+        """Read saved Markdown study notes. Follow next_offset to read more.
+
+        The tool reads the disk version. Compare notes_revision across pages
+        and start again at offset zero if it changes.
+        """
+        return assistant.request("read_study_notes", handle=study_handle, offset=offset)
+
+    @server.tool()
+    def propose_study_note(
+        study_handle: str, expected_notes_revision: str, text: str,
+        reference_kind: Literal["step", "cell", "result"], reference: str,
+    ) -> dict:
+        """Show a dated agent suggestion linked to one study step, cell or result.
+
+        The researcher can copy the entry for editing in the notes. This tool
+        does not alter study files. Obtain expected_notes_revision from read_study_notes.
+        """
+        return assistant.request("propose_study_note", handle=study_handle, expected_notes_revision=expected_notes_revision,
+                                 text=text, reference_kind=reference_kind, reference=reference)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def get_workspace_diagnostics() -> dict:
+        """Read versions, plugins and observed Assistant capabilities for the selected workspace."""
+        return assistant.request("get_workspace_diagnostics")
+
+    @server.tool()
+    def propose_workspace_change(section: Literal["software", "preferences", "agents"], suggestion: str) -> dict:
+        """Show a suggestion for local review. Acceptance only opens the settings section."""
+        return assistant.request("propose_workspace_change", section=section, suggestion=suggestion)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def read_open_notebook(study_handle: str, offset: int = 0) -> dict:

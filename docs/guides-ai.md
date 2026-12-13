@@ -97,6 +97,15 @@ Keep your existing entries when merging configuration.
 If the command you use to start Codex differs from the one on your PATH, use
 that same executable to run `mcp list`.
 
+### Review a workspace
+
+`get_workspace_diagnostics` checks the current managed workspace's installed
+versions, plugin identities and notebook permissions. It reports compatibility
+against the Assistant's version ranges. The diagnostic reads local inventory.
+`propose_workspace_change` shows a suggestion in Desktop. The researcher can
+dismiss it or open Software, Preferences or External agents and make changes
+through the usual controls.
+
 ### Open and read a study
 
 Load the new MCP configuration in your client. After this one-time setup you can
@@ -107,12 +116,32 @@ Desktop if it is closed. Select a workspace in Desktop Home if none is selected.
 Ask the agent to read the study context and the open notebook before working.
 `open_study` returns a handle for that study. For ambiguous names, use its exact
 ID from `list_studies` with `selector="id"`. `get_study_context` reads the saved
-guide steps and source selection. `read_open_notebook` uses that handle to read
+guide steps and source selection. Its `workflow` follows saved guide order and
+reports `active_steps` with their zero-based positions and `steps` with the full
+saved wording and enabled flags. `focus`
+describes the intended step, its guide and its declared prerequisite, when a
+panel version supports saving a focus. Older contexts return an empty focus.
+`preview_study_workflow` validates an ordered proposal against
+`context_revision` and returns the current and proposed guides. Keep existing
+occurrences and edited steps in the proposal when they should be preserved.
+The preview does not apply changes or run the notebook.
+The `methods` list reports the catalogue's declared requirements and execution
+status. Check the live kernel before using a method. `nmr_target` still identifies
+the selected Bruker acquisition. `read_open_notebook` uses that handle to read
 live cells and text outputs, including unsaved edits. Use `read_notebook_cell`
 to continue a long cell or read additional text outputs. Switching tabs does not
 change a handle. To use a different study in the same conversation, ask the
 agent to open it. Different conversations can use different handles at once. Assistant opens one
 study at a time, so a second open request can wait for the first to finish.
+`read_study_notes` reads the saved Markdown using the same study handle.
+Follow `next_offset` for additional text, and start again at offset zero if
+`notes_revision` changes. Use JupyterLab to read notes larger than 1 MiB or
+unsaved edits in the notes editor. `propose_study_note` takes the saved notes
+revision and one step, cell or result reference. Desktop displays a dated entry
+labelled **Agent suggestion**. The researcher can copy it for editing, or
+dismiss it. If the saved revision has changed, read the notes again before
+proposing an entry.
+
 If the agent reports an unverified tab, save any changes, close that tab
 and ask the agent to reopen the study. This can happen when a study folder was
 replaced while JupyterLab still had the previous notebook open.

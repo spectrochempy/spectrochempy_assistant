@@ -140,7 +140,7 @@
     else $('settings-root').textContent = 'No workspace selected';
     window.suspendHomeDialog?.();
     void refreshAgentConnection().catch(() => {});
-    screen(true);showPanel(['agents','updates'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
+    screen(true);showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
   });
   async function loadTemplate() {
     template = undefined;

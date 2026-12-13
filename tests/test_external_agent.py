@@ -48,3 +48,60 @@ def test_notebook_target_is_available_with_invalid_saved_guides(workspace):
     assert binding.notebook_target()["notebook"] == "studies/first-study/first-study.ipynb"
     with pytest.raises(ValueError):
         binding.snapshot()
+
+
+def test_workflow_read_retains_order_step_indices_and_study_revision(workspace):
+    root = workspace / "workspace"
+    first = StudyContext(root, "studies/first-study")
+    second = StudyContext(root, "studies/second-study")
+    record = first.context.save_context(first.study, {
+        "writer": "a" * 36, "sequence": 1, "revision": 0,
+        "guides": [
+            {"id": "general-pca", "steps": [
+                {"text": "Skip this instruction", "enabled": False},
+                {"text": "Inspect the PCA scores", "enabled": True},
+            ]},
+            {"id": "general-pls", "steps": [{"text": "Check sample alignment", "enabled": True}]},
+        ],
+    })
+    reloaded = StudyContext(root, first.study, first.identity).snapshot()
+    assert reloaded["context_revision"] == record["revision"]
+    assert [item["guide_id"] for item in reloaded["workflow"]] == ["general-pca", "general-pls"]
+    assert reloaded["workflow"][0]["active_steps"] == [{"index": 1, "text": "Inspect the PCA scores"}]
+    assert reloaded["workflow"][0]["steps"][0]["enabled"] is False
+    assert reloaded["guides"][0]["steps"] == ["Inspect the PCA scores"]
+    assert reloaded["focus"] is None
+    assert second.snapshot()["workflow"] == []
+
+
+def test_read_study_notes_pages_saved_text_and_detects_a_new_revision(workspace):
+    binding = StudyContext(workspace / "workspace", "studies/first-study")
+    path = binding.guides.studies.workspace / binding.notebook_target()["notes"]
+    original = "é" * 8001
+    path.write_text(original, encoding="utf-8")
+    page = binding.read_notes(0)
+    tail = binding.read_notes(page["next_offset"])
+    assert page["text"] + tail["text"] == original
+    assert page["notes_revision"] == tail["notes_revision"]
+    assert tail["next_offset"] is None
+    path.write_text("Edited by the researcher", encoding="utf-8")
+    assert binding.read_notes(0)["notes_revision"] != page["notes_revision"]
+    with pytest.raises(ValueError, match="non-negative"):
+        binding.read_notes(-1)
+
+
+def test_workflow_preview_reorders_and_rejects_stale_revisions_without_writing(workspace):
+    study = StudyContext(workspace / "workspace", "studies/first-study")
+    pca = {"id": "general-pca", "steps": [{"text": "Researcher edit", "enabled": True}]}
+    pls = {"id": "general-pls", "steps": [{"text": "Check components", "enabled": True}]}
+    study.context.save_context(study.study, {
+        "writer": "a" * 36, "sequence": 1, "revision": 0, "guides": [pca, pls],
+    })
+    path = study.folder / "assistant-context.local.json"
+    original = path.read_bytes()
+    proposed = study.preview_workflow(1, [pls, pca])
+    assert proposed["status"] == "preview"
+    assert [entry["id"] for entry in proposed["after"]] == ["general-pls", "general-pca"]
+    assert proposed["after"][1]["steps"] == pca["steps"]
+    assert study.preview_workflow(0, [pls])["status"] == "revision_conflict"
+    assert path.read_bytes() == original

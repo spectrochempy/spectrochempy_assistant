@@ -232,3 +232,56 @@ test('notebook actions honor current workspace grants and recheck identity befor
   await assert.rejects(write(), /notebook changed/);
   assert.equal(calls,1);
 });
+
+test('study note proposals reject stale notes and copy only after local acceptance', async () => {
+  const notebook = 'studies/a/a.ipynb';
+  const binding = {root:'/fixture', folder:'studies/a', studyId:'uuid-a', notebook};
+  let revision = 'r1', response = 1, promptCount = 0;
+  let copied;
+  const context = vm.createContext({
+    win:{isDestroyed:()=>false}, state:{root:'/fixture',agentConnectionEnabled:true}, busy:false,
+    agentStudies:new Map([['h', binding]]), operations:{},
+    metadataBackend:async(action, root, args)=>{
+      assert.equal(action, 'agent-notes');
+      assert.equal(root, '/fixture');
+      assert.deepEqual([...args].slice(0,4), ['--study','studies/a','--study-id','uuid-a']);
+      return {notebook, notes:'studies/a/a-study.md', notes_revision:revision};
+    },
+    dialog:{showMessageBox:async()=>{promptCount++;return {response};}},
+    withTimeout:async result=>result, clipboard:{writeText:text=>{copied=text;}},
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const suggest = () => vm.runInContext(`dispatchAgent({action:'propose_study_note', handle:'h',
+    expected_notes_revision:'r1', text:'Check the residual structure.', reference_kind:'step', reference:'PCA'})`, context);
+  assert.equal((await suggest()).status, 'dismissed');
+  assert.equal(copied, undefined);
+  revision = 'r2';
+  assert.equal((await suggest()).status, 'revision_conflict');
+  assert.equal(promptCount, 1);
+  response = 0;
+  revision = 'r1';
+  assert.equal((await suggest()).status, 'copied_for_review');
+  assert.match(copied, /Agent suggestion[\s\S]*Reference \(step\): PCA/);
+});
+
+test('workspace change suggestions only open allowed settings on confirmation', async () => {
+  let response = 1;
+  const opened = [];
+  const state = {root:'/fixture', agentConnectionEnabled:true};
+  const context = vm.createContext({
+    win:{isDestroyed:()=>false}, state, busy:false, rootRequired:()=>state.root,
+    showSettings:section=>opened.push(section),
+    dialog:{showMessageBox:async()=>({response})}, withTimeout:async result=>result,
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const suggest = section => vm.runInContext(
+    `dispatchAgent({action:'propose_workspace_change', section:${JSON.stringify(section)}, suggestion:'Review the plugin version.'})`,
+    context,
+  );
+  assert.equal((await suggest('software')).status, 'dismissed');
+  assert.deepEqual(opened, []);
+  response = 0;
+  await assert.rejects(suggest('install'), /supported settings section/);
+  assert.equal((await suggest('software')).status, 'settings_opened');
+  assert.deepEqual(opened, ['software']);
+});

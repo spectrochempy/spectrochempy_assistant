@@ -219,7 +219,7 @@ async function settingsAction(action, values = {}) {
 function showSettings(panel) {
   if (busy) return;
   showHome(false);
-  win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
+  win.webContents.send('scpy:settings', ['agents','updates','software','preferences'].includes(panel) ? panel : undefined);
 }
 
 async function openStudy(name, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
@@ -385,8 +385,8 @@ function forgetAgentStudies(root) {
   }
 }
 
-function metadataBackend(action, root, args) {
-  return backend(action, root, args, undefined, 10000);
+function metadataBackend(action, root, args, input) {
+  return backend(action, root, args, input, 10000);
 }
 
 async function dispatchAgent(request) {
@@ -394,6 +394,32 @@ async function dispatchAgent(request) {
   const {action, study, selector = 'auto', handle, offset, cell, output, text_offset: textOffset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
   if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
+  if (action === 'get_workspace_diagnostics') {
+    const root = rootRequired();
+    const diagnostics = await metadataBackend('agent-diagnostics', root);
+    if (state.root !== root || state.agentConnectionEnabled !== true) throw new Error('The active workspace changed. Retry the diagnosis.');
+    return {...diagnostics, capabilities: {edit_notebook: agentGrants.get(root)?.edit === true,
+      execute_notebook: agentGrants.get(root)?.execute === true}};
+  }
+  if (action === 'propose_workspace_change') {
+    const root = rootRequired();
+    const {section, suggestion} = request;
+    if (!['software', 'preferences', 'agents'].includes(section) ||
+        typeof suggestion !== 'string' || !suggestion.trim() || suggestion.length > 2000) {
+      throw new Error('Choose a supported settings section and provide a short proposal.');
+    }
+    if (busy) throw new Error('Wait for the current Assistant operation to finish.');
+    const answer = await withTimeout(dialog.showMessageBox(win, {
+      type: 'question', title: 'External agent proposal',
+      message: 'Open Assistant settings to review this suggestion?', detail: suggestion.trim(),
+      buttons: ['Open settings', 'Dismiss'], defaultId: 1, cancelId: 1,
+    }), 90000, 'The settings proposal expired.');
+    if (answer.response !== 0 || state.root !== root || state.agentConnectionEnabled !== true || busy) {
+      return {status: 'dismissed'};
+    }
+    showSettings(section);
+    return {status: 'settings_opened', section};
+  }
   if (action === 'open_study') {
     if (typeof study !== 'string' || !study.trim() || [...study].length > 255) throw new Error('Provide an exact study title or ID.');
     if (!['auto', 'id', 'title'].includes(selector)) throw new Error('Choose an ID or title selector.');
@@ -436,16 +462,55 @@ async function dispatchAgent(request) {
     }
   }
   const acting = Object.hasOwn(operations, action);
-  if (!acting && !['get_study_context', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+  if (!acting && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('Unknown Assistant operation.');
   }
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
-  const context = (action = 'agent-study') => metadataBackend(action, root, ['--study', folder, '--study-id', studyId]);
-  const verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
+  const context = (action = 'agent-study', extra = [], input) => metadataBackend(action, root, ['--study', folder, '--study-id', studyId, ...extra], input);
+  let verified;
+  if (action === 'read_study_notes' || action === 'propose_study_note') {
+    const start = offset ?? 0;
+    if (!Number.isSafeInteger(start) || start < 0) throw new Error('Choose a non-negative notes offset.');
+    verified = await context('agent-notes', ['--offset', String(start)]);
+  } else if (action === 'preview_study_workflow') {
+    const {guides, expected_context_revision: revision} = request;
+    if (!Array.isArray(guides) || guides.length > 8 || !Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error('Provide the proposed guides and saved context revision.');
+    }
+    const input = {guides, expected_context_revision: revision};
+    verified = await context('agent-workflow-preview', [], input);
+  } else {
+    verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
+  }
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
-  if (action === 'get_study_context') return {...verified, study_handle: handle};
+  if (['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
+  if (action === 'propose_study_note') {
+    const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
+    if (expected !== verified.notes_revision) return {status: 'revision_conflict'};
+    if (typeof text !== 'string' || !text.trim() || text.length > 2000 ||
+        !['step', 'cell', 'result'].includes(kind) || typeof reference !== 'string' ||
+        !reference.trim() || reference.length > 255 || /[\r\n]/.test(reference)) {
+      throw new Error('Provide a short note and one step, cell, or result reference.');
+    }
+    if (busy || root !== state.root) throw new Error('Select this workspace and wait until Assistant is ready.');
+    const entry = `### ${new Date().toISOString()} · Agent suggestion\n\n- Reference (${kind}): ${reference.trim()}\n\n${text.trim()}`;
+    const choice = await withTimeout(dialog.showMessageBox(win, {
+      type: 'question', title: 'Proposed study note',
+      message: `Review an agent suggestion for ${folder.split('/').at(-1)}`,
+      detail: entry, buttons: ['Copy entry', 'Dismiss'], defaultId: 1, cancelId: 1,
+    }), 90000, 'The note proposal expired.');
+    if (choice.response !== 0) return {status: 'dismissed'};
+    const current = await context('agent-notes');
+    if (agentStudies.get(handle) !== binding || root !== state.root ||
+        state.agentConnectionEnabled !== true || current.notes_revision !== expected ||
+        current.notes !== verified.notes || current.notebook !== notebook) {
+      return {status: 'revision_conflict'};
+    }
+    clipboard.writeText(entry);
+    return {status: 'copied_for_review', study_handle: handle};
+  }
   const permission = acting ? operations[action] : null;
   if (acting && root !== state.root) throw new Error('Select this workspace in Assistant and open the study again.');
   if (permission && (!agentGrants.get(root)?.[permission] || busy)) {
