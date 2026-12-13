@@ -1,15 +1,181 @@
 """Explicit native Project snapshots, executed in the study notebook's kernel."""
 
+import ast
 import hashlib
 import json
 import os
 import re
 import tempfile
 import uuid
+import weakref
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .study_files import study_documents
+
+
+def _follow_statement(statement, execution, paths):
+    """Update bindings in statement order, including a model fitted in place."""
+    if isinstance(statement, (ast.Import, ast.ImportFrom)):
+        for alias in statement.names:
+            if alias.name == "*":
+                paths.clear()
+            paths.pop(alias.asname or alias.name.split(".")[0], None)
+        return
+    if isinstance(statement, ast.Pass):
+        return
+    if not isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr)):
+        # No guesses across dynamic control flow, deletions or mutation.
+        paths.clear()
+        return
+    value = statement.value
+    if value is None:
+        return
+    for node in ast.walk(value):
+        if isinstance(node, (ast.NamedExpr, ast.Lambda, ast.comprehension)) or (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in {"exec", "eval", "globals", "locals"}
+        ):
+            paths.clear()
+            return
+
+    def dependencies_of(expression):
+        dependencies = {execution}
+        for node in ast.walk(expression):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                dependencies.update(paths.get(node.id, ()))
+        return dependencies
+
+    dependencies = dependencies_of(value)
+    # fit() often returns self or None. Later model.C and model.St still
+    # depend on both model construction and the data supplied to fit.
+    if (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+            and value.func.attr in {"fit", "fit_transform"} and isinstance(value.func.value, ast.Name)):
+        paths[value.func.value.id] = dependencies
+    if isinstance(statement, ast.Expr):
+        return
+    targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    # All right-hand expressions see the original bindings, including
+    # simultaneous swaps. A single call returning several values shares inputs.
+    bindings = {}
+    for target in targets:
+        unpack = isinstance(target, (ast.List, ast.Tuple))
+        parts = target.elts if unpack else [target]
+        literal = unpack and isinstance(value, (ast.Tuple, ast.List))
+        if literal and (len(value.elts) != len(parts) or any(isinstance(v, ast.Starred) for v in value.elts)):
+            paths.clear()
+            return
+        for i, part in enumerate(parts):
+            if not isinstance(part, ast.Name):
+                paths.clear()
+                return
+            bindings[part.id] = dependencies_of(value.elts[i]) if literal else dependencies
+    paths.update(bindings)
+
+
+def _scope(request):
+    return (Path(request["workspace"]).resolve() / request["study"], request["study_id"])
+
+
+def _remember_restore(shell, request, name, data, fingerprint):
+    """Remember this binding without keeping a dataset alive or modifying it."""
+    history = getattr(getattr(shell, "history_manager", None), "input_hist_raw", None)
+    if not history:
+        return
+    if not hasattr(shell, "_scpy_restores"):
+        shell._scpy_restores = {}
+    shell._scpy_restores[name] = (
+        weakref.ref(data), len(history), _scope(request), request["key"], fingerprint
+    )
+
+
+def _restores(shell, request):
+    by_execution = {}
+    scope = _scope(request) if request else None
+    restores = getattr(shell, "_scpy_restores", {})
+    for name, (ref, start, study, key, fingerprint) in list(restores.items()):
+        data = ref()
+        if data is None or shell.user_ns.get(name) is not data:
+            del restores[name]
+            continue
+        if study != scope:
+            continue
+        try:
+            unchanged = _fingerprint(data) == fingerprint
+        except (ValueError, TypeError, AttributeError, IndexError):
+            unchanged = False
+        if not unchanged:
+            del restores[name]
+            continue
+        by_execution.setdefault(start, {})[name] = {(key, fingerprint)}
+    return by_execution
+
+
+def assignment_evidence(shell, request=None, names=None):
+    """Return bounded candidate paths for dataset names, never kernel source."""
+    history = getattr(getattr(shell, "history_manager", None), "input_hist_raw", None)
+    if not history:
+        return {}
+    if names is None:
+        names = [name for name, value in shell.user_ns.items()
+                 if not name.startswith("_") and type(value).__name__ == "NDDataset"]
+    if not names:
+        return {}
+    paths, hashes = {}, {}
+    restores = _restores(shell, request)
+    start = len(history)
+    budget = 1_000_000
+    for source in reversed(history[max(1, len(history) - 100):]):
+        if not isinstance(source, str) or len(source) > min(100_000, budget):
+            break
+        budget -= len(source)
+        start -= 1
+    for execution in range(start, len(history)):
+        # Load runs silently between recorded executions. Inject its binding
+        # only from that point onward, never into earlier uses of the same name.
+        paths.update(restores.get(execution, {}))
+        source = history[execution].rstrip("\n")
+        try:
+            tree = ast.parse(source)
+        except (ValueError, SyntaxError, RecursionError):
+            paths.clear()
+            continue
+        hashes[execution] = hashlib.sha256(source.encode()).hexdigest()
+        for statement in tree.body:
+            _follow_statement(statement, execution, paths)
+    cells, origins = {}, {}
+    for name in names:
+        dependencies = paths.get(name, ())
+        steps = sorted(n for n in dependencies if isinstance(n, int))
+        if steps:
+            cells[name] = [{"execution": n, "sha256": hashes[n]} for n in steps]
+            inputs = dict(pair for pair in dependencies if isinstance(pair, tuple))
+            if inputs:
+                origins[name] = inputs
+    return {"paths": cells, "origins": origins}
+
+
+def _confirmed_paths(proposal, selected, current):
+    error = "Cell reference changed. Review the trial again or save without a cell."
+    if (not isinstance(proposal, dict) or set(proposal) != set(selected)
+            or set(current) != set(selected)):
+        raise ValueError(error)
+    identifiers = {}
+    for name, path in current.items():
+        supplied = proposal[name]
+        if not isinstance(supplied, list) or len(supplied) != len(path):
+            raise ValueError(error)
+        for ref, actual in zip(supplied, path):
+            if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
+                    or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", ref["id"])
+                    or type(ref.get("execution")) is not int or ref["execution"] != actual["execution"]
+                    or ref.get("sha256") != actual["sha256"]
+                    or identifiers.setdefault(actual["execution"], ref["id"]) != ref["id"]):
+                raise ValueError(error)
+            actual["id"] = ref["id"]
+    if len(set(identifiers.values())) != len(identifiers):
+        raise ValueError(error)
+    return current
 
 
 def _fingerprint(dataset):
@@ -200,7 +366,7 @@ def _publish(folder, original, record, project, index, scp, trial):
             lock.rmdir()
 
 
-def project_action(namespace, request):
+def project_action(namespace, request, shell=None):
     """Capture a chosen live variable or reload a verified copy under a fresh name."""
     import spectrochempy as scp
 
@@ -242,6 +408,7 @@ def project_action(namespace, request):
             name = f"{base}_{i}"
         if metadata.read_bytes() != original:
             raise ValueError("Study changed during restore. Refresh and retry.")
+        _remember_restore(shell, request, name, data, index["datasets"][key]["fingerprint"])
         namespace[name] = data
         return {"variable": name}
     if request["action"] != "save":
@@ -268,6 +435,31 @@ def project_action(namespace, request):
     if index is None:
         index = {"datasets": {}}
     trial = _trial(request["trial"], index, active) if "trial" in request else None
+    if trial is not None and "cell_paths" in request["trial"]:
+        evidence = assignment_evidence(shell, request, selected)
+        trial["cell_paths"] = _confirmed_paths(
+            request["trial"]["cell_paths"], selected, evidence.get("paths", {})
+        )
+        proposed = request["trial"].get("restored_inputs", {})
+        confirmed = {}
+        for variable, origins in evidence.get("origins", {}).items():
+            for key, fingerprint in origins.items():
+                if key not in trial["inputs"] or trial["inputs"][key] != fingerprint:
+                    continue
+                confirmed.setdefault(variable, {})[key] = fingerprint
+        if proposed != confirmed:
+            raise ValueError("Restored input changed. Review the trial and its inputs again.")
+        if confirmed:
+            trial["restored_inputs"] = confirmed
+            parents = {}
+            for previous in index.get("trials", []):
+                for key, fingerprint in previous["outputs"].items():
+                    if any(inputs.get(key) == fingerprint for inputs in confirmed.values()):
+                        if key in parents:
+                            raise ValueError("Ambiguous parent trial. Check study.json.")
+                        parents[key] = previous["id"]
+            if parents:
+                trial["parent_trials"] = parents
     name = None
     container = project
     if label or len(selected) > 1:

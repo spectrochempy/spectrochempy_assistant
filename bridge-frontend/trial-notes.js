@@ -1,3 +1,16 @@
+export function restoredSummary(trial, fr = false) {
+  return Object.entries(trial.restored_inputs || {}).flatMap(([name,inputs]) =>
+    Object.keys(inputs).map(key => {
+      const parent = trial.parent_trials?.[key];
+      return key + ' → ' + name + (parent ? (fr ? ' · essai ' : ' · trial ') + parent : '');
+    })).join('\n');
+}
+
+export function pathSummary(paths) {
+  return Object.entries(paths).map(([name,path]) =>
+    name + ' · ' + path.map(ref => '[' + ref.execution + ']').join(' → ')).join('\n');
+}
+
 // Format an explicit declaration in the study language, independently of the editor.
 export function trialNote(trial, language) {
   const fr = language === 'fr';
@@ -11,6 +24,18 @@ export function trialNote(trial, language) {
     if (value) lines.push('', '**' + name + '**', '', ...value.split(/\r\n?|\n/).map(line => '    ' + line));
   };
   field(fr ? 'Nom' : 'Name', trial.label);
+  field(fr ? 'Entrées restaurées confirmées' : 'Confirmed restored inputs', restoredSummary(trial, fr));
+  if (trial.cell_paths) {
+    const refs = new Map(Object.values(trial.cell_paths).flat().map(ref => [ref.execution,ref]));
+    const lines = [...refs.values()].sort((a,b) => a.execution - b.execution)
+      .map(ref => '[' + ref.execution + '] · ' + ref.id + ' · SHA-256 ' + ref.sha256);
+    field(fr ? 'Cellules associées par le chercheur' : 'Cells linked by researcher',
+      [trial.notebook,pathSummary(trial.cell_paths),...lines].join('\n'));
+  } else if (trial.cell) {
+    const {id,execution,sha256} = trial.cell;
+    field(fr ? 'Cellule associée par le chercheur' : 'Cell linked by researcher',
+      trial.notebook + ' · [' + execution + '] · ' + id + '\nSHA-256 · ' + sha256);
+  }
   const focus = trial.workflow;
   if (focus) field(fr ? 'Étape sélectionnée à la sauvegarde' : 'Focus at save',
     focus.title + ' · ' + focus.step);

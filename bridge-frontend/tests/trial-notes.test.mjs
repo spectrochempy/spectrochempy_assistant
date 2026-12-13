@@ -29,3 +29,29 @@ test('missing focus and undeclared inputs do not become claims in a trial',()=>{
   assert.ok(text.includes('run_001/C'));
   assert.doesNotMatch(text,/Focus at save|Declared inputs|undefined/);
 });
+
+test('the journal distinguishes a researcher link from an inferred origin',()=>{
+  const cell = {execution:7,id:'abc-123',sha256:'f'.repeat(64)};
+  const linked = {...trial,notebook:'study.ipynb',cell};
+  assert.match(trialNote(linked,'fr'),/Cellule associée par le chercheur/);
+  assert.ok(trialNote(linked,'en').includes('study.ipynb · [7] · abc-123'));
+  assert.ok(trialNote(linked,'en').includes(cell.sha256));
+  assert.doesNotMatch(trialNote(trial,'en'),/Cell linked/);
+});
+
+test('paths label each result and record a shared source revision only once',()=>{
+  const ref = n => ({id:'cell-'+n,execution:n,sha256:String(n).repeat(64)});
+  const linked = {...trial,notebook:'study.ipynb',cell_paths:{C:[ref(1),ref(3)],St:[ref(1),ref(4)]}};
+  const text = trialNote(linked,'fr');
+  assert.ok(text.includes('C · [1] → [3]'));
+  assert.ok(text.includes('St · [1] → [4]'));
+  assert.equal(text.split('cell-1').length,2);
+});
+
+test('the journal identifies the originating trial only for restored inputs',()=>{
+  const parent='a'.repeat(32);
+  const record={...trial,restored_inputs:{C:{v001_D:'abc'}},parent_trials:{v001_D:parent}};
+  assert.ok(trialNote(record,'fr').includes('v001_D → C · essai '+parent));
+  assert.ok(trialNote(record,'en').includes('v001_D → C · trial '+parent));
+  assert.doesNotMatch(trialNote(trial,'en'),/Confirmed restored inputs/);
+});

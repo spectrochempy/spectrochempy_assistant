@@ -52,3 +52,78 @@ test('both views can reject malformed Project records without losing the study',
   assert.equal(validProject({...index,datasets:{'run_001/C':null}}),false);
   assert.equal(validProject(null),false);
 });
+
+test('cell links require a unique matching execution, source and all selected names', async () => {
+  const {assignmentCandidate} = await import('../study-project.js');
+  const {createHash} = await import('node:crypto');
+  const code = 'C, St = fit(D) # essai n°1';
+  let source = code + '\n';
+  const ref = {execution:8,sha256:createHash('sha256').update(code).digest('hex')};
+  const last = {C:[ref],St:[ref]};
+  const cell = {type:'code',id:'cell-1',executionCount:8,sharedModel:{getSource:()=>source},
+    outputs:{length:0,get:()=>({type:'error'})}};
+  const cells = {length:1,get:()=>cell};
+  const widget = {content:{model:{cells}}};
+  const candidate = await assignmentCandidate(widget,last);
+  const selection = candidate.select(['C','St']);
+  assert.deepEqual(selection.C,[{id:'cell-1',...ref}]);
+  assert.ok(candidate.select(['C','St']));
+  assert.ok(!candidate.select(['C','D']));
+  assert.ok(!candidate.select([]));
+  assert.ok(candidate.unchanged(selection));
+  source += '# edited';
+  assert.ok(!candidate.unchanged(selection));
+  assert.equal(await assignmentCandidate(widget,last),null);
+  source = code;
+  cells.length = 2;
+  assert.equal(await assignmentCandidate(widget,last),null);
+  cells.length = 1;
+  cell.outputs.length = 1;
+  assert.equal(await assignmentCandidate(widget,last),null);
+  cell.outputs.length = 0;
+  cell.executionCount = 9;
+  assert.equal(await assignmentCandidate(widget,last),null);
+  assert.equal(await assignmentCandidate(widget,null),null);
+});
+
+test('a revised upstream cell invalidates the path even with an unchanged output',async()=>{
+  const {assignmentCandidate} = await import('../study-project.js');
+  const {createHash} = await import('node:crypto');
+  const sources = ['X = read()', 'Y = normalize(X)'];
+  const refs = sources.map((code,i)=>({execution:i+1,sha256:createHash('sha256').update(code).digest('hex')}));
+  const models = sources.map((_,i)=>({id:'c'+i,type:'code',executionCount:i+1,
+    outputs:{length:0},sharedModel:{getSource:()=>sources[i]}})).reverse();
+  const widget={content:{model:{cells:{length:2,get:i=>models[i]}}}};
+  const candidate=await assignmentCandidate(widget,{Y:refs});
+  const selection=candidate.select(['Y']);
+  assert.deepEqual(selection.Y.map(ref=>ref.id),['c0','c1']);
+  assert.ok(candidate.unchanged(selection));
+  sources[0]='X = other()';
+  assert.ok(!candidate.unchanged(selection));
+  assert.equal(await assignmentCandidate(widget,{Y:refs}),null);
+});
+
+test('after restart the source distinguishes two cells with the same count',async()=>{
+  const {assignmentCandidate} = await import('../study-project.js');
+  const {createHash} = await import('node:crypto');
+  const sources = ['X = old()', 'X = restored_v001_X.copy()'];
+  const paths = {X:[{execution:1,sha256:createHash('sha256').update(sources[1]).digest('hex')}]};
+  const cells = sources.map((_,i)=>({id:'c'+i,type:'code',executionCount:1,
+    outputs:{length:0},sharedModel:{getSource:()=>sources[i]}}));
+  const widget={content:{model:{cells:{length:2,get:i=>cells[i]}}}};
+  const candidate=await assignmentCandidate(widget,paths);
+  const selection=candidate.select(['X']);
+  assert.equal(selection.X[0].id,'c1');
+  sources[0]=sources[1];
+  assert.ok(!candidate.unchanged(selection));
+  assert.equal(await assignmentCandidate(widget,paths),null);
+});
+
+test('restore suggestions require selected paths, exact project keys and matching fingerprints',async()=>{
+  const {restoredInputs} = await import('../study-project.js');
+  const origins={Y:{v001_X:'a',v002_X:'b'},Z:{v003_X:'a'}};
+  const datasets={v001_X:{fingerprint:'a'},v002_X:{fingerprint:'c'},v003_X:{fingerprint:'a'}};
+  assert.deepEqual(restoredInputs({Y:[]},origins,datasets),{Y:{v001_X:'a'}});
+  assert.deepEqual(restoredInputs({Y:[]},origins,datasets,[]),{});
+  assert.deepEqual(restoredInputs(null,origins,datasets),{});
+});

@@ -1,12 +1,52 @@
 """Run native integration checks in a scientific environment with unittest."""
 
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from scpy_installer.study_files import create_study_files
+from scpy_installer.study_project import assignment_evidence
 from scpy_installer.study_project import project_action
+
+
+def assignment_paths(shell, names=None):
+    return assignment_evidence(shell, names=names).get("paths", {})
+
+
+def shell_with(*inputs):
+    return SimpleNamespace(history_manager=SimpleNamespace(input_hist_raw=["", *inputs]))
+
+
+class CellEvidenceTests(unittest.TestCase):
+    def test_follow_fit_and_rebindings_in_execution_order(self):
+        shell = shell_with("raw = read()", "X = raw.copy()", "model = MCRALS()",
+                           "model.fit(X)", "C = model.C", "X = different()",
+                           "St = model.St", "C2 = C / X", "print(C)")
+        paths = assignment_paths(shell, ["C", "St", "C2", "missing"])
+        self.assertEqual({name: [r["execution"] for r in path] for name, path in paths.items()},
+                         {"C": [1, 2, 3, 4, 5], "St": [1, 2, 3, 4, 7], "C2": [1, 2, 3, 4, 5, 6, 8]})
+
+    def test_simultaneous_swap_reads_both_previous_bindings(self):
+        for swap in ("A, B = B, A", "[A, B] = [B, A]"):
+            paths = assignment_paths(shell_with("A = read()", "B = other()", swap), ["A", "B"])
+            self.assertEqual([r["execution"] for r in paths["A"]], [2, 3])
+            self.assertEqual([r["execution"] for r in paths["B"]], [1, 3])
+
+    def test_same_cell_and_repeated_assignment(self):
+        source = "C, St = fit(X)  # essai n°1"
+        paths = assignment_paths(shell_with("X = read()", "X = X.copy(); X = X / 2", source + "\n"), ["C", "St"])
+        self.assertEqual(paths["C"], paths["St"])
+        self.assertEqual([r["execution"] for r in paths["C"]], [1, 2, 3])
+        self.assertEqual(paths["C"][-1]["sha256"], hashlib.sha256(source.encode()).hexdigest())
+
+    def test_unsupported_changes_do_not_reuse_stale_assignments(self):
+        for latest in ("if False: X = D", "%magic", "X[0] = 4", "X = ", "del X", "X += 1", "exec(code)"):
+            self.assertEqual(assignment_paths(shell_with("X = D", latest), ["X"]), {})
+        self.assertEqual(assignment_paths(None), {})
+        self.assertEqual(assignment_paths(shell_with("X = D", *(["pass"] * 100)), ["X"]), {})
 
 
 class StudyProjectTests(unittest.TestCase):
@@ -35,6 +75,87 @@ class StudyProjectTests(unittest.TestCase):
 
     def capture(self, **kwargs):
         return project_action({"X": self.data}, {**self.request, **kwargs})["project"]
+
+    def restored_trial(self):
+        first = self.capture(trial={})
+        # Same values under a second key must not imply the same parent.
+        second = self.capture(trial={}, revision=first["sha256"])
+        shell = shell_with("earlier = restored_v001_X")
+        shell.user_ns = {}
+        request = {**self.request, "revision": second["sha256"]}
+        restore = dict(request, action="restore", key="v001_X")
+        name = project_action(shell.user_ns, restore, shell)["variable"]
+        shell.history_manager.input_hist_raw.extend([f"Y = {name}.copy()", "Z = Y.copy()"])
+        shell.user_ns["Z"] = shell.user_ns[name].copy(deep=True)
+        evidence = assignment_evidence(shell, request, ["Z", "earlier"])
+        self.assertEqual(evidence["origins"], {"Z": {"v001_X": second["datasets"]["v001_X"]["fingerprint"]}})
+        refs = [dict(ref, id=f"cell-{i}") for i, ref in enumerate(evidence["paths"]["Z"])]
+        trial = dict(inputs=["v001_X"], cell_paths={"Z": refs}, restored_inputs=evidence["origins"])
+        request.update(variable="Z", identity=str(id(shell.user_ns["Z"])), trial=trial)
+        return shell, request, name
+
+    def test_distinct_inputs_saved_per_output_in_parallel_assignment(self):
+        shell, request, first = self.restored_trial()
+        namespace = shell.user_ns
+        second = project_action(namespace, dict(request, action="restore", key="v002_X"), shell)["variable"]
+        shell.history_manager.input_hist_raw.append(f"A, B = {first}.copy(), {second}.copy()")
+        namespace.update(A=namespace[first].copy(deep=True), B=namespace[second].copy(deep=True))
+        evidence = assignment_evidence(shell, request, ["A", "B"])
+        self.assertEqual({name: list(inputs) for name, inputs in evidence["origins"].items()},
+                         {"A": ["v001_X"], "B": ["v002_X"]})
+        refs = {name: [dict(path[0], id="pair")] for name, path in evidence["paths"].items()}
+        request["variables"] = [dict(variable=n, identity=str(id(namespace[n]))) for n in ("A", "B")]
+        request["trial"] = dict(inputs=["v001_X", "v002_X"], cell_paths=refs, restored_inputs=evidence["origins"])
+        result = project_action(namespace, request, shell)["project"]
+        first_trial, second_trial, child = result["trials"]
+        self.assertEqual(child["restored_inputs"], {"A": first_trial["outputs"], "B": second_trial["outputs"]})
+
+    def test_trial_links_only_the_restored_revision(self):
+        shell, request, name = self.restored_trial()
+        result = project_action(shell.user_ns, request, shell)["project"]
+        first, second, child = result["trials"]
+        self.assertEqual(child["parent_trials"], {"v001_X": first["id"]})
+        self.assertEqual(child["restored_inputs"]["Z"], first["outputs"])
+        self.assertNotEqual(first["id"], second["id"])
+        reopened = json.loads(self.metadata.read_text(encoding="utf-8"))
+        self.assertEqual(reopened["project"]["trials"][-1], child)
+
+    def test_restore_bound_to_session_study_and_object(self):
+        shell, request, name = self.restored_trial()
+        for other in ({"study_id": "different"}, {"workspace": self.folder}):
+            self.assertFalse(assignment_evidence(shell, {**request, **other}, ["Z"])["origins"])
+        fresh = shell_with(*shell.history_manager.input_hist_raw[1:])
+        self.assertFalse(assignment_evidence(fresh, request, ["Z"])["origins"])
+        original = shell.user_ns[name]
+        shell.user_ns[name] = original.copy(deep=True)
+        with self.assertRaisesRegex(ValueError, "Restored input changed"):
+            project_action(shell.user_ns, request, shell)
+
+    def test_changed_restore_rejected_and_declining_input_keeps_cell_links(self):
+        shell, request, name = self.restored_trial()
+        before = self.metadata.read_bytes()
+        shell.user_ns[name].data[0] = 100
+        with self.assertRaisesRegex(ValueError, "Restored input changed"):
+            project_action(shell.user_ns, request, shell)
+        self.assertEqual(self.metadata.read_bytes(), before)
+        request["trial"].update(inputs=[], restored_inputs={})
+        child = project_action(shell.user_ns, request, shell)["project"]["trials"][-1]
+        self.assertNotIn("parent_trials", child)
+        self.assertNotIn("restored_inputs", child)
+        self.assertIn("Z", child["cell_paths"])
+
+    def test_link_rechecked_at_publish_and_source_never_copied(self):
+        shell = shell_with("D = read()", "X = compute(D, secret)", "print(X)")
+        refs = [dict(ref, id=f"cell-{i}") for i, ref in enumerate(assignment_paths(shell, ["X"])["X"])]
+        request = {**self.request, "trial": {"cell_paths": {"X": [{**r, "source": "secret"} for r in refs]}}}
+        for stale in (None, shell_with("D = other()", "X = compute(D, secret)"),
+                      shell_with("D = read()", "X = compute(D, secret)", "X = other()")):
+            with self.assertRaisesRegex(ValueError, "Cell reference changed"):
+                project_action({"X": self.data}, request, stale)
+            self.assertEqual(self.metadata.read_bytes(), self.original)
+        result = project_action({"X": self.data}, request, shell)
+        self.assertEqual(result["project"]["trials"][0]["cell_paths"], {"X": refs})
+        self.assertNotIn("secret", self.metadata.read_text(encoding="utf-8"))
 
     def test_round_trip_with_two_revisions_and_fresh_namespace(self):
         parent = self.scp.Project(name="Original")

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="00c1fcbaba05e695951287bea32343be4344f2cebf97eaa0549e2937878079a0">
+<meta name="scpy-help-source-sha256" content="952361a052493bd5ae644a0c633b9fab652b623838c0ba0a003e72acade528cc">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -96,10 +96,53 @@ time. It does not establish which calculation produced the data.</p>
 same environment. The project is optional. Only load studies you trust.</p>
 <p>Select <strong>Record a trial</strong> to keep a record of this save. You can identify
 previously saved inputs, describe the parameters and record an observation.
-These declarations are stored in the study&#39;s <code>study.json</code>. To review an entry,
+These declarations are stored in the study&#39;s <code>study.json</code>.</p>
+<p><strong>Link cells to this trial</strong> offers a possible processing history for each
+selected dataset. For example, <code>C · [2] → [4] → [7]</code> lists three executions
+that may have contributed to <code>C</code>. The order follows the kernel, even if you
+rearranged the notebook. A later plot or an unrelated assignment is skipped.</p>
+<p>The Assistant examines up to 100 recent IPython inputs in the current session.
+It follows direct Python assignments and calls such as <code>model.fit(X)</code> before
+<code>C = model.C</code>. A new assignment replaces the previous binding for subsequent
+uses. Each proposed execution must match one open notebook cell by number
+and code hash, with no displayed error. If a required cell was edited, removed
+or re-executed, the link may be unavailable. Saving without links still works.</p>
+<p>When you use <strong>Load</strong> to restore a Project dataset and use it in a calculation,
+the input list shows which outputs may depend on it. Selecting <strong>Link cells to
+this trial</strong> also selects those inputs. Uncheck any you want to exclude.
+Manual input choices remain available. For example, after a kernel restart,
+load <code>run_001/St</code>, calculate <code>corrected = restored_run_001_St.copy()</code> in a new
+cell and save <code>corrected</code> as a trial. The trial can refer back to the exact
+saved key and the trial that produced it, even if a different run saved
+identical values.</p>
+<p>The link requires a restore in the current kernel and the same study. The
+Assistant checks that the original restored variable still points to the same
+dataset with the same fingerprint. A new kernel needs a fresh <strong>Load</strong>.
+Previously confirmed links remain in the study.</p>
+<p>Review the list before accepting. The history can be incomplete, especially
+with restored variables, branching, aliases, in-place changes or custom functions.
+A link records the researcher&#39;s choice, without certifying a successful run.
+The study stores each output&#39;s ordered cell IDs, execution numbers and SHA-256
+digests of the code without trailing line feeds. No source code is copied.
+If a linked cell changes during review, reopen the dialog and check again.</p>
+<p>To review an entry,
 choose <strong>View trial…</strong> under <strong>Project</strong> or the trial name under its workflow
 method. <strong>Add to study notes</strong> appends the reviewed entry in the live editor.
 JupyterLab autosave applies.</p>
+<h2>Explore trial history</h2>
+<p>After recording a trial, open <strong>Project → Trial history…</strong>. Read the arrows
+from left to right. A saved input can lead to several trials, and one trial
+can combine results from several earlier trials. Numbers follow the order in
+which trials were recorded. A solid line marks a restored input confirmed
+during the save. A dashed line marks a manually declared input. Neither
+establishes scientific validity.</p>
+<p>Select a trial to see its parameters, observations and saved results. Select
+an input or a later trial in the details to follow a branch. If a link cannot
+be verified against the Project index, the graph reports the missing link.
+Browsing the graph does not run code or save changes.</p>
+<p>Choose <strong>Load</strong> beside a result to restore a verified copy in the study
+notebook. Run a new calculation and record another trial to explore a different
+branch. The earlier trial stays intact.</p>
 <h2>Use an external agent</h2>
 <p>In Desktop, open <strong>Settings → External agents</strong> to copy the local MCP
 configuration. Add it to the agent you use and ask that client to open a study.
