@@ -104,6 +104,9 @@ def test_independent_wheel_has_dependencies_cli_resources_and_no_configurator(tm
         metadata = archive.read(next(n for n in names if n.endswith("/METADATA"))).decode()
         assert "Requires-Dist: spectrochempy" in metadata
         assert "Requires-Dist: jupyterlab>=4.6,<4.7" in metadata
+        assert 'Requires-Dist: mcp>=1.30,<2; extra == "mcp"' in metadata
+        assert "scpy_installer_save_bridge/jupyter_notebook_agent.py" in names
+        assert "scpy_installer_save_bridge/standalone_agent.py" in names
         assert "Provides-Extra: ai" not in metadata
         assert "jupyter-ai" not in metadata
         assert any(n.endswith("/entry_points.txt") for n in names)
@@ -140,3 +143,68 @@ print(json.dumps(item))
 """, str(project)], check=True, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert json.loads(result.stdout)["folder"] == "studies/installed-wheel"
     assert (project / "workspace/skills/spectrochempy-notebooks/SKILL.md").is_file()
+
+
+def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
+    import asyncio
+    import hmac
+
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay
+    from scpy_installer.standalone_agent import SavedProjectConnection, ProjectAgent, project_directory, write_record
+
+    workspace = initialize_project(tmp_path / "project")
+    service = StudyService(workspace)
+    service.create({"title": "First"})
+    service.create({"title": "Second"})
+    config = project_directory(workspace.parent)
+    record = config / "mcp-access.json"
+    relay = ProjectAgent(workspace.parent, config, NotebookRelay(workspace, lambda: {}))
+    generation, body = "generation", b"{}"
+    def proof(token):
+        return "Bearer " + hmac.new(token.encode(), generation.encode() + body, "sha256").hexdigest()
+    assert relay.authenticate(proof("first"), generation, body) is None
+    write_record(record, {"token": "first"})
+    grant = relay.authenticate(proof("first"), generation, body)
+    def dispatch(request, grant):
+        return asyncio.run(relay.dispatch(request, grant))
+    first = dispatch({"action": "open_study", "study": "First"}, grant)
+    second = dispatch({"action": "open_study", "study": "Second"}, grant)
+    assert first["study_handle"] != second["study_handle"]
+    request = {"action": "get_study_context", "handle": first["study_handle"]}
+    assert (dispatch(request, grant))["study"] == "studies/first"
+    with pytest.raises(ValueError, match="explicit edit permission"):
+        dispatch({**request, "action": "save_notebook"}, grant)
+    with pytest.raises(ValueError, match="explicit execute permission"):
+        dispatch({**request, "action": "execute_cell"}, grant)
+    assert (dispatch({**request, "action": "read_open_notebook"}, grant))["status"] == "notebook_unbound"
+    write_record(record, {"token": "second", "edit": True})
+    assert relay.authenticate(proof("first"), generation, body) is None
+    renewed = relay.authenticate(proof("second"), generation, body)
+    with pytest.raises(ValueError, match="handle expired"):
+        dispatch(request, renewed)
+    saved = SavedProjectConnection(config)
+    assert saved.connect()["mode"] == "saved"
+    item = saved.request("open_study", study="First")
+    assert saved.request("get_study_context", handle=item["study_handle"])["study"] == "studies/first"
+    assert saved.request("get_agent_capabilities", handle=item["study_handle"])["live_notebook"] is False
+    record.unlink()
+    with pytest.raises(RuntimeError, match="Enable local MCP"):
+        saved.request("get_study_context", handle=item["study_handle"])
+
+
+def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay
+
+    relay = NotebookRelay(tmp_path, lambda: {"token": "generation"})
+    binding = SimpleNamespace(identity="study-id")
+    notebook = "studies/first/first.ipynb"
+    grant = {"token": "generation"}
+    target = (binding.identity, notebook, grant["token"])
+    relay.browsers.update({object(): target, object(): target})
+    assert relay.shared_status(binding, notebook, grant) == "ambiguous"
+    assert asyncio.run(relay.request(binding, notebook, {}, grant))["status"] == "notebook_ambiguous"
+    relay.browsers.clear()
+    assert relay.shared_status(binding, notebook, grant) == "unshared"
+    assert asyncio.run(relay.request(binding, notebook, {}, grant))["status"] == "notebook_unbound"

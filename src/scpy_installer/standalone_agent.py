@@ -1,0 +1,296 @@
+"""A project-scoped local MCP relay for the independent JupyterLab extension."""
+
+import hmac
+import json
+import os
+import secrets
+from http.client import HTTPConnection, HTTPException
+from pathlib import Path
+from uuid import uuid4
+
+from jupyter_server.utils import url_path_join
+from tornado import web
+from tornado.httpserver import HTTPServer
+from tornado.netutil import bind_sockets
+
+from .assistant_service import StudyService
+from .external_agent import StudyContext
+from .standalone import MARKER
+
+
+def project_directory(project):
+    project = Path(project).resolve()
+    service = StudyService(project / "workspace")
+    service._root()
+    if not (project / MARKER).is_file() or (project / ".spectrochempy-workspace.json").exists():
+        raise ValueError("Choose an independent Assistant project.")
+    config = project / "config"
+    if config.is_symlink() or not config.is_dir():
+        raise ValueError("The project configuration directory must be local and unlinked.")
+    return config
+
+
+def private_record(path):
+    if path.is_symlink() or not path.is_file() or (os.name == "posix" and path.stat().st_mode & 0o077):
+        raise ValueError("The project MCP record is missing or has unsafe permissions.")
+    with path.open(encoding="utf-8") as file:
+        record = json.loads(file.read(4096))
+    if not isinstance(record, dict):
+        raise ValueError("Invalid project MCP record.")
+    return record
+
+
+def write_record(path, value):
+    temporary = path.with_name("." + path.name + "-" + uuid4().hex)
+    try:
+        with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
+            json.dump(value, file)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+class ProjectAgent:
+    def __init__(self, project, config, notebook_relay=None):
+        self.workspace = project / "workspace"
+        self.config = config
+        self.handles = {}
+        self.notebook_relay = notebook_relay
+        self.token = None
+
+    def authenticate(self, authorization, generation, body):
+        try:
+            grant = private_record(self.config / "mcp-access.json")
+            token = grant["token"]
+            if not isinstance(token, str):
+                raise ValueError("Invalid project MCP grant.")
+        except (OSError, KeyError, ValueError):
+            grant = {}
+            token = None
+        if token != self.token:
+            self.handles.clear()
+            self.token = token
+        if not token:
+            return None
+        expected = hmac.new(token.encode(), generation.encode() + body, "sha256").hexdigest()
+        return grant if hmac.compare_digest(authorization.encode(), ("Bearer " + expected).encode()) else None
+
+    def capabilities(self, grant, binding=None, notebook=None):
+        relay = self.notebook_relay
+        result = {"saved_context": True, "live_notebook": relay is not None,
+                  "edit": bool(relay and grant.get("edit") is True),
+                  "execute": bool(relay and grant.get("execute") is True)}
+        if binding:
+            result["document"] = relay.shared_status(binding, notebook, grant) if relay else "unavailable"
+        return result
+
+    def dispatch_saved(self, request, grant):
+        if not isinstance(request, dict):
+            raise ValueError("Invalid MCP request.")
+        action = request.get("action")
+        if action == "connect":
+            return {"status": "connected", "workspace_selected": True,
+                    "mode": "jupyterlab" if self.notebook_relay else "saved",
+                    "live_notebook": self.notebook_relay is not None}
+        if action == "get_agent_capabilities" and request.get("handle") is None:
+            return self.capabilities(grant)
+        if action in ("list_studies", "open_study"):
+            service = StudyService(self.workspace)
+            service._root()
+            studies = []
+            for folder in sorted((self.workspace / "studies").iterdir()):
+                try:
+                    study = service._item(folder)
+                    binding = StudyContext(self.workspace, study["folder"])
+                except (ValueError, OSError):
+                    continue
+                studies.append({**study, "study_id": binding.identity, "name": folder.name})
+            if action == "list_studies":
+                return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")} for study in studies]}
+            query = request.get("study")
+            selector = request.get("selector", "auto")
+            if not isinstance(query, str) or selector not in ("auto", "id", "title"):
+                raise ValueError("Provide the study title or ID.")
+            query = query.strip()
+            matches = [item for item in studies if
+                       (selector != "title" and query in (item["study_id"], item["name"]))
+                       or (selector != "id" and query.casefold() == item["title"].casefold())]
+            if len(matches) != 1:
+                raise ValueError("Choose one exact study ID from list_studies.")
+            item = matches[0]
+            binding = StudyContext(self.workspace, item["folder"], item["study_id"])
+            if len(self.handles) >= 512:
+                self.handles.pop(next(iter(self.handles)))
+            handle = uuid4().hex
+            self.handles[handle] = (binding, item["notebook"])
+            return {**binding.notebook_target(), "title": item["title"], "study_handle": handle}
+        binding, notebook = self.study_binding(request)
+        handle = request["handle"]
+        if action == "get_agent_capabilities":
+            return self.capabilities(grant, binding, notebook)
+        if action == "get_study_context":
+            return {**binding.snapshot(), "study_handle": handle}
+        if action == "read_study_notes":
+            return {**binding.read_notes(request.get("offset", 0)), "study_handle": handle}
+        if action == "preview_study_workflow":
+            return {**binding.preview_workflow(request.get("expected_context_revision"), request.get("guides")),
+                    "study_handle": handle}
+        raise ValueError("This MCP operation is unavailable in the independent extension.")
+
+    def study_binding(self, request):
+        handle = request.get("handle")
+        if not isinstance(handle, str) or handle not in self.handles:
+            raise ValueError("The study handle expired. Use open_study again.")
+        binding, notebook = self.handles[handle]
+        if binding.notebook_target()["notebook"] != notebook:
+            raise ValueError("The study notebook changed. Use open_study again.")
+        return binding, notebook
+
+    async def dispatch(self, request, grant):
+        if not isinstance(request, dict):
+            raise ValueError("Invalid MCP request.")
+        action = request.get("action")
+        edit = ("insert_cell", "update_cell", "delete_cell", "save_notebook")
+        live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel",
+                "read_open_notebook", "read_notebook_cell")
+        if action not in live:
+            return self.dispatch_saved(request, grant)
+        binding, notebook = self.study_binding(request)
+        right = "edit" if action in edit else "execute" if action == "execute_cell" else None
+        if right and grant.get(right) is not True:
+            raise ValueError(f"This operation requires explicit {right} permission for the project.")
+        if not self.notebook_relay:
+            return {"status": "live_notebook_unavailable"}
+        return await self.notebook_relay.request(binding, notebook, request, grant)
+
+
+class LocalAgentHandler(web.RequestHandler):
+    def initialize(self, relay, port, generation):
+        self.relay = relay
+        self.port = port
+        self.generation = generation
+
+    async def post(self):
+        self.set_header("Cache-Control", "no-store")
+        grant = None
+        if self.request.host == f"127.0.0.1:{self.port}" and not self.request.headers.get("Origin"):
+            grant = self.relay.authenticate(self.request.headers.get("Authorization", ""), self.generation, self.request.body)
+        if grant is None:
+            self.set_status(403)
+            self.finish({"error": "Project MCP access is disabled or was revoked."})
+            return
+        try:
+            request = json.loads(self.request.body)
+            self.finish({"result": await self.relay.dispatch(request, grant)})
+        except ValueError as exc:
+            self.finish({"error": str(exc)})
+        except OSError:
+            self.finish({"error": "The project is unavailable. Reopen it in JupyterLab."})
+
+
+def start_project_agent(serverapp):
+    workspace = Path(serverapp.root_dir).resolve()
+    if not (workspace.parent / MARKER).is_file() or serverapp.ip not in ("127.0.0.1", "localhost", "::1"):
+        return
+    try:
+        config = project_directory(workspace.parent)
+    except ValueError:
+        return
+    if workspace != config.parent / "workspace":
+        return
+    from .jupyter_notebook_agent import NotebookRelay, NotebookRelaySocket
+
+    notebook_relay = NotebookRelay(workspace, lambda: private_record(config / "mcp-access.json"))
+    relay = ProjectAgent(workspace.parent, config, notebook_relay)
+    application = serverapp.web_app
+    socket_path = url_path_join(application.settings["base_url"], "scpy-assistant", "agent-notebook")
+    generation = secrets.token_hex(32)
+    sockets = []
+    try:
+        sockets = bind_sockets(0, address="127.0.0.1")
+        port = sockets[0].getsockname()[1]
+        listener = HTTPServer(web.Application([
+            (r"/assistant", LocalAgentHandler, {"relay": relay, "port": port, "generation": generation}),
+        ]), max_body_size=300000)
+        write_record(config / "mcp-endpoint.json", {"port": port, "generation": generation})
+        listener.add_sockets(sockets)
+    except OSError:
+        for sock in sockets:
+            sock.close()
+        serverapp.log.warning("Assistant could not initialize local MCP. Studies remain available in JupyterLab.")
+        return
+    application.settings["scpy_notebook_relay"] = notebook_relay
+    application.add_handlers(".*$", [(socket_path, NotebookRelaySocket)])
+
+
+class ProjectConnection:
+    def __init__(self, config):
+        self.config = config
+        self.token = None
+
+    def connect(self):
+        return self.request("connect")
+
+    def request(self, action, **arguments):
+        try:
+            info = private_record(self.config / "mcp-endpoint.json")
+            port, generation = info["port"], info["generation"]
+            if self.token is None:
+                self.token = private_record(self.config / "mcp-access.json")["token"]
+            if type(port) is not int or not 1 <= port <= 65535 or not isinstance(self.token, str) or not isinstance(generation, str):
+                raise ValueError("Invalid endpoint.")
+            body = json.dumps({"action": action, **arguments}).encode()
+            proof = hmac.new(self.token.encode(), generation.encode() + body, "sha256").hexdigest()
+            connection = HTTPConnection("127.0.0.1", port, timeout=110)
+            try:
+                connection.request("POST", "/assistant", body,
+                                   {"Authorization": "Bearer " + proof, "Content-Type": "application/json"})
+                response = connection.getresponse()
+                result = json.loads(response.read(2_000_000))
+            finally:
+                connection.close()
+        except (OSError, HTTPException, ValueError, KeyError) as exc:
+            raise RuntimeError("Start local JupyterLab in the project workspace and enable MCP access.") from exc
+        if "error" in result:
+            raise RuntimeError(result["error"])
+        return result["result"]
+
+
+
+class SavedProjectConnection:
+    """Expose the saved study service directly, without opening JupyterLab."""
+
+    def __init__(self, config):
+        self.config = config
+        self.service = ProjectAgent(config.parent, config)
+        self.token = None
+
+    def connect(self):
+        return self.request("connect")
+
+    def request(self, action, **arguments):
+        try:
+            grant = private_record(self.config / "mcp-access.json")
+            token = grant["token"]
+            if not isinstance(token, str):
+                raise ValueError("Invalid local grant.")
+        except (OSError, KeyError, ValueError):
+            raise RuntimeError("Enable local MCP access for the project.") from None
+        if self.token is None:
+            self.token = token
+        if not hmac.compare_digest(token.encode(), self.token.encode()):
+            raise RuntimeError("Project MCP access was revoked. Restart the client.")
+        return self.service.dispatch_saved({"action": action, **arguments}, grant)
+
+def run_mcp_command(project, operation, *, edit=False, execute=False, saved_only=False):
+    config = project_directory(project)
+    if operation == "enable":
+        write_record(config / "mcp-access.json", {"token": secrets.token_hex(32), "edit": edit, "execute": execute})
+        print("Enabled local MCP access for this project.")
+    elif operation == "revoke":
+        (config / "mcp-access.json").unlink(missing_ok=True)
+        print("Revoked local MCP access for this project.")
+    else:
+        from .connected_agent import serve_connection
+        connection = SavedProjectConnection(config) if saved_only else ProjectConnection(config)
+        serve_connection(connection, desktop=False, live=not saved_only)

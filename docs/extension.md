@@ -86,12 +86,60 @@ If the panel is absent, check `jupyter labextension list` and
 `jupyter server extension list` using the server environment, then create a new
 Desktop session. A kernel restart alone cannot load a newly installed frontend.
 
-## Study context and external agents
+## Study context and local MCP
 
-Select the study source and activate guide steps in the Assistant panel. Use
-**Copy study context** to paste those choices into an external agent, or keep
-working directly in JupyterLab. The local MCP connection is configured through
-Assistant Desktop and requires that application.
+You can work without an agent, or use **Copy study context** to share the saved
+source and guide choices manually. For MCP, install the optional dependencies
+in the environment running JupyterLab:
+
+```sh
+python -m pip install '/path/to/spectrochempy_assistant_lab-VERSION-py3-none-any.whl[mcp]'
+spectrochempy-assistant-project mcp enable /path/to/project
+```
+
+Connect a stdio client using the installed command's absolute path. In Codex,
+place this entry in its MCP configuration:
+
+```toml
+[mcp_servers.spectrochempy_assistant]
+command = "/path/to/environment/bin/spectrochempy-assistant-project"
+args = ["mcp", "serve", "/path/to/project"]
+tool_timeout_sec = 120
+```
+
+For saved studies only, add `"--saved-only"` to the end of the command
+arguments. That mode reads the project and previews proposals without a
+JupyterLab server or a graphical editor. The same project grant controls
+both modes. Call `get_agent_capabilities` to see which operations are available
+and whether a notebook for a specific study handle is shared.
+
+For live notebooks, open the project's `workspace` directory in local
+JupyterLab. The agent can
+list studies, select one by ID, inspect the saved context and notes, or preview
+a revised workflow. To expose the live notebook, select it in JupyterLab and
+run **Share this study notebook with the local agent** from the command palette.
+The agent continues to target that document when you change tabs. Use **Stop
+sharing this notebook with the local agent** to detach the document. Closing
+the document or reloading the browser also ends sharing.
+
+Reading is the default. To grant editing and saving, enable again with
+`--edit`. To allow Python execution with the notebook kernel's permissions,
+enable with `--execute`. Both flags can be combined. Enabling again rotates
+the grant. Restart the MCP client and share the notebook again after changing
+permissions. Delete requests still require confirmation in JupyterLab.
+
+```sh
+spectrochempy-assistant-project mcp revoke /path/to/project
+```
+
+Revocation blocks subsequent calls. It cannot undo completed operations or
+stop a computation already accepted by the kernel. A restarted server
+requires opening the study again to obtain a new handle. One local Jupyter
+server per project is supported. Use one browser view per shared notebook.
+If two views share the same target, live calls refuse to select one. The relay
+supports loopback JupyterLab only. Remote sessions and forwarded access are
+outside this workflow. The focus is returned when the installed panel can
+save it.
 
 Existing projects keep their notebook, data links, study notes, conversations
 and configuration files when the extension is upgraded.

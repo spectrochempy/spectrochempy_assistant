@@ -6,9 +6,9 @@ import os
 import stat
 from pathlib import Path
 
-from scpy_installer.active_context import ActiveContextService, encode_saved_context
-from scpy_installer.assistant_service import StudyService
-from scpy_installer.guide_service import GuideService
+from .active_context import ActiveContextService, encode_saved_context
+from .assistant_service import StudyService
+from .guide_service import GuideService
 
 
 class StudyContext:

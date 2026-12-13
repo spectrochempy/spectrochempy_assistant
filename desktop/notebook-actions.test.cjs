@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {notebookActions, notebookRequest} = require('./notebook-actions.cjs');
-const {coordinateNotebookSaves} = require('./live-notebook.cjs');
+const {notebookActions, notebookRequest} = require('../editor-adapters/jupyterlab/notebook-actions.cjs');
+const {coordinateNotebookSaves} = require('../editor-adapters/jupyterlab/live-notebook.cjs');
 
 function fixture() {
   const current = {revision: 'initial', attempts: new Map()};

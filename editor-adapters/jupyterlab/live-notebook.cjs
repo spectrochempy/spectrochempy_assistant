@@ -39,11 +39,11 @@ function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null, coord
   return true;
 }
 
-function readNotebook(origin, path, offset, detail = null, studyId = null, operation = null) {
+function readNotebook(origin, path, offset, detail = null, studyId = null, operation = null, application = null, preferredPanel = null) {
   if (window.location.origin !== origin) return {status: 'unavailable'};
-  const lab = window.jupyterapp || window.jupyterlab;
+  const lab = application || window.jupyterapp || window.jupyterlab;
   const panels = lab ? [...lab.shell.widgets('main')].filter(widget =>
-    widget.context?.path === path && widget.content?.model?.cells && !widget.isDisposed) : [];
+    (!preferredPanel || widget === preferredPanel) && widget.context?.path === path && widget.content?.model?.cells && !widget.isDisposed) : [];
   if (!panels.length) return {status: 'notebook_closed', notebook: path};
   const matching = panels.filter(widget => window.scpyDesktopNotebookStudies?.get(widget) === studyId);
   const [panel] = matching;
