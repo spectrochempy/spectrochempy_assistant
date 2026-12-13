@@ -35,3 +35,12 @@ test('compare one source per trial by metric and preserve sub-rounding differenc
   assert.deepEqual(rows.find(r=>r.label==='R²').values,['0.812346','0.812346']);
   assert.ok(trialNote(example(0.12345671),'en').includes('0.12345671'));
 });
+
+test('phase constants with identical magnitudes retain distinct units',()=>{
+  const phase=units=>({...trial,result_diagnostics:[{...item,method:'phase',
+    metrics:{exptc:{value:0.001,units}}}]});
+  const {rows}=compareTrials({},phase('1/Hz'),phase('1/kHz'));
+  const row=rows.find(r=>r.label==='Exponential time constant');
+  assert.equal(row.different,true);
+  assert.deepEqual(row.values,['0.001 1/Hz','0.001 1/kHz']);
+});

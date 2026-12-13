@@ -46,6 +46,15 @@ test('both views can reject malformed Project records without losing the study',
     path:index.path,sha256:index.sha256,spectrochempy:'1.5',inputs:{},outputs:{'run_001/C':'abc'}};
   assert.ok(validProject(index));
   assert.ok(validProject({...index,trials:[trial]}));
+  const match={output:'run_001/C',variable:'C',fingerprint:'abc',method:'MCRALS',
+    source:'fit',roles:['C'],metrics:{converged:{value:true}}};
+  const saved={...index,trials:[{...trial,result_diagnostics:[match]}]};
+  assert.ok(validProject(saved));
+  for (const change of [{output:'other'},{fingerprint:'old'},{variable:'D'},{roles:null},{metrics:null}]) {
+    assert.equal(validProject({...index,trials:[{...trial,result_diagnostics:[{...match,...change}]}]}),false);
+  }
+  const dataset=index.datasets['run_001/C'];
+  assert.equal(validProject({...saved,datasets:{'run_001/C':{...dataset,fingerprint:'new'}}}),false);
   for (const trials of [{},null,[null],[{id:'x'}],[{...trial,outputs:null}],[{...trial,inputs:[]}]]){
     assert.equal(validProject({...index,trials}),false);
   }

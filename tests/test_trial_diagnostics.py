@@ -126,3 +126,14 @@ class DiagnosticTests(unittest.TestCase):
         proposal, = diagnostic_candidates({"spectrum": output})
         self.assertEqual(proposal["metrics"]["phc0"]["value"], 5.)
         self.assertNotIn("private note", json.dumps(proposal))
+
+        constants = []
+        for axis_unit, time_unit in [("Hz", "ms"), ("kHz", "us")]:
+            spectrum.x = scp.Coord(np.arange(16.), units=axis_unit)
+            phased = spectrum.pk(phc0=5., exptc=scp.Quantity(1, time_unit))
+            match, = diagnostic_candidates({"spectrum": phased})
+            constant = match["metrics"]["exptc"]
+            self.assertAlmostEqual(constant["value"], 0.001)
+            self.assertEqual(constant["units"], str(phased.meta.exptc[0].units))
+            constants.append(constant)
+        self.assertNotEqual(constants[0]["units"], constants[1]["units"])

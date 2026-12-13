@@ -91,3 +91,19 @@ def test_reject_inconsistent_evidence(comparison):
     path.write_text(json.dumps(record), encoding="utf-8")
     with pytest.raises(ValueError, match="disagree"):
         save_decision(root, dict(request, token=project_token(record["project"])))
+
+
+@pytest.mark.parametrize("change", [{"output": "b"}, {"variable": "Y"}, {"fingerprint": "old"}])
+def test_reject_stale_diagnostic(comparison, change):
+    root, path, request = comparison
+    record = json.loads(path.read_bytes())
+    project = record["project"]
+    project["datasets"]["a"]["variable"] = "Xhat"
+    project["trials"][0]["result_diagnostics"] = [
+        {"output": "a", "variable": "Xhat", "fingerprint": "resulta", **change}
+    ]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="Diagnostic"):
+        save_decision(root, dict(request, token=project_token(project)))
+    assert path.read_bytes() == before

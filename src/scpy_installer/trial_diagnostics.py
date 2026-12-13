@@ -79,6 +79,18 @@ def _phase(dataset):
             params = entry["parameters"]
             values = params["scientific_parameters"]
             fields = {k: _metric(values[k]) for k in ("phc0", "phc1", "pivot", "exptc") if k in values}
+            if fields.get("exptc") is not None:
+                # The kernel uses inverse coordinate units. Reading the current
+                # coordinate is unsafe after a later conversion or axis edit.
+                units = "unit unknown"
+                try:
+                    axis = dataset.dims.index(params["resolved_dim"])
+                    stored = dataset.meta.exptc[axis]
+                    if stored.magnitude == values["exptc"] and stored.units is not None:
+                        units = str(stored.units) or units
+                except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                    pass
+                fields["exptc"]["units"] = units
             if fields and params.get("resolved_dim"):
                 fields["axis"] = _metric(params["resolved_dim"])
             return fields
