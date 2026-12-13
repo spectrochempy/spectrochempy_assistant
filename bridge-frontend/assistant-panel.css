@@ -311,3 +311,5 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-step-count {font-weight:400;}
 .scpy-method-history {margin-top:5px;}
 .scpy-matched label {align-items:flex-start;white-space:pre-line;font-size:13px;line-height:1.45;}
+.scpy-cell-context:not(:empty) {padding:8px 0;border-bottom:1px solid var(--jp-border-color2);font-size:12px;}
+.scpy-cell-context button.scpy-quiet {white-space:normal;overflow-wrap:anywhere;line-height:1.35;}

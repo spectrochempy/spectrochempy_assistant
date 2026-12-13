@@ -70,14 +70,14 @@ export function workflowChoices(block, source, targets) {
   const original = source?.steps.length === block.steps.length &&
     block.steps.every((step,i) => step.enabled && step.text === source.steps[i]);
   const numbered = block.target?.startsWith('step-') ||
-    Object.keys(block.progress || {}).some(key => key.startsWith('step-'));
+    [block.progress,block.cell_links].some(map => Object.keys(map || {}).some(key => key.startsWith('step-')));
   if (original && named.length && !numbered) return {original, choices:named};
 
   const choices = block.steps.flatMap((step,i) => step.enabled ? [[`step-${i}`, {label:step.text}]] : []);
   // NMR shortcuts are independent of the editable instructions. Keep each
   // marked shortcut reachable until the researcher clears its status.
   for (const [key, target] of named) {
-    if (key === block.target || block.progress?.[key]) choices.push([key,target]);
+    if (key === block.target || block.progress?.[key] || block.cell_links?.[key]) choices.push([key,target]);
   }
   return {original,choices};
 }
@@ -86,18 +86,19 @@ export function workflowChoices(block, source, targets) {
 export function editSteps(guide, edit) {
   const index = guide.target?.match(/^step-(\d+)$/)?.[1];
   const focused = index === undefined ? null : guide.steps[Number(index)];
-  // An edited instruction is a new task. Unchanged marks follow moves.
+  // Editing resets completion. Explicit bookmarks follow the step until removal.
   const before = guide.steps.map(step => ({step, text:step.text}));
   edit(guide.steps);
-  if (guide.progress) {
+  for (const map of ['progress','cell_links']) {
+    if (!guide[map]) continue;
     const updated = {};
-    for (const [key,mark] of Object.entries(guide.progress)) {
+    for (const [key,mark] of Object.entries(guide[map])) {
       if (!key.startsWith('step-')) { updated[key] = mark; continue; }
       const old = before[Number(key.slice(5))];
       const next = guide.steps.indexOf(old?.step);
-      if (next >= 0 && old.step.text === old.text) updated[`step-${next}`] = mark;
+      if (next >= 0 && (map === 'cell_links' || old.step.text === old.text)) updated[`step-${next}`] = mark;
     }
-    guide.progress = updated;
+    guide[map] = updated;
   }
   if (!focused) return;
   if (focused.enabled && guide.steps.includes(focused)) guide.target = `step-${guide.steps.indexOf(focused)}`;
@@ -148,7 +149,8 @@ export class ActiveGuides {
 
 // Persist the desired plan and source, never kernel objects, identities or outputs.
 export function contextSnapshot(state) {
-  return {guides:state.guides.map(({id,instance,steps,target,progress})=>({id,
+  return {guides:state.guides.map(({id,instance,steps,target,progress,cell_links})=>({id,
+    ...(cell_links && Object.keys(cell_links).length ? {cell_links:structuredClone(cell_links)} : {}),
     ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
     selected_dataset:state.selectedDataset || null};
 }

@@ -28,7 +28,9 @@ or add a custom step.
 
 1. **Plan the analysis.** Open a study and choose **Workflow → + Add method…**.
    Add MCR-ALS and select a step to focus on. Run the analysis in your notebook
-   with three components. Selecting a step does not execute code.
+   with three components. Choose **Link current cell** to bookmark the code
+   or a Markdown note. **Go to cell** and **Show step** take you between them
+   without executing code or using AI.
 2. **Keep related results together.** Choose **Project → + Save datasets…**
    in the study panel. Select the concentration
    profiles and spectra together and name the group “MCR-ALS · 3 components”.
