@@ -266,10 +266,10 @@ export const assistantPlugin = {
       let requested, journal;
       const body = new Widget({node:graphView(index,key => {
         requested = key;
-        historyDialog.resolve(0);
+        historyDialog.reject();
       },{
         language:study.language,
-        note:d => {journal=d; historyDialog.resolve(0);},
+        note:d => {journal=d; historyDialog.reject();},
         save:async values=>{
           if (selected() !== study || study.project !== index || !study.project_token) {
             throw new Error('Refresh the study before saving a decision.');
@@ -280,10 +280,16 @@ export const assistantPlugin = {
           study.project_token = result.project_token;
         }
       })});
+      // The embedded decision form validates its own submit. History navigation
+      // must still close immediately after an incomplete form is discarded.
       const historyDialog = new Dialog({title:'Trial history · ' + study.title,body,
-        buttons:[Dialog.okButton({label:'Close'})]});
+        buttons:[Dialog.cancelButton({label:'Close'})]});
       historyDialog.node.addEventListener('keydown',event=>{
-        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+        if (event.key !== 'Enter') return;
+        // JupyterLab treats Enter on inputs and selects as the default dialog
+        // action. Leave native keyboard selection available inside the form.
+        if (event.target instanceof HTMLSelectElement) event.stopImmediatePropagation();
+        if (event.target instanceof HTMLInputElement) {
           event.stopImmediatePropagation();
           event.preventDefault();
         }
