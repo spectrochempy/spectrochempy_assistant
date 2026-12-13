@@ -9,14 +9,14 @@ if (!workspace || !output || !process.env.SCPY_DESKTOP_PROFILE) throw new Error(
 const marker = 'Unsaved notebook edit ' + Date.now();
 let application;
 
-async function poll(operation, timeout = 150000) {
+async function poll(operation, label, timeout = 150000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const result = await operation();
     if (result) return result;
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error('Application restart trial timed out.');
+  throw new Error('Application restart trial timed out: ' + label);
 }
 
 async function launch() {
@@ -41,14 +41,14 @@ const notebook = "[...(window.jupyterapp || window.jupyterlab).shell.widgets('ma
 
 async function openCard(page) {
   await page.evaluate(() => [...document.querySelectorAll('button.study')].find(button => button.textContent.includes('Desktop trial')).click());
-  await poll(() => labInspect(`Boolean((${notebook})?.content?.model?.cells)`));
+  await poll(() => labInspect(`Boolean((${notebook})?.content?.model?.cells)`), 'notebook open');
 }
 
 async function waitForKernels() {
   // Fixture notebooks are never executed; wait for their newly started kernels
   // before requesting a checkpoint, which correctly rejects startup activity.
-  await poll(() => labInspect("[...(window.jupyterapp||window.jupyterlab).shell.widgets('main')].every(widget => !widget.sessionContext || widget.sessionContext.session?.kernel?.status === 'idle')"));
-  await poll(() => labInspect("fetch('/api/kernels').then(response => response.ok ? response.json() : null).then(kernels => Array.isArray(kernels) && kernels.every(kernel => kernel.execution_state === 'idle' && kernel.last_activity))"));
+  await poll(() => labInspect("[...(window.jupyterapp||window.jupyterlab).shell.widgets('main')].every(widget => !widget.sessionContext || widget.sessionContext.session?.kernel?.status === 'idle')"), 'renderer kernel ready');
+  await poll(() => labInspect("fetch('/api/kernels').then(response => response.ok ? response.json() : null).then(kernels => Array.isArray(kernels) && kernels.every(kernel => kernel.execution_state === 'idle' && kernel.last_activity))"), 'server kernels ready');
 }
 
 async function quit() {
@@ -81,13 +81,13 @@ async function quit() {
 
   page = await launch();
   await page.evaluate(() => document.getElementById('resume').click());
-  await poll(() => labInspect(`(${notebook})?.content?.model?.cells.get(0)?.sharedModel.getSource()===${JSON.stringify(marker)}`));
+  await poll(() => labInspect(`(${notebook})?.content?.model?.cells.get(0)?.sharedModel.getSource()===${JSON.stringify(marker)}`), 'saved notebook visible after restart');
   await waitForKernels();
   const {execFile} = require('node:child_process');
   await new Promise((resolve,reject)=>execFile(process.env.SCPY_DESKTOP_PYTHON,
     ['-c',"import sys; from pathlib import Path; from scpy_installer.restart import apply_change,running_servers,_bridge_request; root=Path(sys.argv[1]); servers=running_servers(root); assert len(servers)==1; assert _bridge_request(servers[0],'capabilities')['desktop']; apply_change(root,lambda:None,servers,save_mode='save',no_browser=True,emit=lambda text:None)",workspace],
     {env:process.env,timeout:180000},error=>error?reject(error):resolve()));
-  await poll(() => labInspect(`(${notebook})?.content?.model?.cells.get(0)?.sharedModel.getSource()===${JSON.stringify(marker)}`));
+  await poll(() => labInspect(`(${notebook})?.content?.model?.cells.get(0)?.sharedModel.getSource()===${JSON.stringify(marker)}`), 'saved notebook visible after restart');
   for (const [file, original] of archived) assert.deepEqual(fs.readFileSync(file), original);
   await quit();
   fs.writeFileSync(path.join(output, 'restart-result.json'), JSON.stringify({

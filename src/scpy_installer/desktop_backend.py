@@ -38,7 +38,7 @@ def workspace_status(root):
 
 
 def open_study(root, name=None, port=None):
-    root, _ = read_installation(root)
+    root, manifest = read_installation(root)
     folder = read_study(root, root / "workspace" / "studies" / name) if name else None
     record = json.loads((folder / "study.json").read_text(encoding="utf-8")) if folder else {}
     servers = running_servers(root)
@@ -53,11 +53,13 @@ def open_study(root, name=None, port=None):
         raise RuntimeError("A unique local JupyterLab connection could not be found. See logs/jupyter.log.")
     server = servers[0]
     try:
-        desktop = _bridge_request(server, "capabilities").get("desktop")
+        capabilities = _bridge_request(server, "capabilities")
     except RuntimeError:
-        desktop = False
-    if not desktop:
+        capabilities = {}
+    if not capabilities.get("desktop"):
         raise DesktopCompatibilityError("This workspace is running without Desktop support. Save your work and close JupyterLab, then reopen the study here. No server or kernel was restarted.")
+    if manifest.get("ai") is True and not capabilities.get("integrated_chat_retired"):
+        raise DesktopCompatibilityError("This workspace is running with the former integrated chat. Save your work and close JupyterLab, then reopen the study to apply the workspace upgrade.")
     if port is not None and server["port"] != port:
         raise RuntimeError("The previous workspace port is unavailable. The server was left running; reopen it from the configurator.")
     notebook = (folder / study_documents(folder, record)["notebook"]).relative_to(root / "workspace").as_posix() if folder else None

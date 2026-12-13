@@ -32,7 +32,7 @@ let state = { root: '', ports: {}, lastStudies: {}, recoveries: {} };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch {}
 if (process.env.SCPY_DESKTOP_WORKSPACE) state.root = process.env.SCPY_DESKTOP_WORKSPACE;
 if (!state.ports || typeof state.ports !== 'object') state.ports = {};
-for (const name of ['lastStudies', 'recentStudies', 'recoveries']) {
+for (const name of ['lastStudies', 'recentStudies', 'recoveries', 'archivedRecoveries']) {
   if (!state[name] || typeof state[name] !== 'object' || Array.isArray(state[name])) state[name] = {};
 }
 const themes = new Set(['system', 'light', 'dark']);
@@ -225,8 +225,7 @@ function showSettings(panel) {
 async function openStudy(name, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
   if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') throw new Error('Choose a study from the list.');
   const root = rootRequired();
-  let recovery = state.recoveries[root];
-  if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
+  if (typeof state.recoveries[root] === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
     const recoveryBackend = agent ? metadataBackend : backend;
     const result = await recoveryForOpen(root, state, recoveryBackend, saveState, async () => {
       if (agent) throw new Error('Open the study in Assistant to confirm draft recovery, then retry from the agent.');
@@ -237,7 +236,6 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
       return choice.response === 0;
     });
     if (result.cancelled) return 'Study opening cancelled. Recovery reference kept.';
-    recovery = result.key;
   }
   const extra = ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
@@ -252,7 +250,6 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
   saveState();
   let lab = sessions.get(root);
   const navigationURL = new URL(connection.url);
-  if (typeof recovery === 'string' && /^[A-Za-z0-9_-]{32}$/.test(recovery)) navigationURL.searchParams.set('scpy-restart', recovery);
   if (!lab) {
     const { LabView } = require(path.join(upstream, 'build/out/main/labview/labview.js'));
     const { SessionConfig } = require(path.join(upstream, 'build/out/main/config/sessionconfig.js'));
@@ -353,9 +350,24 @@ async function stopRoots(roots, refreshHome = true) {
   for (const root of running) {
     if (!(await backend('session-state', root)).running) continue;
     const lab = sessions.get(root);
+    let activeStudy;
+    if (lab && !failedLoads.has(root)) {
+      try {
+        activeStudy = await withTimeout(lab.view.webContents.executeJavaScript(`(() => {
+          const app = window.jupyterapp || window.jupyterlab;
+          return app?.shell.currentWidget?.context?.path?.split('/').slice(0, 2);
+        })()`), 15000, 'The active study could not be recorded. Desktop remains open.');
+      } catch (error) {
+        if (!(await backend('session-state', root)).running) continue;
+        throw error;
+      }
+    }
     const stopped = await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
     forgetAgentStudies(root);
     if (lab) {
+      if (activeStudy?.[0] === 'studies' && /^[A-Za-z0-9_-]+$/.test(activeStudy[1] || '')) {
+        state.lastStudies[root] = activeStudy[1];
+      }
       if (stopped.had_server !== false) state.recoveries[root] = checkpointFromURL(lab.view.webContents.getURL(), state.ports[root]);
       saveState();
       await lab.view.webContents.session.cookies.flushStore();

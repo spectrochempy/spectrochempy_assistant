@@ -2,7 +2,7 @@ import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
 import { IMainMenu } from '@jupyterlab/mainmenu';
-import { ActiveGuides, inspectDatasets, resolveDataset, StudyContextPersistence } from './active-context';
+import { ActiveGuides, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -234,7 +234,7 @@ export const assistantPlugin = {
     panel.node.appendChild(contextSaveStatus);
     const activeList = element('div', 'scpy-active-guides');
     const inspectButton = element('button', 'scpy-context-change', 'Change…');
-    inspectButton.title = 'Override automatic selection with a dataset already loaded in this notebook’s kernel. No data are loaded or processed.';
+    inspectButton.title = 'Choose a dataset already loaded in this notebook’s kernel.';
     inspectButton.setAttribute('aria-label', 'Change loaded dataset');
     const datasetRow = element('div', 'scpy-context-dataset');
     datasetRow.append(contextDataset, inspectButton);
@@ -430,7 +430,8 @@ export const assistantPlugin = {
       dataSummary.setAttribute('aria-label', 'Data: ' + sourceText);
       contextSummary.replaceChildren(element('span', '', `${state.guides.length} active guide(s)`), element('span', '', `Source: ${sourceText}`));
       contextSummary.title = sourceText;
-      contextDataset.textContent = `Dataset: ${state.datasetChoice?.source === sourcePath(source) && state.datasetVariable ? state.datasetVariable : state.datasetCandidateSource===sourcePath(source) && state.datasetCandidates?.length>1 ? `${state.datasetCandidates.length} matching datasets` : 'automatic on next message'}`;
+      const chosenDataset = state.datasetChoice?.source === sourcePath(source) && state.datasetVariable;
+      contextDataset.textContent = `Dataset: ${chosenDataset || 'No dataset selected'}`;
       activeList.replaceChildren();
       for (const guide of state.guides) {
         const details = element('details','scpy-active-guide');
@@ -475,42 +476,28 @@ export const assistantPlugin = {
       }
       const result = await showDialog({title:'Choose the dataset to use', body:new Widget({node:picker}),
         buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Use dataset'})]});
-      if (!result.button.accept) throw new Error('Dataset selection cancelled. Your message was not sent.');
+      if (!result.button.accept) throw new Error('Dataset selection cancelled.');
       return candidates.find(object => object.name === picker.value);
     };
-    const updateDataset = async (study, source, manual = false) => {
-      const kernel = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
-      if (selected()?.folder !== study.folder) throw new Error('Study changed during dataset selection. Retry your message.');
-      const state = activeGuides.forStudy(study.folder);
-      if (manual) {
-        if (kernel.status !== 'idle' || !kernel.objects.length) throw new Error('No live datasets available. Connect an idle notebook kernel first.');
-        const choice = await chooseDataset(kernel.objects);
-        state.datasetVariable = choice.name;
-        state.datasetChoice = {source:sourcePath(source),kernel:kernel.id,name:choice.name,identity:choice.identity};
-      } else {
-        // Explicit choices can include datasets whose reader omitted source metadata.
-        const prior = state.datasetChoice;
-        const live = kernel.objects.find(object => object.name === prior?.name && object.identity === prior?.identity);
-        if (prior?.source !== sourcePath(source) || prior?.kernel !== kernel.id || !live) {
-          await resolveDataset(state, kernel, sourcePath(source));
-        }
-      }
-      const current = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
-      state.datasetCandidateSource=sourcePath(source);
-      state.datasetCandidates=current.objects.filter(object=>(current.matches||[]).includes(object.name)).map(object=>object.name);
-      const choice = state.datasetChoice;
-      if (choice && (current.id !== kernel.id || !current.objects.some(object => object.name === choice.name && object.identity === choice.identity))) {
-        state.datasetVariable = null; state.datasetChoice = null;
-        if(manual)throw new Error('The dataset or kernel changed during selection. Retry your request.');
-        await resolveDataset(state,current,sourcePath(source));
-      }
-      renderActiveContext();
-      return current;
-    };
     inspectButton.addEventListener('click',()=>run(async()=>{
-      const study=selected();if(!study)return;
-      const operation=updateDataset(study,selectedFile(),true);
-      await operation;
+      const study = selected();
+      if (!study) return;
+      const source = sourcePath(selectedFile());
+      const widget = manager.findWidget(study.notebook);
+      const kernel = await inspectDatasets(widget, source);
+      if (kernel.status !== 'idle' || !kernel.objects.length) throw new Error('No live datasets available. Connect an idle notebook kernel first.');
+      const choice = await chooseDataset(kernel.objects);
+      const current = await inspectDatasets(widget, source);
+      if (selected()?.folder !== study.folder || sourcePath(selectedFile()) !== source) {
+        throw new Error('Study or source changed during dataset selection. Choose the dataset again.');
+      }
+      if (current.id !== kernel.id || !current.objects.some(object => object.name === choice.name && object.identity === choice.identity)) {
+        throw new Error('The dataset or kernel changed during selection. Choose the dataset again.');
+      }
+      const state = activeGuides.forStudy(study.folder);
+      state.datasetVariable = choice.name;
+      state.datasetChoice = {source, kernel:kernel.id, name:choice.name, identity:choice.identity};
+      renderActiveContext();
     }));
     activateGuide.addEventListener('click',()=>run(async()=>{
       const study=selected(),guide=currentGuide();if(!study||!guide)return;

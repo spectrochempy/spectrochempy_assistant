@@ -230,3 +230,31 @@ def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name)
     command += ' ""%SCP_TEST_LAUNCHER%""'
     subprocess.run(command, env=env, check=True, timeout=30, capture_output=True)
     assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"
+
+
+def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_path):
+
+    from scpy_installer.launcher import retire_managed_chat
+
+    marker = tmp_path / MARKER
+    settings = tmp_path / "custom-settings"
+    settings.mkdir()
+    original = settings / "page_config.json"
+    original.write_bytes(b'{"disabledExtensions":{"other-extension":true}}')
+    overlay = tmp_path / "process-settings"
+    env = {"JUPYTER_CONFIG_PATH": str(settings)}
+    marker.write_text('{"ai":false}')
+    retire_managed_chat(tmp_path, overlay, env)
+    assert not overlay.exists()
+
+    overlay.mkdir()
+    marker.write_text('{"ai":true}')
+    retire_managed_chat(tmp_path, overlay, env)
+    assert env["JUPYTER_CONFIG_PATH"].split(os.pathsep) == [str(overlay), str(settings)]
+    assert env["SCPY_MANAGED_CHAT_RETIRED"] == "1"
+    server = json.loads((overlay / "jupyter_server_config.d/assistant-retired-chat.json").read_text())
+    assert server["ServerApp"]["jpserver_extensions"]["jupyter_ai_jupyternaut"] is False
+    page = json.loads((overlay / "labconfig/page_config.json").read_text())
+    assert page["disabledExtensions"]["jupyterlab-chat-extension"] is True
+    assert "other-extension" not in page["disabledExtensions"]
+    assert original.read_bytes() == b'{"disabledExtensions":{"other-extension":true}}'

@@ -17,7 +17,7 @@ for (const status of ['pending','complete','missing','unknown']) test(`recovery 
   if(status==='unknown') {await assert.rejects(operation,/could not be confirmed/);assert.equal(saved,0);}
   else if(status==='complete') {assert.deepEqual(await operation,{key:null});assert.equal(state.recoveries['/fixture'],undefined);assert.equal(saved,1);}
   else if(status==='missing') {assert.deepEqual(await operation,{cancelled:true});assert.equal(asked,1);assert.equal(saved,0);assert.equal(state.recoveries['/fixture'],key);}
-  else {assert.deepEqual(await operation,{key});assert.equal(saved,0);assert.equal(asked,0);}
+  else {assert.deepEqual(await operation,{key:null});assert.equal(saved,1);assert.equal(asked,0);assert.deepEqual(state.archivedRecoveries,{'/fixture':[key]});assert.equal(state.recoveries['/fixture'],undefined);}
 });
 
 test('continuing after unavailable old recovery archives only its reference',async()=>{
@@ -72,4 +72,26 @@ test('quit rechecks whether the workspace stopped during confirmation', async ()
   vm.runInContext(source.slice(source.indexOf('async function stopRoots('), source.indexOf('function forgetAgentStudies(')), context);
   assert.equal(await vm.runInContext("stopRoots(['/workspace'])", context), true);
   assert.deepEqual(calls, ['session-state','session-state']);
+});
+
+test('guarded stop records the notebook selected from inside Lab', async () => {
+  const root = '/fixture';
+  const source = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
+  const state = {lastStudies: {[root]:'first'}, recoveries:{}, archivedRecoveries:{[root]:['a'.repeat(32)]}};
+  const lab = {view:{webContents:{
+    executeJavaScript: async () => ['studies', 'second'],
+    getURL: () => `http://127.0.0.1:8888/scpy-installer-save/restarting?checkpoint=${'b'.repeat(32)}`,
+    session: {cookies:{flushStore:async()=>{}}, flushStorageData:async()=>{}},
+  }}};
+  const context = vm.createContext({
+    sessions:new Map([[root,lab]]), failedLoads:new Set(), state:{...state,ports:{[root]:8888}},
+    agentGrants:new Map(), agentStudies:new Map(), withTimeout, checkpointFromURL,
+    saveState(){}, showHome(){}, win:{}, dialog:{showMessageBox:async()=>({response:0})},
+    backend: async action => action === 'session-state' ? {running:true} : {had_server:true},
+  });
+  vm.runInContext(source.slice(source.indexOf('async function stopRoots('), source.indexOf('function register(')), context);
+  assert.equal(await vm.runInContext('stopRoots(["/fixture"])', context), true);
+  assert.equal(state.lastStudies[root], 'second');
+  assert.equal(state.recoveries[root], 'b'.repeat(32));
+  assert.deepEqual(state.archivedRecoveries[root], ['a'.repeat(32)]);
 });

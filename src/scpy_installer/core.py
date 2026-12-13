@@ -305,6 +305,9 @@ class DesktopCompatibilityError(ValueError):
     """An actionable Desktop compatibility issue safe to display in Home."""
 
 
+LEGACY_CHAT_LAUNCHER = "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8"
+
+
 def ensure_desktop_launcher(root):
     """Upgrade known bundled launchers, retaining the original bytes."""
     root = Path(root)
@@ -320,7 +323,7 @@ def ensure_desktop_launcher(root):
     legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
     previous = {
-        "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8": "start.py.before-chat-removal",
+        LEGACY_CHAT_LAUNCHER: "start.py.before-chat-removal",
         "cdfed7604b395a1d27611f753710ddcb48f7c05793d9a02f7c4be922061e39ed": "start.py.before-desktop",
     }
     backup_name = previous.get(hashlib.sha256(normalized).hexdigest())
@@ -351,7 +354,12 @@ def ensure_desktop_launcher(root):
 
 def launch(root, *, no_browser=False, port=None, desktop=False):
     root = Path(root).resolve()
-    if desktop:
+    launcher = root / "start.py"
+    if desktop or (
+        not launcher.is_symlink()
+        and launcher.is_file()
+        and hashlib.sha256(launcher.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == LEGACY_CHAT_LAUNCHER
+    ):
         ensure_desktop_launcher(root)
     ensure_save_bridge(root)
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:

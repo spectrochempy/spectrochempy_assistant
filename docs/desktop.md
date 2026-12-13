@@ -149,6 +149,13 @@ Use disposable studies for development trials. Source inspection and mocked
 backend tests alone do not establish native notebook recovery, scientific workflow
 validation or compatibility on another OS.
 
+When an existing workspace used the former integrated chat profile, its next
+Assistant-managed server launch disables those chat extensions for that process.
+Installed packages, provider configuration, conversations and draft files stay
+in the workspace. Desktop keeps existing draft receipt references under
+`archivedRecoveries` in its workspace profile. Save your work and close a
+server from an earlier version before reopening the study in Desktop.
+
 ## Local validation
 
 The initial Linux trial used Electron 42.5.0, private Python 3.13,
