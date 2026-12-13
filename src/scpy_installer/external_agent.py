@@ -59,7 +59,7 @@ class StudyContext:
         fields = self.context._persistent(self.study, {"guides": guides, "selected_dataset": saved["selected_dataset"]})
         encode_saved_context({
             "schema_version": 1, "study_id": target["study_id"], "revision": expected + 1,
-            "writer": "0" * 36, "sequence": 1,
+            "writer": "0" * 36, "sequence": 2**53 - 1,
             **fields,
         })
         current = self.context.read_saved(self.study)

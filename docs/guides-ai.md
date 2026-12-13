@@ -120,7 +120,10 @@ guide steps and source selection. Its `workflow` follows saved guide order and
 reports `active_steps` with their zero-based positions and `steps` with the full
 saved wording and enabled flags. `focus`
 describes the intended step, its guide and its declared prerequisite, when a
-panel version supports saving a focus. Older contexts return an empty focus.
+panel supports saving a focus. The current released panel saves guides and
+their steps, so its studies return `focus: null` and do not accept focus or
+occurrence identifiers in proposals. These fields work with the companion
+workflow panel once that panel is deployed.
 `preview_study_workflow` validates an ordered proposal against
 `context_revision` and returns the current and proposed guides. Keep existing
 occurrences and edited steps in the proposal when they should be preserved.

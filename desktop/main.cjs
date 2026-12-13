@@ -417,7 +417,14 @@ async function dispatchAgent(request) {
     if (answer.response !== 0 || state.root !== root || state.agentConnectionEnabled !== true || busy) {
       return {status: 'dismissed'};
     }
-    showSettings(section);
+    const deadline = Date.now() + 20000;
+    const opened = await withTimeout(win.webContents.executeJavaScript(
+      `window.openWorkspaceSettings(${JSON.stringify(section)}, ${JSON.stringify(root)}, ${deadline})`
+    ), 20000, 'Assistant settings did not open in time.');
+    if (!opened || state.root !== root || state.agentConnectionEnabled !== true || busy) {
+      return {status: 'settings_unavailable'};
+    }
+    showHome(false);
     return {status: 'settings_opened', section};
   }
   if (action === 'open_study') {

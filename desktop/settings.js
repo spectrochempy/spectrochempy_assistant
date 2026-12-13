@@ -135,16 +135,23 @@
   async function change(action,values) {
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
-  window.openWorkspaceSettings = panel => perform('Reading workspace settings…',async()=>{
-    if (selectedWorkspace) await loadOverview();
-    else $('settings-root').textContent = 'No workspace selected';
-    window.suspendHomeDialog?.();
-    void refreshAgentConnection().catch(() => {});
-    screen(true);
-    await showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel,
-      operation => operation());
-    return '';
-  });
+  window.openWorkspaceSettings = async (panel, workspace, deadline = Infinity) => {
+    let opened = false;
+    await perform('Reading workspace settings…',async()=>{
+      if (selectedWorkspace && (!workspace || overview?.root !== workspace)) await loadOverview();
+      else if (!selectedWorkspace) $('settings-root').textContent = 'No workspace selected';
+      if (Date.now() >= deadline || (workspace && overview?.root !== workspace)) return '';
+      await showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel,
+        operation => operation());
+      if (Date.now() >= deadline) return '';
+      window.suspendHomeDialog?.();
+      void refreshAgentConnection().catch(() => {});
+      screen(true);
+      opened = true;
+      return '';
+    });
+    return opened;
+  };
   async function loadTemplate() {
     template = undefined;
     $('template-error').textContent = '';

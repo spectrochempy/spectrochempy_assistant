@@ -265,12 +265,15 @@ test('study note proposals reject stale notes and copy only after local acceptan
 });
 
 test('workspace change suggestions only open allowed settings on confirmation', async () => {
-  let response = 1;
+  let response = 1, rendererReady = true;
   const opened = [];
   const state = {root:'/fixture', agentConnectionEnabled:true};
   const context = vm.createContext({
-    win:{isDestroyed:()=>false}, state, busy:false, rootRequired:()=>state.root,
-    showSettings:section=>opened.push(section),
+    win:{isDestroyed:()=>false, webContents:{executeJavaScript:async script=>{
+      assert.match(script, /openWorkspaceSettings\("software", "\/fixture", \d+\)/);
+      return rendererReady;
+    }}}, state, busy:false, rootRequired:()=>state.root,
+    showHome:refresh=>opened.push(refresh),
     dialog:{showMessageBox:async()=>({response})}, withTimeout:async result=>result,
   });
   vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
@@ -283,5 +286,8 @@ test('workspace change suggestions only open allowed settings on confirmation', 
   response = 0;
   await assert.rejects(suggest('install'), /supported settings section/);
   assert.equal((await suggest('software')).status, 'settings_opened');
-  assert.deepEqual(opened, ['software']);
+  assert.deepEqual(opened, [false]);
+  rendererReady = false;
+  assert.equal((await suggest('software')).status, 'settings_unavailable');
+  assert.deepEqual(opened, [false]);
 });
