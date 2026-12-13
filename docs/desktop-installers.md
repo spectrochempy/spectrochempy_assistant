@@ -7,11 +7,17 @@ workspace still downloads its separate environment through the existing manager.
 
 ## Native formats
 
+The table describes development targets. Check the release assets for the
+available formats. Beta 2 includes only the Ubuntu 24.04 x64 package, the
+Windows x64 installer and the two Mac disk images.
+
 | System | Preview format | Opening the application |
 | --- | --- | --- |
 | Ubuntu/Debian Linux x64 | `.deb` | Install with the system package manager, then select **SpectroChemPy Assistant** in the application menu. |
+| Ubuntu Linux ARM64 | `.deb` | Choose the ARM64 package for a 64-bit ARM system. |
+| Fedora x64 | `.rpm` | Open with the software manager or run `sudo dnf install ./filename.rpm` using the downloaded file name. |
 | Linux x64 portable preview (when listed in the release) | `.AppImage` | Save in a permanent folder, allow execution in file properties and open the file. |
-| Windows x64 | NSIS `.exe` | Run the installer; use its Start menu or desktop shortcut. The default installation is per user. |
+| Windows x64 or Windows 11 ARM64 | NSIS `.exe` | Select the matching processor architecture, run the installer and open its Start menu shortcut. The default installation is per user. |
 | macOS, Apple Silicon or Intel | `.dmg` | Open the image, drag **SpectroChemPy Assistant** to Applications, then open it there. |
 
 The existing SCP logo is converted into PNG, multi-size ICO and ICNS containers
@@ -111,6 +117,10 @@ python scripts/build_desktop.py --upstream /disk/scratch/jld \
   --work-dir /disk/scratch/desktop-build --output desktop-artifacts
 ```
 
+On Linux x64 the default is a Debian package. Pass `--rpm` for Fedora (requires
+`rpmbuild`) or `--appimage` for the portable image. Build the ARM64 packages
+on the corresponding ARM64 hosts with native Python and Node.
+
 Use a new/empty work directory and disk-backed `TMPDIR`. The script refuses to
 delete an existing build folder. `--dir` produces only an unpacked application
 for development; it does not install Linux sandbox integration. SHA256 files and
@@ -168,11 +178,18 @@ on Ubuntu 22.04 and 24.04 using the same package. Debian 12 and 13
 containers install that same `.deb`, check linked libraries and run the frozen
 controller as an ordinary user. These containers do not exercise the GUI.
 
-With `release-candidate` enabled, native jobs also target Ubuntu 22.04 x64
-(AppImage), Windows Server 2022 x64 and macOS 15 on Apple Silicon and Intel.
-Each job launches its own installed package or portable image with a fresh profile.
-Consult the run and its manifest for actual results. Windows 11 requires a
-separate check. Linux runs with the default sandbox under Xvfb.
+The full release matrix also targets Ubuntu 22.04 x64 (AppImage), Ubuntu
+22.04 ARM64, Windows Server 2022 x64, Windows 11 ARM64 and macOS 15 on
+Apple Silicon and Intel. Windows 11 x64 requires a separate check. ARM jobs
+check scientific package availability using prebuilt Python wheels.
+
+For the x64 RPM, a Fedora container installs the package with DNF, checks
+linked libraries and runs the controller. A separate GUI check launches the
+extracted RPM payload under Ubuntu 22.04. A Fedora desktop session and other
+RPM distributions still need separate trials.
+
+Consult the run and its manifest for actual results. Linux GUI checks use the
+default sandbox under Xvfb.
 The smoke test removes source-launch environment variables, loads the real Home
 page/logo, checks the frozen controller and bundled resources, and creates a
 study through the actual Desktop IPC boundary in a disposable inventory venv.

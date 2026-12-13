@@ -142,11 +142,12 @@ the workflow; they are not relabeled as scientific successes.
 
 ## Priority 5: distribution and documentation
 
-The development version adds a portable Linux x64 AppImage alongside the
-Debian package. Release candidates must pass separate launch checks for both.
+The development version adds a portable Linux x64 AppImage, a Fedora x64 RPM
+and native ARM64 packages for Ubuntu and Windows. Each package needs its
+own launch check before distribution.
 
 Prepare subsequent Desktop previews containing the newer main features, with
-native builds and installed-application checks on Linux x64, Windows x64,
+native builds and installed-application checks on Linux and Windows (x64 and ARM64),
 macOS ARM64 and macOS Intel. Investigate signing/notarization, native application
 identity and real-user downloaded installation behavior. Application updates
 remain separate from scientific-workspace updates.

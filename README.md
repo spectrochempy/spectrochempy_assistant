@@ -79,6 +79,10 @@ and the [beta 2 release notes and checksums](https://github.com/spectrochempy/sp
 - **Windows x64.** Use the `.exe` above. To try it without installing on your
   main system, follow the [Windows 11 Sandbox instructions](docs/desktop-installers.md#optional-windows-11-desktop-check).
   The offline trial checks setup, the bundled controller and window startup.
+- **New package targets in development.** The [installer guide](docs/desktop-installers.md)
+  covers the Fedora x64 RPM, Ubuntu ARM64 `.deb` and Windows 11 ARM64 `.exe`.
+  These packages are absent from beta 2. Choose a file matching your processor
+  and package manager when it appears in a release.
 
 See [platform checks and limits](docs/desktop-installers.md#qualification) for
 the difference between desktop launch tests and scientific workflow validation.

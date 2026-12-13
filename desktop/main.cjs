@@ -17,9 +17,10 @@ const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
 const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
-const appImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE);
+const {linuxPackage} = require('./package.json');
+const appImage = linuxPackage === 'AppImage';
 const agentConfigLimit = appImage
-  ? 'The AppImage uses temporary paths. Install the .deb package to configure an external MCP client.'
+  ? 'The AppImage uses temporary paths. Install the .deb or .rpm package to configure an external MCP client.'
   : '';
 if (appImage && app.commandLine.hasSwitch('no-sandbox')) {
   dialog.showErrorBox('Cannot start SpectroChemPy Assistant',
@@ -66,7 +67,7 @@ const startupRoots = new Set();
 let completeHomeStartup;
 const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
-  application:applicationUpdates({version:app.getVersion(),rpm:require('./package.json').linuxPackage === 'rpm',directory:path.join(app.getPath('userData'),'updates')}),
+  application:applicationUpdates({version:app.getVersion(),linuxPackage,directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
   savePreferences:value=>{state.updatePreferences=value;saveState();},
   workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),

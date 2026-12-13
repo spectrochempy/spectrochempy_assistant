@@ -43,6 +43,7 @@ let application;
   assert.equal(details.arch,process.arch);
   const linuxPackage = process.platform === 'linux'
     ? JSON.parse(fs.readFileSync(path.join(details.app,'package.json'),'utf8')).linuxPackage : undefined;
+  if (process.platform === 'linux') assert.equal(details.appImage,linuxPackage === 'AppImage');
   if (process.env.SCPY_LINUX_PACKAGE) assert.equal(linuxPackage,process.env.SCPY_LINUX_PACKAGE);
   assert.equal(details.appImage,binary.endsWith('.AppImage'));
   if (details.appImage) {

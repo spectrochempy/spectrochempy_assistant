@@ -70,7 +70,7 @@ and verify a full run in a fresh kernel before scientific use.
 
 ## Use an external agent through MCP
 
-On Linux, use the installed `.deb` for Desktop MCP setup. The portable AppImage
+On Linux, use the installed `.deb` or `.rpm` for Desktop MCP setup. The portable AppImage
 mounts its controller at a temporary path, so it cannot export a persistent
 client configuration. You can also use the [independent extension](extension.md).
 

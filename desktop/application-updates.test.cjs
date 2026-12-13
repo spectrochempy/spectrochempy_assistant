@@ -29,11 +29,11 @@ test('native targets never fall back to another architecture or an arbitrary ass
 test('RPM updates require the correct format and architecture',()=>{
  const candidate=release();
  const rpm={...candidate.assets[0],id:3,name:'spectrochempy_assistant_0.2.0_linux_x86_64.rpm'};
- assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,false,true).asset,null);
+ assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,'rpm').asset,null);
  candidate.assets.push(rpm);
- assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,false,true).asset,rpm);
+ assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,'rpm').asset,rpm);
  assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false).asset.id,1);
- assert.equal(installerSuffix('linux','arm64',false,true),undefined);
+ assert.equal(installerSuffix('linux','arm64','rpm'),undefined);
 });
 async function fixture(t,{badChecksum=false,missingChecksum=false,transportError=false,appImage=false,corruptBytes=false}={}) {
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'scpy-update-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
@@ -41,7 +41,7 @@ async function fixture(t,{badChecksum=false,missingChecksum=false,transportError
  if(appImage) candidate.assets[0].name='spectrochempy_assistant_0.2.0_linux_x64.AppImage';
  const transport={releases:async()=>{if(transportError)throw Error('Offline or private release unavailable');return [candidate];},
  asset:async(asset,file)=>fs.writeFile(file,asset.id===1?(corruptBytes?Buffer.alloc(bytes.length):bytes):missingChecksum?'':`${badChecksum?'0'.repeat(64):hash}  ${candidate.assets[0].name}\n`)};
- const updater=applicationUpdates({version:'0.1.0',platform:'linux',arch:'x64',appImage,directory,transport});
+ const updater=applicationUpdates({version:'0.1.0',platform:'linux',arch:'x64',linuxPackage:appImage?'AppImage':'deb',directory,transport});
  return {updater,directory};
 }
 test('checking is read-only and network errors do not claim up-to-date status',async t=>{
@@ -69,8 +69,8 @@ test('corrupted installer bytes are rejected even with the expected download len
 });
 
 test('portable updates stay portable and require verified executable downloads',async t=>{
- assert.equal(chooseRelease([release()],'0.1.0','linux','x64',false,true).asset,null);
- assert.equal(installerSuffix('linux','arm64',true),undefined);
+ assert.equal(chooseRelease([release()],'0.1.0','linux','x64',false,'AppImage').asset,null);
+ assert.equal(installerSuffix('linux','arm64','AppImage'),undefined);
  const {updater}=await fixture(t,{appImage:true});
  assert.equal((await updater.check(false)).canDownload,true);
  await updater.download();
