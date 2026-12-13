@@ -29,7 +29,21 @@ Voir le [démarrage rapide](docs/quickstart.md), le [guide actuel de l’applica
 et les [installateurs et premières ouvertures](docs/desktop-installers.md).
 Les notes d’anciennes releases restent des documents historiques propres à ces versions.
 
-## Premier essai dans la version de développement
+## Essayer la bêta 3 avec les données fournies
+
+Une fois l’environnement installé, la démo fonctionne sans IA ni téléchargement
+de données. Dans Home, choisis **Preview demo** ou **Example study**, puis
+**Copy to my workspace**. Dans JupyterLab seul, choisis **Create FTIR example…**.
+Crée l’étude, puis suis les indications du notebook.
+
+1. Choisis **Review workflow → Add workflow**, puis **Run notebook… → Archive and run**.
+2. Remplace `n_components=2` par `n_components=3` et confirme **Run remaining cells…**.
+3. Ouvre **Fit 1 → Compare PCA runs…**. La troisième composante explique
+   environ 4,6 % de la variance des douze spectres simulés. Les deux premiers
+   axes peuvent paraître presque identiques. Dans **Study notes**, explique
+   si tu garderais la troisième composante et pourquoi.
+
+## Pour aller plus loin avec la galerie
 
 Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
 Pour cet exercice, garde les mêmes spectres et le même masque. Seule la

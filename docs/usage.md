@@ -45,6 +45,25 @@ close and fits it back on screen if your display setup changes. Home groups Star
 and Recent studies on the left, and Help and workspace controls on the right.
 Long lists scroll while operation status and details remain accessible below.
 
+## Try the included FTIR example
+
+Once your workspace is installed, you can compare two PCA fits without
+downloading a notebook, supplying measurements or connecting an AI account.
+
+1. In Desktop Home choose **Preview demo** or **Help & resources → Example
+   study**, then **Copy to my workspace**. In standalone JupyterLab choose
+   **Create FTIR example…** in Assistant Home. Create the study.
+2. In **Workflow**, choose **Review workflow** then **Add workflow**.
+   Review the code and select **Run notebook… → Archive and run** above
+   the tabs. If you dismissed the offer, **Clean run…** restarts the
+   kernel and runs all cells after confirmation.
+3. In the notebook change `n_components=2` to `n_components=3`.
+   Choose **Run remaining cells…** and confirm the fit and two plots.
+4. Open **Fit 1** in **Workflow** and choose **Compare PCA runs…**.
+   The third component explains about 4.6% of the variance in these
+   synthetic spectra. The PC1/PC2 scores can look very similar.
+   Use **Study notes** to explain whether you would keep the third component.
+
 ## Create or open a study
 
 From Home, choose **New study** or open an existing study. Give it a title and

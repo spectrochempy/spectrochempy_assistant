@@ -64,9 +64,18 @@ def test_create_ftir_example_writes_only_study_local_data(service, tmp_path):
 
     item = service.create({"title": "FTIR example", "demo": True})
     notebook = json.loads((service.workspace / item["notebook"]).read_text())
-    assert "read_jcamp('data/demo-ftir.jdx')" in notebook["cells"][-1]["source"]
-    assert notebook["cells"][-1]["outputs"] == []
-    assert (service.workspace / item["data"] / "demo-ftir.jdx").is_file()
+    code = [c for c in notebook["cells"] if c["cell_type"] == "code"]
+    assert all(c["outputs"] == [] and c["execution_count"] is None for c in code)
+    assert "read_jcamp('data/demo-ftir.jdx')" in code[1]["source"]
+    assert "scp.PCA(n_components=2)" in code[-3]["source"]
+    assert "plot_scree()" in code[-2]["source"] and "plot_score()" in code[-1]["source"]
+    for cell in code:
+        compile(cell["source"], "<demo>", "exec")
+    data = (service.workspace / item["data"] / "demo-ftir.jdx").read_text()
+    assert "##BLOCKS=12" in data and data.count("##XYDATA=") == 12
+    french = service.create({"title": "Exemple", "language": "fr", "demo": True})
+    translated = json.loads((service.workspace / french["notebook"]).read_text())
+    assert "Comparer deux ACP" in translated["cells"][2]["source"]
 
 
 @pytest.mark.parametrize("value", [None, [], {"title": 123}, {"title": "x", "language": []}, {"title": "x", "link_data": "yes"}, {"title": "x", "data_dir": 123}, {"title": "x", "folder": "../outside"}])

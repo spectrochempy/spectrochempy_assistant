@@ -16,6 +16,12 @@ stay in the study folder and remain accessible without an AI account.
 > scientific results. Check each guide against your data and experimental
 > conditions before using it.
 
+## Try the beta 3 candidate
+
+Start with the [included FTIR example](docs/usage.md#try-the-included-ftir-example).
+Compare two PCA fits using the synthetic data that come with the application.
+You can try the complete exercise without connecting an external agent.
+
 ## Compare two MCR-ALS trials
 
 These steps describe the **development version**. The downloadable beta below

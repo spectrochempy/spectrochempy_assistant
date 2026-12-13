@@ -1,12 +1,17 @@
 """Built-in Desktop starter studies. No scientific environment is needed for the preview."""
 
+import json
 import math
 import re
 import uuid
 
-def demo_spectrum():
+def demo_spectrum(index=0):
     """Return illustrative absorbances, with wavenumbers in inverse centimetres."""
-    bands = ((3300, 170, 0.34), (2920, 42, 0.24), (1710, 55, 0.75), (1200, 90, 0.43))
+    # Three independent amplitude patterns. The first trace matches the Home preview.
+    angle = math.tau * index / 12
+    bands = ((3300, 170, 0.34 + 0.12 * math.sin(angle)),
+             (2920, 42, 0.24), (1710, 55, 0.55 + 0.20 * math.cos(angle)),
+             (1200, 90, 0.43 + 0.05 * math.sin(2 * angle)))
     return [
         (x, round(0.03 + sum(height * math.exp(-0.5 * ((x - center) / width) ** 2)
                             for center, width, height in bands), 6))
@@ -15,10 +20,15 @@ def demo_spectrum():
 
 
 def demo_jcamp():
-    points = demo_spectrum()
+    header = "##TITLE=Synthetic FTIR series\n##JCAMP-DX=5.01\n##DATA TYPE=LINK\n##BLOCKS=12\n"
+    return header + "".join(_block(i) for i in range(12)) + "##END=\n"
+
+
+def _block(index):
+    points = demo_spectrum(index)
     return (
-        "##TITLE=Synthetic FTIR demonstration\n##JCAMP-DX=5.01\n"
-        "##DATA TYPE=INFRARED SPECTRUM\n##XUNITS=1/CM\n##YUNITS=ABSORBANCE\n"
+        f"##TITLE=Synthetic FTIR {index + 1}\n##JCAMP-DX=5.01\n"
+        f"##LONGDATE=2026/01/01\n##TIME=12:{index:02d}:00\n##DATA TYPE=INFRARED SPECTRUM\n##XUNITS=1/CM\n##YUNITS=ABSORBANCE\n"
         "##XFACTOR=1\n##YFACTOR=1\n##FIRSTX=4000\n##LASTX=600\n"
         f"##NPOINTS={len(points)}\n##XYDATA=(X++(Y..Y))\n"
         + "".join(f"{x} {y}\n" for x, y in points)
@@ -82,10 +92,40 @@ def downloaded_gallery_starter(payload):
 
 def add_demo_material(folder, notebook):
     """Populate an editable copy of the bundled synthetic FTIR demo."""
-    (folder / "data" / "demo-ftir.jdx").write_text(demo_jcamp(), encoding="ascii")
-    notebook["cells"].append({
-        "id": uuid.uuid4().hex[:12], "cell_type": "code", "metadata": {},
-        "execution_count": None, "outputs": [],
-        "source": "spectrum = scp.read_jcamp('data/demo-ftir.jdx')\nspectrum.plot()\n",
-    })
-    return "\n## Example data\n\nThis FTIR spectrum is synthetic and included for demonstration.\n"
+    data = folder / "data"
+    if data.resolve() != folder.resolve() / "data":
+        raise ValueError("The FTIR example requires a local data folder.")
+    with (data / "demo-ftir.jdx").open("x", encoding="ascii") as stream:
+        stream.write(demo_jcamp())
+    french = json.loads((folder / "study.json").read_text(encoding="utf-8"))["language"] == "fr"
+    cells = [
+        ("markdown", "## Comparer deux ACP\n\nCes 12 spectres FTIR sont simulés. "
+         "Dans **Workflow**, choisissez **Review workflow** puis **Add workflow**. "
+         "Vérifiez le code et lancez **Run notebook…** au-dessus des onglets." if french else
+         "## Compare two PCA fits\n\nThese 12 FTIR spectra are synthetic. "
+         "In **Workflow**, choose **Review workflow** then **Add workflow**. "
+         "Review and run the notebook using **Run notebook…** above the tabs."),
+        ("code", "spectra = scp.read_jcamp('data/demo-ftir.jdx')\nspectra"),
+        ("code", "_ = spectra.plot()"),
+        ("markdown", "## Quelle part de variance explique la troisième composante ?\n\n"
+         "Après le premier calcul, remplacez `2` par `3` ci-dessous et confirmez "
+         "**Run remaining cells…**. Dans **Workflow**, ouvrez **Fit 1** puis "
+         "**Compare PCA runs…** et comparez les graphiques de variance." if french else
+         "## How much variance does the third component explain?\n\n"
+         "Start with two components. After the first run, change `2` to `3` below, "
+         "choose **Run remaining cells…** and confirm. Open **Fit 1** in **Workflow** "
+         "and choose **Compare PCA runs…**. Compare the scree plots."),
+        ("code", "pca = scp.PCA(n_components=2)\n_ = pca.fit(spectra)\npca.result"),
+        ("code", "_ = pca.plot_scree()"),
+        ("code", "_ = pca.plot_score()"),
+    ]
+    for kind, source in cells:
+        cell = dict(id=uuid.uuid4().hex[:12], cell_type=kind, metadata={}, source=source + "\n")
+        if kind == "code":
+            cell.update(execution_count=None, outputs=[])
+        notebook["cells"].append(cell)
+    if french:
+        return ("\n## Données de démonstration\n\nLes spectres et les heures d’acquisition sont simulés. "
+                "Notez la variance apportée par la troisième composante et justifiez votre choix.\n")
+    return ("\n## Example data\n\nThe FTIR series and acquisition times are synthetic. "
+            "Record how much variance the third component adds and whether you would keep it.\n")

@@ -55,7 +55,7 @@
           <div class="card-content">
             <div id="studies"></div>
             <div id="demo-card" class="demo-card" hidden>
-              <div><h3>Explore an example study</h3><p class="muted">Preview an FTIR spectrum with sample data.</p><p id="demo-card-workspace" class="muted" hidden>Create or choose a workspace to open the demo notebook in JupyterLab.</p></div>
+              <div><h3>Explore an example study</h3><p class="muted">Compare two PCA fits on 12 synthetic FTIR spectra.</p><p id="demo-card-workspace" class="muted" hidden>Create or choose a workspace to open the demo notebook in JupyterLab.</p></div>
               <button id="open-demo">Preview demo</button>
             </div>
           </div>
@@ -109,9 +109,9 @@
     </dialog>
     <dialog id="demo-dialog" aria-labelledby="demo-heading">
       <h2 id="demo-heading">Example FTIR study</h2>
-      <p>Synthetic absorbance spectrum for exploring the study workflow.</p>
+      <p>Preview the first of 12 synthetic FTIR spectra.</p>
       <canvas id="demo-spectrum" width="640" height="250" role="img" aria-label="Synthetic FTIR spectrum, absorbance against decreasing wavenumber"></canvas>
-      <p>The study notebook shows how to load the sample data and plot absorbance against wavenumber.</p>
+      <p>Follow the notebook to compare two and three PCA components. All sample data are included.</p>
       <p id="demo-workspace-hint" hidden>Create or choose a workspace to copy the example and open its notebook in JupyterLab.</p>
       <div class="actions">
         <button id="close-demo">Close</button>

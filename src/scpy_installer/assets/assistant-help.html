@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="7531f8a7567173a14ebfc43aa8eb1159df042abbc22c06eabf414d6145ff4bcf">
+<meta name="scpy-help-source-sha256" content="0bac29a4c457028fa5a3388f42b2f52bce7463b681160be3393e58af4d71d407">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -44,6 +44,24 @@ area, with minimum usable dimensions. It remembers your resized window on normal
 close and fits it back on screen if your display setup changes. Home groups Start
 and Recent studies on the left, and Help and workspace controls on the right.
 Long lists scroll while operation status and details remain accessible below.</p>
+<h2>Try the included FTIR example</h2>
+<p>Once your workspace is installed, you can compare two PCA fits without
+downloading a notebook, supplying measurements or connecting an AI account.</p>
+<ol>
+<li>In Desktop Home choose <strong>Preview demo</strong> or <strong>Help &amp; resources → Example
+study</strong>, then <strong>Copy to my workspace</strong>. In standalone JupyterLab choose
+<strong>Create FTIR example…</strong> in Assistant Home. Create the study.</li>
+<li>In <strong>Workflow</strong>, choose <strong>Review workflow</strong> then <strong>Add workflow</strong>.
+Review the code and select <strong>Run notebook… → Archive and run</strong> above
+the tabs. If you dismissed the offer, <strong>Clean run…</strong> restarts the
+kernel and runs all cells after confirmation.</li>
+<li>In the notebook change <code>n_components=2</code> to <code>n_components=3</code>.
+Choose <strong>Run remaining cells…</strong> and confirm the fit and two plots.</li>
+<li>Open <strong>Fit 1</strong> in <strong>Workflow</strong> and choose <strong>Compare PCA runs…</strong>.
+The third component explains about 4.6% of the variance in these
+synthetic spectra. The PC1/PC2 scores can look very similar.
+Use <strong>Study notes</strong> to explain whether you would keep the third component.</li>
+</ol>
 <h2>Create or open a study</h2>
 <p>From Home, choose <strong>New study</strong> or open an existing study. Give it a title and
 choose the language of its notebook and notes. You can choose an existing data
