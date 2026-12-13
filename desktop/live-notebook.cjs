@@ -10,34 +10,58 @@ function coordinateNotebookSaves(context, contents, managers = new WeakMap()) {
   };
   context.save = () => run(nativeSave => nativeSave());
   if (!managers.has(contents)) {
+    const read = contents.get.bind(contents);
     const write = contents.save.bind(contents);
-    const activeChecks = new Map();
-    managers.set(contents, activeChecks);
+    const checks = new Map();
+    const conflict = () => {
+      const error = new Error('The saved notebook changed before writing.');
+      error.name = 'ModalCancelError';
+      return error;
+    };
+    managers.set(contents, {read, checks});
+    contents.get = async (path, options) => {
+      const check = checks.get(path);
+      if (!check || options?.content !== false || options?.hash !== true) return read(path, options);
+      if (check.written) return check.written;
+      let disk;
+      try {disk = await read(path, options);}
+      catch (error) {
+        if (error?.response?.status === 404) throw conflict();
+        throw error;
+      }
+      // A guarded save reports a conflict without offering a native Revert
+      // dialog that would discard the live document.
+      if (!check.verify(disk)) throw conflict();
+      return disk;
+    };
     contents.save = (path, options) => {
-      const check = activeChecks.get(path);
+      const check = checks.get(path);
       if (!check) return write(path, options);
-      // Check again at the actual write boundary, including the native 404
-      // fallback, which would otherwise recreate a removed notebook.
       const guarded = async () => {
-        if (!await check.verify()) {
-          const error = new Error('The saved notebook changed before writing.');
-          error.name = 'ModalCancelError';
+        let disk;
+        try {disk = await read(path, {content: false, hash: true});}
+        catch (error) {
+          if (error?.response?.status === 404) throw conflict();
           throw error;
         }
-        return write(path, options);
+        if (!check.verify(disk)) throw conflict();
+        const saved = await check.write(path, options);
+        check.written = saved;
+        return saved;
       };
       const next = check.pending ? check.pending.catch(() => {}).then(guarded) : guarded();
       check.pending = next;
       return next;
     };
   }
-  const checks = managers.get(contents);
+  const {read, checks} = managers.get(contents);
   return {
     run,
+    metadata: path => read(path, {content: false, hash: true}),
     busy: () => Boolean(pending),
-    async protect(path, verify, operation) {
+    async protect(path, verify, writeGuarded, operation) {
       if (checks.has(path)) return {status: 'document_busy'};
-      const check = {verify};
+      const check = {verify, write: writeGuarded};
       const guardedPaths = new Set([path]);
       const renamed = (_sender, next) => {
         if (checks.has(next)) return;

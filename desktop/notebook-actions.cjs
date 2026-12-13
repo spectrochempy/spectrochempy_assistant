@@ -55,7 +55,8 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
   if (args.expected_revision !== current.revision) return result('revision_conflict');
   if (current.saving) return result('document_busy');
   if (action === 'save_notebook') {
-    if (!saves) return result('save_unavailable');
+    const command = 'scpy-installer:save-notebook-guarded';
+    if (!saves || !lab.commands?.hasCommand(command)) return result('save_unavailable');
     if (saves.busy()) return result('document_busy');
     current.saving = true;
     const deadline = Date.now() + 12000;
@@ -65,7 +66,7 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
       (before.hash && after.hash ? before.hash === after.hash :
         typeof before.last_modified === 'string' && before.last_modified === after.last_modified);
     const path = panel.context.path;
-    const check = () => lab.serviceManager.contents.get(path, {content: false, hash: true});
+    const check = () => saves.metadata(path);
     return saves.run(async save => {
       try {
         const disk = await check();
@@ -78,20 +79,19 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
         }
         // The native save keeps edits arriving during writing dirty. The extra
         // check protects its write even when native conflict handling permits it.
-        const verify = async () => {
-          try {
-            const latest = await check();
-            return !panel.isDisposed && panel.context.path === path && sameVersion(base, latest);
-          } catch {
-            return false;
-          }
-        };
-        return await saves.protect(path, verify, async () => {
+        const verify = latest => !panel.isDisposed && panel.context.path === path && sameVersion(base, latest);
+        const write = (target, model) => lab.commands.execute(command, {
+          path: target, model, expected: {hash: disk.hash, hash_algorithm: disk.hash_algorithm},
+          studyId: args.studyId,
+        });
+        if (!disk.hash || !disk.hash_algorithm) return result('save_unavailable');
+        return await saves.protect(path, verify, write, async () => {
           await save();
           if (panel.isDisposed) return result('unknown');
           return result('ok', {includes_unsaved_edits: includesUnsaved, dirty: panel.context.model.dirty});
         });
       } catch (error) {
+        if (error?.scpySaveStatus) return result(error.scpySaveStatus);
         if (error?.response?.status === 404 || /^Modal(?:Cancel|Duplicate)Error$/.test(error?.name)) {
           return result('disk_conflict');
         }

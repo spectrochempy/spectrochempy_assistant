@@ -30,13 +30,19 @@ function fixture() {
   const panel = {
     content: {model: {cells, sharedModel}, widgets: [widget]},
     sessionContext: {session: {kernel}},
-    context: {path: 'study.ipynb', model: {dirty: true}, get contentsModel() {return {hash: 'original'};},
-      save: async () => {await lab.serviceManager.contents.save(panel.context.path); panel.context.model.dirty = false;}},
+    context: {path: 'study.ipynb', model: {dirty: true}, get contentsModel() {return {hash: 'original', hash_algorithm: 'sha256'};},
+      save: async () => {
+        await lab.serviceManager.contents.get(panel.context.path, {content: false, hash: true});
+        await lab.serviceManager.contents.save(panel.context.path);
+        await lab.serviceManager.contents.get(panel.context.path, {content: false, hash: true});
+        panel.context.model.dirty = false;
+      }},
   };
-  const lab = {serviceManager: {contents: {get: async () => ({hash: 'original'}), save: async () => {}}}};
+  const disk = {get: async () => ({hash: 'original', hash_algorithm: 'sha256'}), save: async () => ({hash: 'original', hash_algorithm: 'sha256'})};
+  const lab = {commands: {hasCommand: () => true, execute: (...args) => disk.save(...args)}, serviceManager: {contents: {get: (...args) => disk.get(...args), save: (...args) => disk.save(...args)}}};
   const saves = coordinateNotebookSaves(panel.context, lab.serviceManager.contents);
   const call = (action, args) => notebookActions(lab, panel, action, args, current, text => ({text}), saves);
-  return {call, current, rows, cell, kernel, panel, lab, changed, reply, executions: () => executions};
+  return {call, current, rows, cell, kernel, panel, lab, disk, changed, reply, executions: () => executions};
 }
 
 test('stable anchors and revisions prevent conflicting edits and require a deletion confirmation', () => {
@@ -69,14 +75,14 @@ test('same attempt never submits work twice, even on a concurrent retry with an 
 });
 
 test('disk and live conflicts keep the native save path from running', async () => {
-  const {call, panel, lab, changed} = fixture();
+  const {call, panel, disk, changed} = fixture();
   const request = {expected_revision: 'initial'};
-  lab.serviceManager.contents.get = async () => ({hash: 'other'});
+  disk.get = async () => ({hash: 'other'});
   assert.equal((await call('save_notebook', request)).status, 'disk_conflict');
   assert.equal(panel.context.model.dirty, true);
-  lab.serviceManager.contents.get = async () => {changed(); return {hash: 'original'};};
+  disk.get = async () => {changed(); return {hash: 'original', hash_algorithm: 'sha256'};};
   assert.equal((await call('save_notebook', request)).status, 'revision_conflict');
-  lab.serviceManager.contents.get = async () => ({hash: 'original'});
+  disk.get = async () => ({hash: 'original', hash_algorithm: 'sha256'});
   const saved = await call('save_notebook', {expected_revision: '1'});
   assert.equal(saved.includes_unsaved_edits, true);
   assert.equal(saved.dirty, false);
@@ -103,15 +109,15 @@ test('request validation rejects oversized sources, invalid positions and missin
 
 
 test('native saves wait for MCP preflight and take their own fresh snapshot', async () => {
-  const {call, panel, lab} = fixture();
+  const {call, panel, disk} = fixture();
   let resolveDisk;
-  lab.serviceManager.contents.get = () => new Promise(resolve => {resolveDisk = resolve;});
+  disk.get = () => new Promise(resolve => {resolveDisk = resolve;});
   const agent = call('save_notebook', {expected_revision: 'initial'});
   const native = panel.context.save();
   assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'document_busy');
   assert.equal(panel.context.model.dirty, true);
-  lab.serviceManager.contents.get = async () => ({hash: 'original'});
-  resolveDisk({hash: 'original'});
+  disk.get = async () => ({hash: 'original', hash_algorithm: 'sha256'});
+  resolveDisk({hash: 'original', hash_algorithm: 'sha256'});
   assert.equal((await agent).status, 'ok');
   await native;
   assert.equal(panel.context.model.dirty, false);
@@ -119,12 +125,21 @@ test('native saves wait for MCP preflight and take their own fresh snapshot', as
 
 
 test('a removed file is never recreated by the native save fallback', async () => {
-  const {call, panel, lab} = fixture();
+  const {call, panel, disk} = fixture();
   let requests = 0;
-  lab.serviceManager.contents.get = async () => {
-    if (++requests === 1) return {hash: 'original'};
+  disk.get = async () => {
+    if (++requests <= 2) return {hash: 'original', hash_algorithm: 'sha256'};
     throw Object.assign(new Error('Missing notebook'), {response: {status: 404}});
   };
+  assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'disk_conflict');
+  assert.equal(panel.context.model.dirty, true);
+});
+
+test('a late conflict aborts before the native conflict dialog or write', async () => {
+  const {call, panel, disk} = fixture();
+  let requests = 0;
+  disk.get = async () => ({hash: ++requests === 1 ? 'original' : 'different', hash_algorithm: 'sha256'});
+  disk.save = () => assert.fail('a conflicting snapshot reached the native write');
   assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'disk_conflict');
   assert.equal(panel.context.model.dirty, true);
 });

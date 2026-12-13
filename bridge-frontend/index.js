@@ -25,6 +25,21 @@ const plugin = {
     const settings = app.serviceManager.serverSettings;
     const socketURL = settings.wsUrl.replace(/\/$/, '') + '/scpy-installer-save/ws';
     const restartBase = settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save';
+    app.commands.addCommand('scpy-installer:save-notebook-guarded', {
+      execute: async ({path, model, expected, studyId}) => {
+        const response = await ServerConnection.makeRequest(restartBase + '/notebook', {
+          method: 'POST',
+          body: JSON.stringify({path, model, hash: expected.hash, algorithm: expected.hash_algorithm, study_id: studyId}),
+        }, settings);
+        if (!response.ok) {
+          const error = new Error('The guarded notebook save did not complete.');
+          error.name = 'ModalCancelError';
+          error.scpySaveStatus = response.status === 409 ? 'disk_conflict' : 'save_error';
+          throw error;
+        }
+        return response.json();
+      },
+    });
     void loadRestartInputs(settings).catch(error => showErrorMessage('Restore unsent drafts',error));
     let socket;
     let job = null;

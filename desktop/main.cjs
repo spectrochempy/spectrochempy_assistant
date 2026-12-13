@@ -481,7 +481,7 @@ async function dispatchAgent(request) {
     throw new Error(busy ? 'Wait for the current Assistant operation to finish.' :
       'This action requires permission in Assistant Settings → AI connectors.');
   }
-  const args = acting ? notebookRequest(action, request) : null;
+  const args = acting ? {...notebookRequest(action, request), studyId} : null;
   if (action === 'delete_cell' && args.confirm === true) {
     if (agentDeletionPending) throw new Error('Respond to the pending notebook deletion first.');
     agentDeletionPending = true;

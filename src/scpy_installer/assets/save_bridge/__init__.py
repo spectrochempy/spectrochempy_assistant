@@ -381,6 +381,7 @@ def _load_jupyter_server_extension(serverapp):
     from .guide_service import AssistantGuidesHandler
     from .guide_service import GuideService
     from .active_context import ActiveContextService, AssistantContextHandler
+    from .notebook_save import NotebookSaveHandler
 
     application = serverapp.web_app
     application.settings["scpy_save_coordinator"] = SaveCoordinator(RestartStore(Path(serverapp.runtime_dir) / "scpy-restart"), lambda: ensure_ai_idle(application.settings))
@@ -390,6 +391,7 @@ def _load_jupyter_server_extension(serverapp):
                                      (prefix + r"/restarting", RestartPageHandler), (prefix + r"/checkpoint/([A-Za-z0-9_-]{32})", RestartCheckpointHandler),
                                      (prefix + r"/state", RestartStateHandler)])
     application.settings["scpy_study_service"] = StudyService(serverapp.root_dir)
+    application.add_handlers(".*$", [(prefix + r"/notebook", NotebookSaveHandler)])
     assistant_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "studies")
     application.add_handlers(".*$", [(assistant_prefix, AssistantStudiesHandler)])
     chat_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "study-chat")

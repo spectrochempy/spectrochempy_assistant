@@ -1,15 +1,5 @@
 # What's new
 
-## 0.1.0-beta.3
-
-- **Work on an open notebook from your agent.** In Assistant Settings under
-  **AI connectors**, grant editing and saving, execution, or both for the
-  workspace. External connections start with read-only access.
-- **Review what ran.** Retrieve text and PNG figures from a chosen cell and
-  inspect supported live SpectroChemPy datasets and models.
-- **Keep your draft.** Agent edits use the notebook's undo history. Revision
-  checks protect newer edits. Explicit saving uses the open JupyterLab document.
-
 ## 0.1.0-beta.2
 
 - **Connect from your own agent.** Configure the local MCP connection once in
