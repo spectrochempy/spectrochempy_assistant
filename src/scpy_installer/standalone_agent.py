@@ -112,9 +112,14 @@ class ProjectAgent:
             if not isinstance(query, str) or selector not in ("auto", "id", "title"):
                 raise ValueError("Provide the study title or ID.")
             query = query.strip()
-            matches = [item for item in studies if
-                       (selector != "title" and query in (item["study_id"], item["name"]))
-                       or (selector != "id" and query.casefold() == item["title"].casefold())]
+            if selector == "id":
+                matches = [item for item in studies if query == item["study_id"]]
+                if not matches:
+                    matches = [item for item in studies if query == item["name"]]
+            else:
+                matches = [item for item in studies if
+                           (selector == "auto" and query in (item["study_id"], item["name"]))
+                           or query.casefold() == item["title"].casefold()]
             if len(matches) != 1:
                 raise ValueError("Choose one exact study ID from list_studies.")
             item = matches[0]

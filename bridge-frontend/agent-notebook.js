@@ -13,11 +13,12 @@ export function registerAgentNotebook(app, settings, palette) {
   contents.get = async (...args) => {
     const model = await get(...args);
     const key = issued(model);
-    if (model.scpy_study_id && key) {
+    if (model.type === 'notebook' && model.content != null && key) {
+      const identity = model.scpy_study_id ?? null;
       if (loads.has(key)) {
-        if (loads.get(key) !== model.scpy_study_id) loads.set(key, null);
+        if (loads.get(key) !== identity) loads.set(key, null);
       } else if (loads.size < 4096) {
-        loads.set(key, model.scpy_study_id);
+        loads.set(key, identity);
       }
     }
     return model;
@@ -25,6 +26,21 @@ export function registerAgentNotebook(app, settings, palette) {
   const initialIds = new WeakMap();
   const shared = new WeakMap();
   const isNotebook = panel => !!panel?.content?.model?.cells && /^studies\/[^/]+\/[^/]+\.ipynb$/.test(panel.context?.path);
+  const remember = panel => {
+    if (!isNotebook(panel)) return;
+    if (!initialIds.has(panel)) {
+      initialIds.set(panel, panel.context.ready.then(
+        () => loads.get(issued(panel.context.contentsModel)) ?? null,
+        () => null,
+      ));
+    }
+    return initialIds.get(panel);
+  };
+  const rememberOpenNotebooks = () => {
+    for (const panel of app.shell.widgets('main')) remember(panel);
+  };
+  app.shell.layoutModified?.connect(rememberOpenNotebooks);
+  rememberOpenNotebooks();
   const close = panel => {
     shared.get(panel)?.close();
     shared.delete(panel);
@@ -40,12 +56,10 @@ export function registerAgentNotebook(app, settings, palette) {
     execute: async () => {
       const panel = app.shell.currentWidget;
       if (!isNotebook(panel) || shared.has(panel)) return;
-      await panel.context.ready;
+      const initialId = await remember(panel);
       if (panel.isDisposed || app.shell.currentWidget !== panel || shared.has(panel)) return;
       const path = panel.context.path;
-      const initialId = initialIds.get(panel) ?? loads.get(issued(panel.context.contentsModel));
       if (!initialId) throw new Error('The original study could not be verified. Save your work and reopen the notebook to share it.');
-      initialIds.set(panel, initialId);
       const url = new URL(settings.wsUrl.replace(/\/$/, '') + '/scpy-assistant/agent-notebook', window.location.href);
       url.searchParams.set('notebook', path);
       const socket = new WebSocket(url);
@@ -148,6 +162,7 @@ export function registerAgentNotebook(app, settings, palette) {
     palette.addItem({command, category:'SpectroChemPy'});
   }
   app.shell.currentChanged?.connect(() => {
+    remember(app.shell.currentWidget);
     app.commands.notifyCommandChanged('scpy-assistant:share-agent-notebook');
     app.commands.notifyCommandChanged('scpy-assistant:unshare-agent-notebook');
   });

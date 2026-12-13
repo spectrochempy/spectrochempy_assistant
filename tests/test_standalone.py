@@ -232,3 +232,17 @@ def test_contents_attestation_keeps_study_identity_outside_notebook(tmp_path):
     assert notebook == {"metadata": {}}
     replace = True
     assert "scpy_study_id" not in manager.get(item["notebook"])
+
+
+def test_standalone_exact_id_wins_over_another_study_folder_alias(tmp_path):
+    from scpy_installer.external_agent import StudyContext
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    service = StudyService(workspace)
+    first = service.create({"title": "First"})
+    identity = StudyContext(workspace, first["folder"]).identity
+    service.create({"title": identity})
+    relay = ProjectAgent(workspace.parent, workspace.parent / "config")
+    item = relay.dispatch_saved({"action": "open_study", "study": identity, "selector": "id"}, {})
+    assert item["study"] == first["folder"]
