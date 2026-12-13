@@ -36,13 +36,18 @@ or add a custom step.
    any previously saved inputs, enter the parameters and note what you observed.
    Repeat with four components. Use **View trial… → Add to study notes** to
    append a reviewed entry explaining which fit you retained and why.
-4. **Resume later.** Use **Load** to restore a saved dataset into a new kernel
-   variable. Existing variables are preserved.
+4. **Explore the branches.** Open **Project → Trial history…** and select a
+   trial to inspect its parameters, observations and results. Choose **Load**
+   to restore a dataset into a fresh kernel variable and try a different analysis.
 
 Each save writes a complete native SpectroChemPy Project (`scp.Project`) archive
 under `results/`. Earlier `.pscp` files remain on disk. Keep them together with
 `study.json` when backing up the study. Inputs and parameters are your own
-declarations. The Assistant cannot infer which notebook cell produced a result.
+declarations. Review the suggested sequence of notebook cells for each output
+and choose whether to link their revisions to the trial. The sequence follows
+recent Python assignments and can miss steps such as in-place changes.
+When you use a dataset restored with **Load**, you can link the new result to
+its saved input and the earlier trial, even across notebook sessions.
 
 See [working with studies](docs/studies.md) for storage details and the
 [panel guide](docs/usage.md) for kernel requirements and step-by-step instructions.
