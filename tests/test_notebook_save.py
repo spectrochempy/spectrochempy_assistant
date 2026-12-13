@@ -130,3 +130,43 @@ def test_continued_upload_blocks_guard_even_when_first_chunk_matches_disk(study)
         await study.guard.save(study.path, model, study.initial_hash, "sha256", "trial")
 
     asyncio.run(interrupted_upload())
+
+
+@pytest.mark.parametrize("operation", ["create", "restore"])
+def test_checkpoints_wait_for_a_guarded_write(study, monkeypatch, operation):
+    from jupyter_server.services.contents import fileio
+    import nbformat
+
+    async def both():
+        relative = study.path.relative_to(study.manager.root_dir).as_posix()
+        before = await study.manager.create_checkpoint(relative)
+        writing = asyncio.Event()
+        resume = asyncio.Event()
+        original = fileio.run_sync
+
+        async def hold_write(function, *args, **kwargs):
+            if getattr(function, "func", None) is nbformat.write:
+                writing.set()
+                await resume.wait()
+            return await original(function, *args, **kwargs)
+
+        monkeypatch.setattr(fileio, "run_sync", hold_write)
+        notebook = {"type": "notebook", "content": new_notebook(cells=[new_code_cell("guarded draft")])}
+        save = asyncio.create_task(study.guard.save(study.path, notebook, study.initial_hash, "sha256", "trial"))
+        await asyncio.wait_for(writing.wait(), 3)
+        if operation == "create":
+            checkpoint = asyncio.create_task(study.manager.create_checkpoint(relative))
+        else:
+            checkpoint = asyncio.create_task(study.manager.restore_checkpoint(before["id"], relative))
+        try:
+            await asyncio.sleep(.05)
+            assert not checkpoint.done()
+        finally:
+            resume.set()
+        _, after = await asyncio.gather(save, checkpoint)
+        if operation == "create":
+            await study.manager.restore_checkpoint(after["id"], relative)
+        final = await study.manager.get(relative, content=True)
+        assert final["content"]["cells"][0]["source"] == ("guarded draft" if operation == "create" else "initial")
+
+    asyncio.run(both())

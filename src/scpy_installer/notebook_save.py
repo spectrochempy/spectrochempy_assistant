@@ -112,7 +112,10 @@ class ConditionalNotebookSave:
         manager.save = serialize(save_path)
         manager.rename_file = serialize(manager.rename_file)
         manager.delete_file = serialize(manager.delete_file)
+        manager.create_checkpoint = serialize(manager.create_checkpoint)
         manager.restore_checkpoint = serialize(manager.restore_checkpoint)
+        manager.delete_checkpoint = serialize(manager.delete_checkpoint)
+        manager.list_checkpoints = serialize(manager.list_checkpoints)
         # Native notebook reads can restore a temporary backup if they see a
         # partial write. Keep reads behind writes, allowing nested manager calls.
         manager.get = serialize(manager.get)
