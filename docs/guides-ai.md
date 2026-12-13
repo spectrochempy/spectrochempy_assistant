@@ -2,12 +2,18 @@
 
 ## Activate complementary guides
 
-Expand **Guides & examples** in the SpectroChemPy Assistant panel, then click
-**Change guide…**. In the dialog, select General,
-NMR or IRIS, choose a guide and click **Use as context**. Activate several guides
-for successive operations. The dialog’s **Active context & steps** section lists them in order.
-Expand a guide to edit, add, remove, reorder or disable its treatment steps.
-Active guides, their order, edited/enabled steps and the selected source are saved
+Under **Workflow**, choose **+ Add method…**, select a method and click
+**Add to workflow**. For example, add **PCA**, then **PLS**. You can repeat a
+method with independent steps or choose **Custom step…** to describe your own
+operation. A study can contain up to eight methods. The workflow is optional.
+
+Expand a method and select a step to focus on it. Selecting a step runs no
+cells and leaves completion open. **Clear focus** keeps your edits.
+**Edit method…** lets you move or remove the method and edit, reorder, disable
+or add steps. **Open guide** displays the reference. **Adapt in study** opens
+a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.
+
+The focus, active guides, their order, edited steps and selected source are saved
 automatically in `assistant-context.local.json` inside the study. They are restored
 after closing the browser or restarting JupyterLab, including a different local
 port. The panel shows saving or failure status; a failed restore is never silently
@@ -22,8 +28,8 @@ the plan does not reload data or execute cells. A restored file-browser layout d
 not replace the source saved with the study; explicitly selecting another file or
 folder does.
 
-For the first NMR workflow, activate **Open and display an NMR FID or processed
-spectrum**, then **Turn a FID into a 1D NMR spectrum**. Select the acquisition in
+For the first NMR workflow, activate **NMR · Open and inspect**, then
+**1D NMR · Process FID**. Select the acquisition in
 the file browser. A single selected data item is included automatically; selecting
 a notebook or guide document does not replace the last data selection.
 Select the specific Bruker `fid` or `ser` file to include that verified NMR

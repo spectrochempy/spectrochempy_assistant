@@ -50,6 +50,18 @@ export async function inspectDatasets(widget, source = null) {
   return {id, status:'idle', objects:result.data['application/json'].objects, matches:result.data['application/json'].matches || []};
 }
 
+export const blockKey = guide => guide.instance || guide.id;
+
+// A numbered focus refers to an editable step. Follow the same object on reorder.
+export function editSteps(guide, edit) {
+  const index = guide.target?.match(/^step-(\d+)$/)?.[1];
+  const focused = index === undefined ? null : guide.steps[Number(index)];
+  edit(guide.steps);
+  if (!focused) return;
+  if (focused.enabled && guide.steps.includes(focused)) guide.target = `step-${guide.steps.indexOf(focused)}`;
+  else delete guide.target;
+}
+
 export class ActiveGuides {
   constructor(onChange = () => {}) {this.studies = new Map();this.onChange=onChange;}
   changed(study) {this.onChange(study,this.forStudy(study));}
@@ -57,24 +69,44 @@ export class ActiveGuides {
     if (!this.studies.has(study)) this.studies.set(study, {guides:[], datasetVariable:null});
     return this.studies.get(study);
   }
-  add(study, guide) {
-    const state = this.forStudy(study);
-    if (state.guides.some(item => item.id === guide.id)) return;
-    if (state.guides.length >= 8) throw new Error('Activate at most eight guides.');
-    state.guides.push({id:guide.id, title:guide.title, steps:guide.steps.map(text => ({text, enabled:true}))});
+  append(study, guide) {
+    const guides = this.forStudy(study).guides;
+    if (guides.length >= 8) throw new Error('Choose at most eight methods.');
+    const block = {id:guide.id, title:guide.title, steps:guide.steps.map(text => ({text, enabled:true}))};
+    // Re-adding even the first method must not inherit a removed method's trials.
+    block.instance = globalThis.crypto.randomUUID();
+    guides.push(block);
+    this.changed(study);
+    return block;
+  }
+  add(study, guide, target) {
+    const active = this.forStudy(study).guides.find(item => item.id === guide.id) || this.append(study, guide);
+    if (target) this.focus(study, active, target);
+  }
+  focus(study, block, target) {
+    const guides = this.forStudy(study).guides;
+    if (!guides.includes(block) || block.target === target) return;
+    for (const item of guides) delete item.target;
+    block.target = target;
     this.changed(study);
   }
-  remove(study, id) {const state = this.forStudy(study); state.guides = state.guides.filter(guide => guide.id !== id);this.changed(study);}
+  clearTarget(study) {
+    const active = this.forStudy(study).guides.find(item => item.target);
+    if (!active) return;
+    delete active.target;
+    this.changed(study);
+  }
+  remove(study, id) {const state = this.forStudy(study); state.guides = state.guides.filter(guide => blockKey(guide) !== id);this.changed(study);}
   move(study, id, offset) {
     const guides = this.forStudy(study).guides;
-    const index = guides.findIndex(guide => guide.id === id), target = index + offset;
+    const index = guides.findIndex(guide => blockKey(guide) === id), target = index + offset;
     if (index >= 0 && target >= 0 && target < guides.length) {[guides[index],guides[target]] = [guides[target],guides[index]];this.changed(study);}
   }
 }
 
 // Persist the desired plan and source, never kernel objects, identities or outputs.
 export function contextSnapshot(state) {
-  return {guides:state.guides.map(({id,steps})=>({id,steps:steps.map(({text,enabled})=>({text,enabled}))})),
+  return {guides:state.guides.map(({id,instance,steps,target})=>({id,...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
     selected_dataset:state.selectedDataset || null};
 }
 

@@ -47,7 +47,6 @@
 .scpy-study-form button { font: inherit; padding: 6px 12px; cursor: pointer; }
 .scpy-assistant-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--jp-border-color2); padding-bottom: 8px; }
 .scpy-assistant-tabs button[aria-selected="true"] { color: var(--jp-brand-color1); border-color: var(--jp-brand-color1); font-weight: 600; }
-.scpy-assistant-guide-body > .scpy-study-field { margin-top: 14px; }
 .scpy-guide-validation { padding: 8px; border-radius: 4px; background: var(--jp-layout-color2); font-size: 12px; line-height: 1.5; }
 .scpy-assistant-muted[data-state="missing"], .scpy-assistant-muted[data-state="unchecked"] { color: var(--jp-warn-color0); }
 .scpy-reference-guide { padding: 24px 36px; overflow: auto; }
@@ -74,7 +73,6 @@
 .scpy-treatment-step {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;}
 .scpy-treatment-step textarea {flex:1;min-width:100px;background:var(--jp-layout-color0);color:var(--jp-ui-font-color1);}
 
-.scpy-study-more {margin-top:12px;}
 .scpy-study-more summary {cursor:pointer;color:var(--jp-ui-font-color2);}
 .scpy-context-summary span {display:block;overflow-wrap:anywhere;}
 .scpy-context-dataset {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;margin:6px 0;}
@@ -142,22 +140,14 @@
 .scpy-data-metadata {font-size:12px;color:var(--jp-ui-font-color2);margin:0 0 10px;line-height:1.5;}
 .scpy-assistant-panel .scpy-assistant-card > button:not(.scpy-quiet) {padding:7px 12px;margin:0;text-align:center;}
 .scpy-panel-guides {border-top:1px solid var(--jp-border-color2);margin-top:20px;padding-top:19px;}
-.scpy-section-label {font-size:12px;font-weight:400;color:var(--jp-ui-font-color2);margin:0 0 10px;}
-.scpy-assistant-guide-body {margin:0;padding:0;border:0;}
-.scpy-assistant-guide-body > summary {cursor:pointer;list-style-position:outside;margin-left:12px;font-size:14px;font-weight:400;line-height:1.5;}
-.scpy-guide-overview {font-size:12px;line-height:1.5;color:var(--jp-ui-font-color2);}
-.scpy-guide-name {margin:10px 0 5px;}
-.scpy-guide-steps {padding-left:22px;margin:8px 0;}
-.scpy-guide-steps li {padding:4px 0;}
 .scpy-assistant-status,.scpy-context-save {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;}
 .scpy-assistant-status[data-error="true"],.scpy-context-save[data-state="missing"] {position:static;width:auto;height:auto;clip-path:none;white-space:normal;margin:8px 0;color:var(--jp-error-color1);font-size:12px;line-height:1.5;}
 .scpy-guide-dialog {width:560px;max-width:75vw;max-height:65vh;overflow:auto;box-sizing:border-box;padding:4px 12px 4px 0;}
 .scpy-guide-chooser .scpy-study-field {margin:12px 0;}
 .scpy-guide-dialog button {font:inherit;padding:6px 9px;border:1px solid var(--jp-border-color1);border-radius:4px;background:var(--jp-layout-color2);color:var(--jp-ui-font-color1);cursor:pointer;}
 .scpy-guide-dialog button.scpy-assistant-primary {background:var(--jp-brand-color1);color:white;}
-.scpy-guide-dialog .scpy-assistant-card button {display:block;width:100%;margin-top:8px;text-align:left;}
+.scpy-guide-dialog .scpy-assistant-card button {display:inline-block;width:auto;margin:4px 5px 0 0;}
 .scpy-guide-dialog .scpy-assistant-card {padding:12px;margin:12px 0;}
-.scpy-guide-dialog .scpy-assistant-controls {margin:8px 0;}
 .scpy-guide-dialog [hidden] {display:none !important;}
 
 .scpy-assistant-user-guide {overflow:auto;padding:24px clamp(18px,4vw,48px);background:var(--jp-layout-color1);}
@@ -172,3 +162,49 @@ html[data-scpy-busy="true"]:not(:has(.jp-Dialog)) * {cursor:progress !important;
 html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 @keyframes scpy-operation {to{transform:rotate(360deg);}}
 @media (prefers-reduced-motion:reduce) {.scpy-operation-status::before{animation:none;}}
+
+.scpy-guide-dialog button:disabled {opacity:.55;cursor:default;}
+.scpy-study-more {font-size:13px;margin:6px 0 0;}
+.scpy-study-more > summary {line-height:1.5;}
+.scpy-study-more .scpy-assistant-controls {margin:6px 0;}
+.scpy-study-more button {padding:6px 8px;}
+.scpy-active-context > summary {cursor:pointer;}
+.scpy-workflow-path h3 {display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;margin:0;}
+.scpy-workflow-path h3 span {font-weight:400;font-size:11px;color:var(--jp-ui-font-color2);}
+.scpy-workflow-path p {margin:6px 0 8px;line-height:1.45;}
+.scpy-workflow-steps:empty {display:none;}
+.scpy-workflow-steps {counter-reset:step;display:grid;gap:2px;}
+.scpy-workflow-steps button {counter-increment:step;display:flex;align-items:center;gap:8px;width:100%;padding:5px 4px;font-size:13px;line-height:1.35;text-align:left;margin:0;border:0;background:transparent;}
+.scpy-workflow-steps button::before {content:counter(step);flex:none;width:20px;line-height:20px;border-radius:50%;text-align:center;background:var(--jp-layout-color2);font-size:11px;}
+.scpy-workflow-steps button:hover {background:var(--jp-layout-color2);}
+.scpy-workflow-steps button[aria-pressed=true] {background:var(--jp-layout-color2);font-weight:600;}
+.scpy-workflow-steps button[aria-pressed=true]::before {background:var(--jp-brand-color1);color:white;}
+.scpy-workflow-path {margin-bottom:8px;}
+.scpy-method {padding:8px 0;border-bottom:1px solid var(--jp-border-color2);}
+.scpy-method summary {cursor:pointer;font-size:13px;font-weight:600;line-height:1.5;}
+.scpy-method .scpy-focused {color:var(--jp-brand-color1);}
+.scpy-method-actions {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.scpy-method .scpy-workflow-steps {margin-top:7px;}
+.scpy-method .scpy-workflow-steps button {overflow-wrap:anywhere;white-space:normal;}
+.scpy-workflow-path > button.scpy-quiet {margin-top:8px;}
+.scpy-guide-dialog .scpy-treatment-step textarea {flex-basis:80%;min-height:54px;font:inherit;}
+.scpy-study-views {display:flex;gap:14px;border-bottom:1px solid var(--jp-border-color2);margin-bottom:8px;}
+.scpy-study-views button {flex:1;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;margin:0;padding:2px 0 7px;font-size:14px;}
+.scpy-study-views button[aria-pressed=true] {border-color:var(--jp-brand-color1);color:var(--jp-brand-color1);font-weight:600;}
+.scpy-project {font-size:13px;overflow-wrap:anywhere;}
+.scpy-project-item {display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 0;border-top:1px solid var(--jp-border-color2);gap:3px 8px;}
+.scpy-project-item span {grid-column:1/-1;}
+.scpy-project-file,.scpy-experimental {font-size:11px;margin:12px 0;}
+.scpy-project-group {padding:10px 0;border-top:1px solid var(--jp-border-color2);}
+.scpy-project-group .scpy-project-item {border:0;padding:5px 0 0 10px;gap:0 6px;}
+.scpy-snapshot-form.jp-Dialog-body,.scpy-snapshot-form {width:420px;max-width:70vw;display:block;overflow:auto;max-height:65vh;}
+.scpy-snapshot-list {margin:16px 0 8px;padding:8px 10px;border:1px solid var(--jp-border-color2);max-height:24vh;overflow-y:auto;flex-shrink:0;}
+.scpy-snapshot-list label {display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;overflow-wrap:anywhere;}
+.scpy-snapshot-list label:hover {background:var(--jp-layout-color2);}
+.scpy-snapshot-list span {margin-left:auto;}
+.scpy-record-trial {display:flex;align-items:center;gap:6px;padding:6px 0;font-weight:600;cursor:pointer;}
+.scpy-trial-fields textarea {display:block;box-sizing:border-box;width:100%;margin:5px 0 10px;padding:6px;font:inherit;font-weight:400;background:var(--jp-layout-color0);color:var(--jp-ui-font-color1);border:1px solid var(--jp-border-color1);}
+.scpy-trial-preview {width:460px;max-width:70vw;max-height:65vh;overflow:auto;overflow-wrap:anywhere;}
+.scpy-trial-preview p,.scpy-trial-preview pre {white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 12px;}
+.scpy-trial-preview summary {cursor:pointer;}
+.scpy-project-item .scpy-trial-button {grid-column:1/-1;}

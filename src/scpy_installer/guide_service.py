@@ -22,6 +22,67 @@ BASE = Path(__file__).parent
 ASSETS = BASE / "workflow_guides" if (BASE / "workflow_guides").is_dir() else BASE / "assets/workflow_guides"
 
 
+# Navigation targets refer to existing guides, independently of editable step order.
+NMR_TARGETS = {
+    "read": {
+        "guide": "nmr-open",
+        "label": "Read data",
+        "requires": "A complete acquisition with its parameter files. Check for an existing matching dataset first.",
+    },
+    "inspect": {
+        "guide": "nmr-open",
+        "label": "Inspect dataset or FID",
+        "requires": "A live dataset. Use its rich display to check the source, domain, axes and units.",
+    },
+    "plot": {
+        "guide": "nmr-open",
+        "label": "Plot signal or spectrum",
+        "requires": "A live dataset with a known axis. Plot it in its current domain without transforming it.",
+    },
+    "transform": {
+        "guide": "nmr-fid1d",
+        "label": "Fourier transform",
+        "requires": "A verified time-domain FID and known filter settings. Never transform a spectrum again.",
+    },
+    "phase": {
+        "guide": "nmr-fid1d",
+        "label": "Phase spectrum",
+        "requires": "A complex spectrum with known source and phase history. Reuse it without repeating the FFT.",
+    },
+}
+
+
+def _analysis_targets(method, steps):
+    return {
+        f"{method}-{key}": {"guide": f"general-{method}", "label": label, "requires": requires}
+        for key, label, requires in steps
+    }
+
+
+WORKFLOWS = {
+    "1D NMR": NMR_TARGETS,
+    "MCR-ALS": _analysis_targets("mcr", [
+        ("rank", "Prepare series and assess rank", "Check the spectral series, axes and apparent rank before choosing a component count."),
+        ("constraints", "Choose initial estimates and constraints", "Record the starting profiles and justify each constraint."),
+        ("fit", "Fit and inspect residuals", "Check convergence, reconstruction and residual structure for the chosen constraints."),
+        ("compare", "Compare solutions", "Compare multiple initializations and discuss ambiguity in the recovered profiles."),
+    ]),
+    "PLS": _analysis_targets("pls", [
+        ("align", "Match spectra to references", "Verify sample identifiers, reference values and units for every spectrum."),
+        ("split", "Define validation groups", "Keep related samples together and reserve independent test data before fitting."),
+        ("fit", "Tune preprocessing and components", "Fit preprocessing within each training fold and choose components by internal validation."),
+        ("evaluate", "Evaluate predictions", "Use the held-out test set to report prediction error, bias and residuals for the final model."),
+    ]),
+    "PCA": _analysis_targets("pca", [
+        ("inspect", "Check data orientation", "Identify observations, variables and their coordinates."),
+        ("prepare", "Choose regions and preprocessing", "Record the spectral regions, preprocessing and number of components to inspect."),
+        ("fit", "Inspect scores and loadings", "Fit PCA and examine explained variance, scores and loadings together."),
+        ("residuals", "Review reconstruction and residuals", "Compare reconstructed and measured spectra and inspect unusual observations."),
+    ]),
+}
+GUIDE_TARGETS = {key: step for workflow in WORKFLOWS.values() for key, step in workflow.items()}
+
+
 def prerequisites(guide):
     requirements = guide["requirements"]
     versions = {}
@@ -115,8 +176,13 @@ class GuideService:
             signature = json.dumps(guide["requirements"], sort_keys=True)
             if signature not in checked:
                 checked[signature] = prerequisites(guide)
-            guides.append({key: guide[key] for key in ("id", "domain", "title", "goal", "status", "execution_status")} | {"prerequisites": checked[signature]})
-        return {"content_version": catalog["content_version"], "domains": catalog["domains"], "guides": guides}
+            guides.append({key: guide[key] for key in ("id", "domain", "title", "goal", "status", "execution_status", "steps")} | {"prerequisites": checked[signature]})
+        return {
+            "content_version": catalog["content_version"],
+            "domains": catalog["domains"],
+            "guides": guides,
+            "workflows": WORKFLOWS,
+        }
 
     def detail(self, identifier, study=None):
         self.studies._root()

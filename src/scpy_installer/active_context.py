@@ -11,6 +11,8 @@ from jupyter_server.auth.decorator import authorized
 from jupyter_server.base.handlers import APIHandler
 from tornado import web
 
+from .guide_service import GUIDE_TARGETS
+
 
 def encode_saved_context(record):
     encoded = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
@@ -43,7 +45,11 @@ Retain its variable and identity; do not reread it merely because another guide
 includes an import step. If the kernel restarted, verify prerequisites again.
 If processing settings change, recompute affected results from the unchanged raw
 object, never apply a raw-data treatment again to an already processed result.
-Disabled steps are omitted; edited steps supersede their reference wording but
+A guide target is the intended focus, never evidence of completed steps. For a
+requested computation, verify its prerequisites first. If one is missing, explain
+the gap before extending scope. Do not replay earlier steps or continue past the
+requested task. Reference Markdown may describe disabled steps. Ignore those
+steps even if the reference includes them. Edited steps supersede their wording but
 must be checked scientifically. Ask only for missing scientific choices. Do not
 execute anything simply because a guide or dataset was selected. Use the existing
 Jupyter notebook tools to inspect/edit/run cells, retaining a notebook that can
@@ -80,7 +86,8 @@ class ActiveContextService:
         )
         return {
             "guides": [
-                {key: guide[key] for key in ("id", "title", "steps")} for guide in context["guides"]
+                {key: guide[key] for key in ("id", "instance", "title", "steps", "target") if key in guide}
+                for guide in context["guides"]
             ],
             "selected_dataset": {"path": context["selected_dataset"]["path"]}
             if context["selected_dataset"]
@@ -179,14 +186,28 @@ class ActiveContextService:
         if not isinstance(requested, list) or len(requested) > 8:
             raise ValueError("Choose at most eight active guides")
         result, seen = [], set()
+        has_target = False
         for entry in requested:
-            if not isinstance(entry, dict) or entry.get("id") in seen:
+            if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+                raise ValueError("Invalid active guide")
+            identifier = entry["id"]
+            instance = entry.get("instance")
+            if instance is not None and (
+                not isinstance(instance, str)
+                or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", instance)
+            ):
+                raise ValueError("Invalid guide instance")
+            key = instance or identifier
+            if key in seen:
                 raise ValueError("Invalid or repeated active guide")
-            identifier = entry.get("id")
-            _, guide, path = self.guides._guide(identifier)
-            seen.add(identifier)
-            _, adapted = self.guides._copy_path(self.guides._study(study), identifier)
-            text = (adapted or path).read_text(encoding="utf-8")
+            seen.add(key)
+            if identifier == "custom":
+                guide = {"title": "Custom method", "requirements": {}, "execution_status": "not_run"}
+                adapted, text = None, ""
+            else:
+                _, guide, path = self.guides._guide(identifier)
+                _, adapted = self.guides._copy_path(self.guides._study(study), identifier)
+                text = (adapted or path).read_text(encoding="utf-8")
             steps = entry.get("steps")
             if not isinstance(steps, list) or not 1 <= len(steps) <= 32:
                 raise ValueError("Each guide needs between one and 32 treatment steps")
@@ -200,9 +221,22 @@ class ActiveContextService:
                 ):
                     raise ValueError("Invalid treatment step")
                 clean.append({"enabled": step["enabled"], "text": step["text"].strip()})
+            target = entry.get("target")
+            if target is not None:
+                if has_target or not isinstance(target, str):
+                    raise ValueError("Choose one valid target for an active guide")
+                details = GUIDE_TARGETS.get(target)
+                if match := re.fullmatch(r"step-([0-9]|[12][0-9]|3[01])", target):
+                    index = int(match[1])
+                    if index < len(clean) and clean[index]["enabled"]:
+                        details = {"guide": identifier, "label": clean[index]["text"], "requires": ""}
+                if not details or details["guide"] != identifier:
+                    raise ValueError("Choose one valid target for an active guide")
+                has_target = True
             result.append(
                 {
                     "id": identifier,
+                    **({"instance": instance} if instance else {}),
                     "title": guide["title"],
                     "guide": text,
                     "adaptation": {
@@ -217,6 +251,7 @@ class ActiveContextService:
                     if adapted
                     else None,
                     "steps": clean,
+                    **({"target": target, "target_details": details} if target else {}),
                     "workflow": guide.get("workflow"),
                     "requirements": guide["requirements"],
                     "execution_status": guide["execution_status"],
