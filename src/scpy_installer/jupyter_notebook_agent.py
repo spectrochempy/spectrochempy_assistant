@@ -92,7 +92,11 @@ class NotebookRelay:
 class NotebookRelaySocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
     @ws_authenticated
     async def get(self):
-        if (urlsplit("//" + self.request.host).hostname not in ("127.0.0.1", "localhost", "::1")
+        # This relay requires the local Lab page even if Jupyter accepts other origins.
+        origin = self.request.headers.get("Origin", "").lower()
+        expected_origin = f"{self.request.protocol}://{self.request.host.lower()}"
+        if (origin != expected_origin
+                or urlsplit("//" + self.request.host).hostname not in ("127.0.0.1", "localhost", "::1")
                 or not ipaddress.ip_address(self.request.remote_ip).is_loopback):
             raise web.HTTPError(403)
         if not await ensure_async(self.authorizer.is_authorized(self, self.current_user, "write", "contents")):

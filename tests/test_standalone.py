@@ -5,12 +5,29 @@ import os
 import subprocess
 import sys
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
 from scpy_installer.assistant_service import StudyService
 from scpy_installer.save_bridge import make_wheel
 from scpy_installer.standalone import MARKER, initialize_project, main
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "https://elsewhere.test"}])
+def test_notebook_relay_rejects_missing_or_foreign_origin(headers):
+    import asyncio
+
+    from tornado.web import HTTPError
+
+    from scpy_installer.jupyter_notebook_agent import NotebookRelaySocket
+
+    request = SimpleNamespace(headers=headers, protocol="http", host="localhost:8888",
+                              remote_ip="127.0.0.1")
+    socket = SimpleNamespace(request=request, current_user=object(), settings={"allow_origin": "*"})
+    with pytest.raises(HTTPError) as error:
+        asyncio.run(NotebookRelaySocket.get(socket))
+    assert error.value.status_code == 403
 
 
 def test_project_supports_studies_guides_and_external_data_without_installer(tmp_path):
