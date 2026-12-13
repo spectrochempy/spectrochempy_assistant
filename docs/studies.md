@@ -29,6 +29,10 @@ Each study lives below `workspace/studies/<name>/`:
 | `study.json` | Study identity, language and optional native project index |
 | `config.local.json` | Machine-specific external data location; ignored by Git |
 | `assistant-context.local.json` | Automatically saved active guides, edited steps and selected source |
+| `variants-<cell-id>.local.json` | Previous and proposed source for explicit code edits |
+| `history/before-run-*.ipynb` | Separate copies of the live notebook before confirmed workflow runs, including unsaved edits and outputs |
+| `workflow-runs.local.json` | Confirmed Workflow runs, up to 256 executed code cells per run and 16 MB total. Earlier runs are retained if a new save fails. |
+| `runs-<cell-id>.local.json` | Assisted PCA snapshots with source, execution counts, plain text and PNGs, up to 16 MB per fit cell |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
 | `AGENTS.md` | Study instructions for coding agents |
 | `data/` | Local data or a link to the external directory |
@@ -183,8 +187,8 @@ file require manual resolution; you can keep their tabs open or cancel instead.
 
 ## Select data for the study
 
-Click **Browse data** and select a file or acquisition folder in JupyterLab's
-file browser. The selection becomes part of the study's saved context. It does
+Click **Browse data…** and choose **Study data** or **Default folder**.
+Select a file or acquisition folder. The selection becomes part of the study's saved context. It does
 not add, run or save notebook cells. See [active guide and dataset context](guides-ai.md).
 
 A new study notebook contains only its title and `import spectrochempy as scp`.

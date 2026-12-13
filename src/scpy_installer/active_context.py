@@ -207,7 +207,10 @@ class ActiveContextService:
                 raise ValueError("Invalid or repeated active guide")
             seen.add(key)
             if identifier == "custom":
-                guide = {"title": "Custom method", "requirements": {}, "execution_status": "not_run"}
+                title = entry.get("title", "Custom method")
+                if not isinstance(title, str) or not title.strip() or len(title) > 120 or not title.isprintable():
+                    raise ValueError("Choose a method name of 1 to 120 printable characters.")
+                guide = {"title": title.strip(), "requirements": {}, "execution_status": "not_run"}
                 adapted, text = None, ""
             else:
                 _, guide, path = self.guides._guide(identifier)

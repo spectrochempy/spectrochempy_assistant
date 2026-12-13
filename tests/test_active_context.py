@@ -338,3 +338,14 @@ def test_suggestions_store_only_bounded_dismissal_keys(context):
     for invalid in [None, "x", ["pca.fit(X)"], ["f" * 64] * 257]:
         with pytest.raises(ValueError, match="ignored suggestions"):
             service._persistent("studies/nmr", {"ignored_suggestions": invalid})
+
+
+def test_custom_method_name_survives_context_and_invalid_labels_are_refused(context):
+    service, snapshot = context
+    guide = {"id": "custom", "title": "PCA infrarouge", "steps": [{"enabled": True, "text": "Fit"}]}
+    snapshot["guides"] = [guide]
+    assert service.assemble("studies/nmr", snapshot)["guides"][0]["title"] == "PCA infrarouge"
+    for title in ("", "a\nb", "x" * 121, None):
+        guide["title"] = title
+        with pytest.raises(ValueError):
+            service.assemble("studies/nmr", snapshot)

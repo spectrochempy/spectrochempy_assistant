@@ -28,3 +28,79 @@ Desktop ou le bundle `.app` sur Mac. Aucune installation Tcl/Tk n’est nécessa
 Voir le [démarrage rapide](docs/quickstart.md), le [guide actuel de l’application](docs/usage.md)
 et les [installateurs et premières ouvertures](docs/desktop-installers.md).
 Les notes d’anciennes releases restent des documents historiques propres à ces versions.
+
+## Premier essai dans la version de développement
+
+Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
+Pour cet exercice, garde les mêmes spectres et le même masque. Seule la
+façon de choisir le nombre de composantes va changer.
+
+### Préparer le premier calcul
+
+1. Dans Home du Desktop, choisis **Start from a gallery example…**,
+   ouvre **Explore an IR series with PCA**, puis clique sur **Import notebook**.
+   Crée l’étude et vérifie son nom dans **Current study**. L’exemple utilise
+   le fichier de démonstration `irdata/nh4y-activation.spg`.
+2. Dans **Workflow**, ouvre **Review workflow**. Vérifie les liens entre
+   la lecture, le masque, l’ajustement et les graphiques, puis choisis
+   **Add workflow**. Cliquer sur une étape permet de retrouver son code.
+   Une même cellule peut contenir plusieurs étapes.
+3. Juste au-dessus de **Workflow** et **Project**, choisis **Run notebook…**
+   sous **Restore notebook session**. Vérifie le code puis confirme avec
+   **Archive and run**. Si tu as déjà choisi **Later**, utilise **Clean run…**
+   pour repartir du début. Cette commande redémarre le noyau et efface ses variables.
+4. Repère `scp.PCA(n_components=0.999)`. Tu demandes de conserver 99,9 %
+   de la variance. Sur le graphique **Scree plot**, compte les composantes
+   retenues et observe la part de variance expliquée par chacune.
+
+### Changer un paramètre et comparer
+
+1. Dans le notebook, remplace `0.999` par `5` pour imposer cinq composantes.
+   Laisse la cellule telle quelle, sans appuyer sur **Maj+Entrée**.
+2. Choisis **Run remaining cells…** au-dessus des onglets. Vérifie que
+   l’aperçu comprend l’ajustement et les deux graphiques, puis confirme.
+   Le calcul se poursuit jusqu’à la fin du notebook, y compris dans les
+   cellules sans lien avec le workflow.
+3. Dans **Workflow**, ouvre l’étape **Fit 1**, puis **Compare PCA runs…**.
+   Sélectionne les essais `0.999` et `5`. Combien de variance les composantes
+   supplémentaires apportent-elles ? Compare aussi les scores sur PC1 et PC2.
+   Ce graphique peut rester très semblable, car il ne montre que les deux
+   premiers axes.
+
+### Qu’est-ce qui a été conservé ?
+
+- **Compare notebook runs…**, au-dessus des onglets, rapproche le code et
+  les sorties des cellules exécutées avec les commandes du panneau. Cela
+  fonctionne aussi pour d’autres analyses. Pour comparer toutes les cellules,
+  effectue un **Clean run…** pour chaque variante.
+- **Compare PCA runs…**, sous l’ajustement, conserve les affichages des PCA
+  reconnues et liées. Si tu utilises **Maj+Entrée**, va jusqu’au dernier
+  graphique lié. Exécuter uniquement l’ajustement laisse les anciens graphiques
+  à l’écran. **Maj+Entrée** seul ne crée aucune entrée dans **Compare notebook runs…**.
+- **Record trial…** sert à garder des données réutilisables et une observation.
+  Pour conserver les scores, ajoute une cellule `scores = pca.scores` après
+  les graphiques et exécute-la. Sur l’étape **Fit 1**, choisis **Record trial…**,
+  sélectionne `scores`, donne un nom à l’essai, note ton observation et clique
+  sur **Save copies**. Répète ces opérations pour chaque variante avant de
+  remplacer le modèle. Si tu n’as gardé que les graphiques, il faudra recalculer
+  les scores manquants. Dans **Project → Trial history…**, sélectionne un
+  essai, puis **Compare with…** et **Record decision…** pour expliquer ton choix.
+
+### Si le notebook et le panneau semblent en désaccord
+
+- **Code cell 5** désigne la cinquième cellule de code dans le document.
+  Le nombre entre crochets, par exemple `[9]`, indique l’ordre d’exécution
+  dans le noyau. Les cellules de texte ne comptent pas dans cette numérotation.
+- **Run recorded** indique qu’une exécution a été enregistrée. Après une
+  réouverture, les figures peuvent encore être visibles alors que le noyau
+  est vide. En cas de doute, utilise **Clean run…** après avoir sauvegardé
+  les variables utiles.
+- **Order differs** indique que l’ordre des étapes diffère de celui du code.
+  Pour déplacer un tracé entre la lecture et le masque, il faut séparer ces
+  deux opérations si elles partagent une cellule. Vérifie la proposition
+  **Split cell and reorder…** lorsqu’elle est disponible. Si les cellules sont
+  déjà distinctes, utilise **Apply workflow order…**. Relance le calcul après
+  la réorganisation.
+
+Le guide complet en anglais est aussi disponible hors ligne dans
+**Help → SpectroChemPy Assistant user guide**.

@@ -139,7 +139,7 @@
 .scpy-data-summary {padding:0;background:transparent;border:0;margin:0 0 8px;font-size:14px;font-weight:500;line-height:1.5;overflow-wrap:anywhere;}
 .scpy-data-metadata {font-size:12px;color:var(--jp-ui-font-color2);margin:0 0 10px;line-height:1.5;}
 .scpy-assistant-panel .scpy-assistant-card > button:not(.scpy-quiet) {padding:7px 12px;margin:0;text-align:center;}
-.scpy-panel-guides {border-top:1px solid var(--jp-border-color2);margin-top:20px;padding-top:19px;}
+.scpy-panel-guides {margin-top:12px;flex:none;}
 .scpy-assistant-status,.scpy-context-save {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;}
 .scpy-assistant-status[data-error="true"],.scpy-context-save[data-state="missing"] {position:static;width:auto;height:auto;clip-path:none;white-space:normal;margin:8px 0;color:var(--jp-error-color1);font-size:12px;line-height:1.5;}
 .scpy-guide-dialog {width:560px;max-width:75vw;max-height:65vh;overflow:auto;box-sizing:border-box;padding:4px 12px 4px 0;}
@@ -318,3 +318,98 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-suggestion {padding:6px 0;overflow-wrap:anywhere;}
 .scpy-suggestion + .scpy-suggestion {border-top:1px solid var(--jp-border-color2);}
 .scpy-suggestion .scpy-method-actions {flex-wrap:wrap;margin-top:3px;}
+.scpy-import-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:10px 0;}
+.scpy-import-controls .scpy-study-field,.scpy-import-controls .scpy-assistant-primary,.scpy-import-controls .scpy-assistant-muted {grid-column:1/-1;}
+.scpy-import-controls .scpy-study-field:first-child:has(+ .scpy-quiet) {grid-column:1;}
+.scpy-import-controls input,.scpy-import-controls select {padding:5px;margin-top:3px;min-width:0;}
+.scpy-import-controls .scpy-quiet {padding:5px 0;}
+.scpy-study-shortcuts,.scpy-data-picker > div:first-child {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.scpy-assistant-panel .scpy-study-shortcuts button {width:auto;padding:5px 0;}
+.scpy-data-picker {width:min(510px,70vw);color:var(--jp-ui-font-color1);}
+.scpy-data-picker select {display:block;width:100%;margin-bottom:10px;background:var(--jp-layout-color1);color:inherit;border:1px solid var(--jp-border-color1);}
+.scpy-data-picker option {padding:4px 8px;}
+.scpy-data-picker p {overflow-wrap:anywhere;font-size:var(--jp-ui-font-size1);}
+.scpy-data-picker button {cursor:pointer;background:var(--jp-layout-color2);color:inherit;border:0;border-radius:3px;padding:6px 10px;}
+.scpy-data-picker button[aria-pressed="true"] {background:var(--jp-brand-color1);color:white;}
+.scpy-data-picker button:disabled {opacity:.5;cursor:default;}
+.jp-Dialog .scpy-data-picker > .jp-select-wrapper {display:block;height:auto;max-height:none;margin-bottom:12px;}
+.jp-Dialog .scpy-data-picker .jp-select-wrapper > span {display:none;}
+.jp-Dialog .scpy-data-picker .jp-select-wrapper > select.jp-mod-styled {height:min(240px,36vh);max-height:none;margin:0;padding:0;width:100%;}
+.jp-Dialog .scpy-data-picker button.jp-mod-styled {height:auto;line-height:1.5;width:auto;}
+.scpy-read-hint {display:grid;gap:5px;margin:10px 0;}
+.scpy-read-path,.scpy-read-hint code {overflow-wrap:anywhere;white-space:pre-wrap;}
+.scpy-preview-tools {margin:5px 0 10px;}
+.scpy-preview-tools[hidden] {display:none;}
+.scpy-notebook-preview {width:min(720px,72vw);color:var(--jp-ui-font-color1);}
+.scpy-notebook-preview p {margin:4px 0 10px;font-size:13px;}
+.jp-Dialog-content:has(.scpy-notebook-preview) {max-height:92vh;}
+.scpy-preview-list {max-height:calc(90vh - 185px);overflow:auto;margin-top:12px;padding-right:6px;}
+.scpy-preview-list section {border-left:3px solid var(--jp-border-color1);padding:6px 12px;margin:0 0 6px;background:var(--jp-layout-color2);}
+.scpy-preview-list .scpy-preview-proposal {border-color:var(--jp-brand-color1);background:var(--jp-layout-color1);}
+.scpy-preview-list pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto;margin:6px 0;}
+.scpy-preview-heading {display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px;}
+.scpy-preview-heading label {flex:1;}
+.jp-Dialog .scpy-preview-heading button.jp-mod-styled {width:auto;padding:2px 8px;min-width:26px;height:26px;}
+.jp-Dialog .scpy-preview-list textarea {font:13px/1.5 var(--jp-code-font-family);padding:6px;resize:vertical;display:block;width:100%;box-sizing:border-box;margin-bottom:6px;color:inherit;background:var(--jp-layout-color0);border:1px solid var(--jp-border-color1);}
+.scpy-assistant-panel button.scpy-path-button {width:100%;margin:8px 0 0;padding:8px 10px;color:var(--jp-brand-color1);border:1px solid var(--jp-brand-color1);background:var(--jp-layout-color1);text-align:left;overflow-wrap:anywhere;white-space:normal;}
+.scpy-path-step {border-left:3px solid var(--jp-brand-color1);padding:4px 12px;margin:6px 0;background:var(--jp-layout-color2);}
+.scpy-path-step summary {cursor:pointer;font-weight:600;padding:6px 0;}
+.scpy-path-step summary span {display:block;margin:4px 0 0 16px;font-weight:400;color:var(--jp-ui-font-color2);}
+.scpy-path-step pre {max-height:none;}
+
+.scpy-notebook-header {
+  position:sticky;
+  top:-17px;
+  background:var(--jp-layout-color1);
+  border-top:1px solid var(--jp-border-color2);
+  padding-top:10px;
+  z-index:1;
+}
+.scpy-run-bar {margin-bottom:13px;}
+.scpy-assistant-panel .scpy-run-bar > button.scpy-quiet,
+.scpy-assistant-panel .scpy-trial-actions button.scpy-quiet,
+.scpy-assistant-panel .scpy-pca-history button.scpy-quiet,
+.scpy-assistant-panel .scpy-workflow-actions button.scpy-quiet,
+.scpy-assistant-panel .scpy-preview-tools button.scpy-quiet {
+  border:1px solid var(--jp-border-color1);
+  background:var(--jp-layout-color1);
+  text-align:center;
+  padding:5px 8px;
+  line-height:1.35;
+  flex:1 1 125px;
+}
+.scpy-assistant-panel .scpy-run-bar > button.scpy-quiet {width:100%;margin-top:6px;}
+.scpy-assistant-panel .scpy-notebook-header button:not(:disabled):not(.scpy-assistant-primary):hover,
+.scpy-assistant-panel .scpy-method-actions button:not(:disabled).scpy-quiet:hover,
+.scpy-assistant-panel .scpy-pca-history button.scpy-quiet:hover {background:var(--jp-layout-color2);}
+.scpy-trial-actions {margin:6px 0;}
+.scpy-trial-actions select {max-width:100%;}
+.scpy-assistant-panel .scpy-pca-history button.scpy-quiet {margin:4px 0;border-color:var(--jp-brand-color1);}
+@media (max-height:520px) {
+  .scpy-notebook-header {position:static;}
+  .scpy-assistant-panel {scroll-padding-top:0!important;}
+}
+.scpy-run-buttons {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.scpy-run-bar button {padding:6px 4px;font-size:13px;}
+.scpy-run-buttons button:first-child {grid-column:1/-1;}
+.scpy-order-notice {max-height:24vh;overflow:auto;}
+.scpy-order-problem {border-left:3px solid var(--jp-warn-color1);padding-left:9px;margin-bottom:10px;font-size:12px;line-height:1.45;overflow-wrap:anywhere;}
+.scpy-order-problem button {color:var(--jp-brand-color1);background:transparent;border-color:var(--jp-brand-color1);width:100%;margin-top:5px;}
+.scpy-restore {font-size:12px;line-height:1.45;margin-bottom:6px;}
+.scpy-restore strong {font-size:13px;}
+.scpy-restore .scpy-method-actions {margin-top:7px;}
+.scpy-restore button {padding:6px 12px;}
+.scpy-restore button:first-child {flex:1;}
+.scpy-pca-history {margin:2px 0 7px 32px;font-size:12px;line-height:1.55;overflow-wrap:anywhere;}
+.scpy-pca-history button.scpy-quiet {font-weight:600;}
+.scpy-run-comparison {width:min(980px,82vw);color:var(--jp-ui-font-color1);}
+.jp-Dialog-content:has(.scpy-run-comparison) {max-width:95vw;max-height:94vh;}
+.scpy-run-comparison p {margin:0 0 8px;font-size:13px;}
+.scpy-run-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:8px;}
+.scpy-run-pair > :only-child {grid-column:1/-1;}
+.scpy-run-pair select {width:100%;padding:7px;color:inherit;background:var(--jp-layout-color1);border:1px solid var(--jp-border-color1);}
+.scpy-run-outputs {overflow:auto;max-height:calc(90vh - 200px);}
+.scpy-run-pair section {min-width:0;background:var(--jp-layout-color2);padding:8px;}
+.scpy-run-pair img {width:100%;height:auto;}
+.scpy-run-pair pre {white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font:12px/1.45 var(--jp-code-font-family);}
+.scpy-run-source {font-weight:600!important;}

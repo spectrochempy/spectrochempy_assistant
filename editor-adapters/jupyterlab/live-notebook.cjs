@@ -84,13 +84,34 @@ function readNotebook(origin, path, offset, detail = null, studyId = null, opera
   };
   const outputText = output => output.text ?? output.data?.['text/plain'] ??
     (output.output_type === 'error' ? [output.ename, ': ', output.evalue] : '');
+  // Notebook evidence only. A recorded count can survive kernel restarts.
+  current.executionRecord = index => {
+    let count = 0, pending = false;
+    for (let i = 0; i <= index; i++) {
+      const cell = cells.get(i);
+      if (cell.type !== 'code' || !cell.sharedModel.getSource().trim()) continue;
+      const n = cell.executionCount;
+      let state = 'recorded';
+      if (cell.executionState === 'running') state = 'running';
+      else if (cell.isDirty && n) state = 'edited';
+      else if (!n) state = 'unrecorded';
+      else if (pending || n <= count) state = 'rerun';
+      for (let j = 0; j < cell.outputs?.length && state !== 'running'; j++) {
+        if (cell.outputs.get(j).type === 'error') state = 'error';
+      }
+      if (i === index) return {execution_record: state, execution_count: n ?? null};
+      pending ||= state !== 'recorded';
+      count = n;
+    }
+    return {};
+  };
   if (operation) return operation(lab, panel, current, clip, window.scpyDesktopNotebookSaves?.get(panel.context));
   if (detail) {
     const {cell: index, output: position, textOffset} = detail;
     if (index >= cells.length) return {status: 'cell_missing'};
     const cell = cells.get(index);
     const outputCount = cell.outputs?.length ?? 0;
-    const result = {status: 'open', revision: current.revision, index, id: cell.id, type: cell.type, output_count: outputCount};
+    const result = {status: 'open', revision: current.revision, index, id: cell.id, type: cell.type, output_count: outputCount, ...current.executionRecord(index)};
     if (position == null) return {...result, ...clip(cell.sharedModel.getSource(), 12000, textOffset)};
     if (position >= outputCount) return {...result, status:'output_missing'};
     const output = cell.outputs.get(position).toJSON();
@@ -105,7 +126,7 @@ function readNotebook(origin, path, offset, detail = null, studyId = null, opera
       const output = outputs.get(position).toJSON();
       visible.push({type: output.output_type, ...clip(outputText(output), 4000)});
     }
-    page.push({index, id: cell.id, type: cell.type, source: clip(cell.sharedModel.getSource(), 12000),
+    page.push({index, ...current.executionRecord(index), id: cell.id, type: cell.type, source: clip(cell.sharedModel.getSource(), 12000),
       outputs: visible, outputs_truncated: (outputs?.length ?? 0) > visible.length});
   }
   return {status: 'open', notebook: path, revision: current.revision, dirty: panel.context.model.dirty, cell_count: cells.length, cells: page,

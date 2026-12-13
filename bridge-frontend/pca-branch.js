@@ -1,0 +1,44 @@
+import {captureCells} from './run-comparison.js';
+// PCA display history is independent of the range of cells being executed.
+const fitPattern=/^([A-Za-z_]\w*)\s*=\s*scp\.PCA\(\s*n_components\s*=\s*(\d*\.?\d+)\s*\)\s*\n(?:_\s*=\s*)?\1\.fit\(\s*([A-Za-z_]\w*)\s*\)(?:\s*\n\1\.result)?$/;
+const plotPattern=/^(?:_\s*=\s*)?([A-Za-z_]\w*)\.(plot_scree|plot_score|plot_loadings|plot_loading|plot_scores)\(\s*\)$/;
+
+export function pcaBranch(cells,block,fitId) {
+  const index=cells.findIndex(c=>c.id===fitId);
+  if (index<0 || cells[index].type!=='code' || new Set(cells.map(c=>c.id)).size!==cells.length) return null;
+  const fit=fitPattern.exec(cells[index].source.trimEnd());
+  if (!fit || fit[1]===fit[3] || fit[1]==='_' || fit[1]==='scp') return null;
+  const links=Object.entries(block.cell_links || {}).filter(([key])=>block.steps[Number(key.slice(5))]?.enabled);
+  if (!links.some(([,ids])=>ids.includes(fitId))) return null;
+  const plots=[];
+  for (let i=index+1;i<cells.length;i++) {
+    const cell=cells[i];
+    if (cell.type==='markdown') continue;
+    const plot=plotPattern.exec(cell.source.trimEnd());
+    if (cell.type!=='code' || plot?.[1]!==fit[1] || !links.some(([,ids])=>ids.includes(cell.id))) break;
+    plots.push(i);
+  }
+  if (!plots.length) return null;
+  return {index,fitId,plots,components:fit[2],model:fit[1],dataset:fit[3]};
+}
+
+export function captureBranch(branch,cells,models) {
+  return captureCells([branch.index,...branch.plots],cells,models);
+}
+
+// Generated PCA labels have one variable part. Keep custom wording intact.
+export function fitIdentity(label) {
+  return /^(Fit \d+ · PCA on [A-Za-z_]\w*) · n_components\s*=\s*\d*\.?\d+$/.exec(label)?.[1];
+}
+
+export function currentFits(scan,block) {
+  const fits=new Map();
+  for (const path of scan.paths) for (const fit of path.steps) {
+    const identity=fitIdentity(fit.text);
+    if (!identity || fit.ids.length!==1) continue;
+    const index=block.steps.findIndex((step,i)=>step.enabled &&
+      fitIdentity(step.text)===identity && block.cell_links?.['step-'+i]?.includes(fit.ids[0]));
+    if (index!==-1) fits.set('step-'+index,fit);
+  }
+  return fits;
+}

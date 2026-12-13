@@ -12,16 +12,21 @@ from scpy_installer.assistant_service import StudyService
 
 
 @pytest.fixture
-def service(tmp_path, monkeypatch):
+def workspace_service(tmp_path):
     root = tmp_path / "installation"
     root.mkdir()
     workspace = root / "workspace"
     workspace.mkdir()
     (root / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": "a" * 32, "root": str(root), "status": "ready"}))
+    return StudyService(workspace)
+
+
+@pytest.fixture
+def service(workspace_service, monkeypatch):
     monkeypatch.setattr(assistant_service.metadata, "version", lambda name: "1.4.0")
     monkeypatch.setattr(assistant_service.metadata, "distributions", lambda: [SimpleNamespace(name="spectrochempy", version="1.4.0")])
     monkeypatch.setattr(StudyService, "default_data_dir", lambda self: None)
-    return StudyService(workspace)
+    return workspace_service
 
 
 def test_create_then_list_returns_relative_notebook_and_notes(service):
@@ -267,3 +272,194 @@ def test_panel_inventory_skips_scientific_import(service, monkeypatch):
     inventory = service.list(include_data_dir=False)
     assert inventory["default_data_dir"] is None
     assert inventory["studies"][0]["title"] == "Existing"
+
+
+def test_import_workflow_preview_and_native_save(service):
+    study = service.create({"title": "Infrared"})
+    folder = service.workspace / study["folder"]
+    notebook = service.workspace / study["notebook"]
+    before = notebook.read_bytes()
+    base = {"study": study["folder"], "study_id": study["study_id"], "variable": "spectra"}
+    for suffix, reader, method in [("scp", "auto", "load"), ("spa", "omnic", "read_omnic"),
+                                   ("jdx", "jcamp", "read_jcamp"), ("spg", "auto", "read")]:
+        name = f"sample's file.{suffix}"
+        (folder / "data" / name).write_bytes(b"fixture")
+        plan = service.workflow_cell(dict(base, recipe="step-0", reader=reader, source="browser",
+                                          path=study["folder"] + "/data/" + name))
+        assert plan["notebook"] == study["notebook"]
+        assert f"spectra = scp.{method}({('data/' + name)!r})" in plan["code"]
+        compile(plan["code"], "preview", "exec")
+    assert service.workflow_cell(dict(base, recipe="step-1"))["code"] == "spectra"
+    assert service.workflow_cell(dict(base, recipe="step-2"))["code"] == "_ = spectra.plot()"
+    values = dict(base, recipe="step-3", filename="sample.scp")
+    code = service.workflow_cell(values)["code"]
+    destination = folder / "results/sample.scp"
+    assert not destination.exists()
+    assert before == notebook.read_bytes()
+    assert code == 'scp.write(spectra.copy(), "results/sample.scp", overwrite=False)'
+    destination.write_bytes(b"keep")
+    with pytest.raises(ValueError, match="already"):
+        service.workflow_cell(values)
+    assert destination.read_bytes() == b"keep"
+
+
+def test_native_save_cell_preserves_source_and_refuses_a_second_write(workspace_service, monkeypatch):
+    service = workspace_service
+    scp = pytest.importorskip("spectrochempy")
+    item = service.create({"title": "Native save"})
+    monkeypatch.chdir(service.workspace / item["folder"])
+    code = service.workflow_cell(dict(study=item["folder"], study_id=item["study_id"],
+                                      recipe="step-3", variable="ndd", filename="ndd.scp"))["code"]
+    ndd = scp.NDDataset([1., 2., 3.], name="original")
+    source = ndd.name, ndd.filename
+    scope = {"scp": scp, "ndd": ndd}
+    exec(code, scope)
+    assert (ndd.name, ndd.filename) == source
+    with pytest.raises(FileExistsError):
+        exec(code, scope)
+    assert scp.load("results/ndd.scp").data.tolist() == ndd.data.tolist()
+
+
+def test_import_workflow_rejects_stale_studies_and_unsafe_names(service):
+    study = service.create({"title": "Test"})
+    values = dict(study=study["folder"], study_id=study["study_id"], recipe="step-3",
+                  variable="X", filename="spectra.scp")
+    for change in ({"study_id": "old"}, {"filename": "../raw.scp"}, {"filename": "file.txt"},
+                   {"variable": "X; print(0)"}, {"variable": "scp"}, {"variable": "class"},
+                   {"variable": "print"}, {"recipe": "unknown"}):
+        with pytest.raises(ValueError):
+            service.workflow_cell({**values, **change})
+
+
+def test_picker_switches_data_roots_without_relinking(service, tmp_path, monkeypatch):
+    item = service.create({"title": "Infrared"})
+    folder = service.workspace / item["folder"]
+    config = folder / "config.local.json"
+    original = config.read_bytes()
+    default = tmp_path / "testdata"
+    (default / "IR").mkdir(parents=True)
+    (default / "IR/spectrum.spa").write_bytes(b"untouched")
+    (folder / "data/sample.jdx").write_bytes(b"study")
+    monkeypatch.setattr(service, "default_data_dir", lambda: str(default))
+    args = dict(study=item["folder"], location="default", parts=[])
+    assert service.directories(args)["entries"] == [{"name": "IR", "directory": True}]
+    assert service.directories(dict(args, parts=["IR"]))["entries"] == [
+        {"name": "spectrum.spa", "directory": False}]
+    assert service.directories(dict(args, location="study"))["entries"] == [
+        {"name": "sample.jdx", "directory": False}]
+    for parts in ([".."], ["/"], ["IR/.."], ["."], "IR"):
+        with pytest.raises(ValueError):
+            service.directories(dict(args, parts=parts))
+    assert config.read_bytes() == original
+    assert (default / "IR/spectrum.spa").read_bytes() == b"untouched"
+
+
+def test_default_folder_follows_desktop_save_without_restarting_server(tmp_path, monkeypatch):
+    config = tmp_path / "config/spectrochempy"
+    config.mkdir(parents=True)
+    monkeypatch.setenv("SCP_CONFIG_HOME", str(config))
+    service = StudyService(tmp_path / "workspace")
+    for folder in ("testdata", "measurements"):
+        path = str(tmp_path / folder)
+        (config / "GeneralPreferences.json").write_text(json.dumps({"GeneralPreferences": {"datadir": path}}))
+        assert service.default_data_dir() == path
+
+
+def test_cell_history_rejects_stale_or_foreign_edits_and_preserves_notebook(service):
+    from scpy_installer.study_variants import code_variants
+
+    item = service.create({"title": "Trial"})
+    root = service.workspace
+    notebook = root / item["notebook"]
+    initial = notebook.read_bytes()
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell="cell-1")
+    history = code_variants(root, dict(target, action="list"))
+    assert not history["versions"]
+    change = dict(target, action="append", revision=history["revision"], before="x=1", proposal="x=2")
+    code_variants(root, change)
+    for invalid in [change, dict(change, cell="../foreign"), dict(change, study_id="foreign"),
+                    dict(change, notebook="other.ipynb")]:
+        with pytest.raises(ValueError):
+            code_variants(root, invalid)
+    saved = code_variants(root, dict(target, action="list"))
+    assert [(v["before"], v["proposal"]) for v in saved["versions"]] == [("x=1", "x=2")]
+    assert notebook.read_bytes() == initial
+    (notebook.parent / "variants-cell-2.local.json").symlink_to(notebook)
+    with pytest.raises(ValueError):
+        code_variants(root, dict(change, cell="cell-2"))
+    assert initial == notebook.read_bytes()
+
+
+def test_study_trash_validates_identity_and_moves_only_the_study(service, tmp_path, monkeypatch):
+    import send2trash
+    from pathlib import Path
+
+    external = tmp_path / "measurements"
+    external.mkdir()
+    original = external / "source.txt"
+    original.write_text("spectra")
+    item = service.create({"title": "Trash test", "data_dir": str(external)})
+    folder = service.workspace / item["folder"]
+    trash = tmp_path / "trash"
+    monkeypatch.setattr(send2trash, "send2trash", lambda path: Path(path).rename(trash))
+    request = dict(study=item["folder"], study_id=item["study_id"], confirm=item["title"])
+    for invalid in [dict(request, study_id="old"), dict(request, study="studies/../other"),
+                    dict(request, confirm="typo")]:
+        with pytest.raises(ValueError):
+            service.trash(invalid)
+    assert folder.is_dir() and not trash.exists()
+    service.trash(request)
+    assert not folder.exists() and (trash / "study.json").is_file()
+    assert original.read_text() == "spectra"
+
+
+def test_pca_run_snapshot_is_scoped_inert_and_independent_from_code_history(service):
+    from scpy_installer.study_variants import code_variants
+
+    item = service.create({"title": "PCA"})
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell="fit")
+    def store(action, **fields):
+        return code_variants(service.workspace, dict(target, action=action, **fields))
+
+    revision = store("runs")["revision"]
+    cells = [dict(id="fit", source="p = scp.PCA(n_components=0.999)\np.fit(X)", count=3, outputs=[{"text": "Result"}]),
+             dict(id="plot", source="p.plot_score()", count=4, outputs=[{"png": "iVBORw0KGgo="}])]
+    saved = store("snapshot", cells=cells, revision=revision)
+    assert store("snapshot", cells=cells, **saved) == saved
+    assert len(store("runs")["versions"]) == 1
+    assert store("run_index") == {"entries": [
+        {"saved": store("runs")["versions"][0]["saved"], "components": "0.999"}
+    ]}
+    assert not store("list")["versions"]
+    with pytest.raises(ValueError):
+        store("snapshot", cells=cells, revision=revision)
+    cells[1]["outputs"] = [{"html": "<script>"}]
+    with pytest.raises(ValueError):
+        store("snapshot", cells=cells, **saved)
+    assert len(store("runs")["versions"]) == 1
+
+
+def test_run_checkpoint_keeps_live_edits_separate_and_checks_study(service, tmp_path):
+    from scpy_installer.study_variants import code_variants
+
+    item = service.create({"title": "Checkpoint"})
+    notebook = service.workspace / item["notebook"]
+    original = notebook.read_bytes()
+    content = json.loads(original)
+    content["cells"].append(dict(cell_type="code", source="print(42)", outputs=[{"text": "42"}]))
+    request = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"],
+                   action="checkpoint", content=content)
+    saved = code_variants(service.workspace, request)
+    assert saved["path"].startswith("history/before-run-")
+    assert json.loads((notebook.parent / saved["path"]).read_bytes()) == content
+    assert code_variants(service.workspace, request) != saved
+    assert notebook.read_bytes() == original
+    with pytest.raises(ValueError):
+        code_variants(service.workspace, dict(request, study_id="other"))
+    with pytest.raises(ValueError):
+        code_variants(service.workspace, dict(request, content={}))
+    history = notebook.parent / "history"
+    history.rename(notebook.parent / "previous")
+    history.symlink_to(tmp_path)
+    with pytest.raises(ValueError):
+        code_variants(service.workspace, request)

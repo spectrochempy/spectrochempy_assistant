@@ -1,0 +1,220 @@
+import {readerCall} from './read-hints.js';
+
+// Static, local evidence in notebook order. No kernel access or reliance on
+// variable names, guide IDs, file names or pre-existing workflow templates.
+function statements(source) {
+  if (source.length>50000 || /"""|'''|^\s*%%/m.test(source)) return [];
+  // Join only numeric slice assignments. Do not join arbitrary Python lines.
+  return source.replace(/^([A-Za-z_]\w*)\[([\d,:+.\s-]+)\]\s*=\s*scp\.MASKED\b/gm,
+    (_,name,slice)=>name+'['+slice.replace(/\s/g,'')+'] = scp.MASKED')
+    .split('\n').filter(line=>/^[A-Za-z_]/.test(line));
+}
+
+// Display only simple literal settings. Do not copy arbitrary strings (paths,
+// credentials) or mistake a nested keyword for a constructor option.
+function literalOptions(args) {
+  const values=[];
+  const option=/\s*([A-Za-z_]\w*)\s*=\s*(\[[\d.,+ eE-]+\]|[+-]?(?:\d*\.)?\d+(?:[eE][+-]?\d+)?|True|False|None|"[^"\\]*"|'[^'\\]*'|[A-Za-z_]\w*)\s*(?:,|$)/y;
+  while (option.lastIndex<args.length) {
+    const match=option.exec(args);
+    if (!match) break;
+    const [,key,value]=match;
+    if (/^[+\d.\[\-]|^(True|False|None)$/.test(value)) values.push(key+'='+value);
+  }
+  return values.join(', ').slice(0,160);
+}
+
+export function notebookWorkflows(cells) {
+  const datasets=new Map(), models=new Map(), outputs=new Map(), series=[];
+  const ids=new Set(), assignments=new Map();
+  for (const [index,cell] of cells.entries()) {
+    if (!/^[\w-]{1,64}$/.test(cell.id) || ids.has(cell.id)) return [];
+    ids.add(cell.id);
+    if (cell.type!=='code') continue;
+    const add=(step)=>{if (!step.indices.includes(index)) step.indices.push(index);};
+    for (const line of statements(cell.source)) {
+      const assign=/^([A-Za-z_]\w*)\s*=\s*(?!=)(.*)$/.exec(line);
+      const variable=assign?.[1], expression=assign?.[2] ?? line;
+      // Resolve the right hand side before rebinding X in X = m.fit_transform(X).
+      const fit=/^(\w+)\.(fit|fit_transform)\s*\(\s*([A-Za-z_]\w*)\s*(?:,|\))/.exec(expression);
+      const input=fit?.[3];
+      const origin=assignments.get(input);
+      const parent=datasets.get(input) || outputs.get(input)?.data;
+      const owner=/^(\w+)(?:\.|\s*$)/.exec(expression)?.[1];
+      const result=models.get(owner)?.result || outputs.get(owner);
+      const direct=result && /^\w+\.(?:inverse_)?transform\s*\(\s*([A-Za-z_]\w*)?\s*\)\s*(?:#.*)?$/.exec(expression);
+      const argumentOrigin=direct && assignments.get(direct[1]);
+      if (variable && variable!=='_') {
+        assignments.set(variable,{index});
+        datasets.delete(variable);
+        models.delete(variable);
+        outputs.delete(variable);
+        const read=readerCall(expression);
+        if (read) {
+          const slice=/\)\s*(\[[\d,:+. -]+\])\s*(?:#.*)?$/.exec(expression)?.[1] || '';
+          const data={name:variable,steps:[{text:'Read '+variable+' · scp.'+read[1]+'(…)'+slice,indices:[index]}],fits:0};
+          datasets.set(variable,data);
+          series.push(data);
+          continue;
+        }
+        const ctor=/^scp\.((?:[A-Za-z_]\w*\.)*[A-Z]\w*)\s*\(([^()]*)\)\s*(?:#.*)?$/.exec(expression);
+        if (ctor) {
+          models.set(variable,{name:ctor[1],options:literalOptions(ctor[2]),index});
+          continue;
+        }
+      }
+      const mask=/^(\w+)\[([\d,:+. -]+)\]\s*=\s*scp\.MASKED\b/.exec(line);
+      if (mask) {
+        const data=datasets.get(mask[1]) || outputs.get(mask[1])?.data;
+        if (data) data.steps.push({text:'Mask '+mask[1]+'['+mask[2]+']',indices:[index]});
+        continue;
+      }
+      if (fit) {
+        const model=models.get(fit[1]);
+        if (!model || input===fit[1]) continue;
+        delete model.result;
+        let data=parent;
+        if (!data && origin!==undefined && !models.has(input)) {
+          // A constructed or externally prepared input has no known reader.
+          // Link only its last assignment, never invent a data source.
+          data={name:input,steps:[{text:'Input '+input+' · last assignment',indices:[origin.index]}],fits:0};
+          if (variable!==input) datasets.set(input,data);
+          series.push(data);
+        }
+        if (!data) continue;
+        const step={text:'Fit '+(++data.fits)+' · '+model.name+' on '+input+
+          (model.options?' · '+model.options:''),indices:[model.index]};
+        add(step);
+        data.steps.push(step);
+        model.result={data,step,index,number:data.fits,origin};
+        if (variable && variable!=='_' && fit[2]==='fit_transform' &&
+            /^\w+\.fit_transform\s*\([^()]*\)\s*(?:#.*)?$/.test(expression)) {
+          outputs.set(variable,model.result);
+        }
+        continue;
+      }
+      if (!owner) continue;
+      const dataset=datasets.get(owner);
+      if (dataset) {
+        const plot=/^\w+\.(plot\w*)\s*\(/.exec(expression);
+        if (plot) dataset.steps.push({text:'Plot '+owner+' · '+plot[1]+'(…)',datasetPlot:true,indices:[index]});
+        else if (/^\w+\s*$/.test(expression)) add(dataset.steps.at(-1));
+        continue;
+      }
+      if (!result) continue;
+      const transform=/^\w+\.(?:inverse_)?transform\s*\(/.test(expression);
+      // transform(test) after fit(train) must not carry the training input
+      // forward. Compare assignment identities, even for reused variable names.
+      if (direct && variable && variable!=='_' &&
+          (!direct[1] || result.origin===argumentOrigin)) outputs.set(variable,result);
+      const plot=/\.plot(?:_\w+)?\s*\(/.test(expression);
+      if (!transform && !plot && !/^\w+(?:\.\w+)*\s*$/.test(expression)) continue;
+      if (!result.review) {
+        result.review={text:'Inspect fit '+result.number,indices:[],plots:0};
+        result.data.steps.splice(result.data.steps.indexOf(result.step)+1,0,result.review);
+      }
+      if (plot) result.review.plots++;
+      add(result.review);
+    }
+  }
+  return series.filter(data=>data.fits>=1 && data.steps.every(step=>step.text.length<=2000)).map(data=>({
+    name:data.name,fits:data.fits,steps:data.steps.map(step=>({
+      ...step,text:step.plots ? step.text+' · '+step.plots+(step.plots===1?' plot':' plots') : step.text,
+      ids:step.indices.map(i=>cells[i].id)
+    }))
+  }));
+}
+
+export function workflowLinks(candidate) {
+  return Object.fromEntries(candidate.steps.map((step,i)=>['step-'+i,step.ids]));
+}
+
+export function alreadyLinked(candidate,guides) {
+  // Moving a step in the editor must not suggest a duplicate method.
+  return guides.some(block=>{
+    if (block.id!=='custom') return false;
+    const groups=Object.values(block.cell_links || {});
+    return [...candidate.steps].sort((a,b)=>b.ids.length-a.ids.length).every(step=>{
+      const match=groups.findIndex(ids=>step.ids.every(id=>ids.includes(id)));
+      if (match<0) return false;
+      groups.splice(match,1);
+      return true;
+    });
+  });
+}
+
+// Only extend a uniquely identified method. Never replace user-edited steps.
+export function plotUpdate(path,guides) {
+  const matches=[];
+  for (const block of guides) {
+    if (block.id!=='custom' || !block.steps || block.steps.length>=path.steps.length) continue;
+    const insertions=[];
+    let i=0;
+    for (const [index,step] of path.steps.entries()) {
+      if (block.steps[i]?.text===step.text &&
+          step.ids.every(id=>block.cell_links?.['step-'+i]?.includes(id))) i++;
+      else if (step.datasetPlot) insertions.push(index);
+      else break;
+    }
+    if (i===block.steps.length && i+insertions.length===path.steps.length)
+      matches.push({block,insertions});
+  }
+  return matches.length===1 ? matches[0] : null;
+}
+
+// Notebook evidence only. A recorded count can survive a kernel restart.
+// A fresh prefix needs strictly increasing counts in document order.
+function stalePCA(source,outputs) {
+  // A variance threshold can resolve to any rank. Compare only an explicitly
+  // requested integer with SpectroChemPy's plain-text AnalysisResult.
+  const rank=/^\w+\s*=\s*scp\.PCA\(\s*n_components\s*=\s*([1-9]\d*)\s*\)/m.exec(source)?.[1];
+  if (!rank) return false;
+  for (let i=0;i<outputs?.length;i++) {
+    const text=outputs.get(i).data?.['text/plain'];
+    const recorded=/^AnalysisResult\s+estimator: PCA\s+parameters:\s+n_components: (\d+)\s/.exec(text)?.[1];
+    if (recorded && recorded!==rank) return true;
+  }
+  return false;
+}
+
+export function executionEvidence(cells,models) {
+  const paths=notebookWorkflows(cells);
+  const remaining=[];
+  let previous=0;
+  const evidence=new Map();
+
+  for (const [i,cell] of cells.entries()) {
+    const model=models.get(i);
+    let status=null;
+    if (cell.type==='code' && cell.source.trim()) {
+      const count=model.executionCount;
+      if (model.executionState==='running') status='Running';
+      else if (model.isDirty && count) status='Edited';
+      else if (hasError(model.outputs)) status='Error';
+      else if (!count) status='No run recorded';
+      else if (stalePCA(cell.source,model.outputs)) status='Edited';
+      else if (remaining.length || count<=previous) status='To rerun';
+      else status='Run recorded';
+      if (status!=='Run recorded') remaining.push(i);
+      previous=count;
+    }
+    evidence.set(cell.id,evidence.has(cell.id)?'Check link':status);
+  }
+  return {cells,paths,evidence,remaining};
+}
+
+function hasError(outputs) {
+  for (let i=0;i<outputs?.length;i++) if (outputs.get(i).type==='error') return true;
+  return false;
+}
+
+export function stepExecution(ids,evidence) {
+  if (!ids?.length || !evidence) return null;
+  const states=new Set(ids.map(id=>evidence.has(id)?evidence.get(id):'Check link'));
+  states.delete(null); // Markdown and raw bookmarks
+  if (!states.size) return null;
+  for (const status of ['Error','Check link','Running','Edited','To rerun']) {
+    if (states.has(status)) return status;
+  }
+  return states.size>1?'Partial':[...states][0];
+}

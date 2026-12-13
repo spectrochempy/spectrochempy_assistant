@@ -50,3 +50,14 @@ export function studyFromStartup(studies, paths, pathname) {
   if (!route) return undefined;
   try {return match(decodeURIComponent(route)) || undefined;} catch {return undefined;}
 }
+
+// A new gallery study may be created by Desktop after Lab's initial inventory.
+export async function discoverNotebookStudy(context,current,inventory,restore) {
+  const path = context.path;
+  await context.ready;
+  if (!current()) return;
+  const item = (await inventory()).studies.find(study=>study.notebook===path);
+  if (!item || !current()) return;
+  await restore(item.folder);
+  return current() ? item : undefined;
+}

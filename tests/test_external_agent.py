@@ -165,3 +165,54 @@ def test_desktop_mcp_reports_and_refreshes_selection(monkeypatch):
         assert all(args.args == ("get_active_context",) for args in assistant.request.call_args_list)
 
     asyncio.run(verify())
+
+
+def test_run_history_is_bound_read_only_and_preserves_expressions(workspace):
+    from scpy_installer.study_variants import code_variants
+
+    root = workspace / "workspace"
+    study = StudyContext(root, "studies/first-study")
+    target = study.notebook_target()
+
+    def archive(source):
+        payload = {**target, "cell": "~"}
+        revision = code_variants(root, dict(payload, action="run_index"))["revision"]
+        cell = dict(id="unique", count=1, source=source, outputs=[{"text": "x"*5000, "png": "invalid"}])
+        code_variants(root, dict(payload, action="snapshot", revision=revision, cells=[cell]))
+
+    def query(action, **args):
+        return study.run_history(dict(action=action, **args))
+
+    assert query("list_notebook_runs")["total"] == 0
+    archive("model = scp.Baseline(order=2)")
+    archive("model = scp.Baseline(order=k)")
+    path = study.folder / "workflow-runs.local.json"
+    previous = path.read_bytes()
+    keys = [v["run_id"] for v in query("list_notebook_runs")["runs"]]
+    compared = query("compare_notebook_runs", run_ids=keys)
+    assert compared["changed_or_missing_source_ids"] == ["unique"]
+    assert compared["runs"][0]["cells"][0]["written_calls"][0]["arguments"] == ["order=k"]
+    assert compared["inputs_verified"] is False
+    assert query("list_notebook_runs", scope="linked")["total"] == 0
+    item = query("read_notebook_run", run_id=keys[0])
+    assert item["png_omitted"] and item["png"] is None
+    assert item["next_text_offset"] == 4000
+    assert len(query("read_notebook_run", run_id=keys[0], text_offset=4000)["text"]) == 1000
+    for invalid in ("../escape", keys[0]+"a", ""):
+        with pytest.raises(ValueError):
+            query("read_notebook_run", run_id=invalid)
+    with pytest.raises(ValueError):
+        query("compare_notebook_runs", run_ids=[keys[0], keys[0]])
+    other = StudyContext(root, "studies/second-study")
+    with pytest.raises(ValueError):
+        other.run_history(dict(action="read_notebook_run", run_id=keys[0]))
+    assert path.read_bytes() == previous
+    archive("%matplotlib inline")
+    assert query("read_notebook_run", run_id=keys[1])["source"].endswith("order=2)")
+    latest = query("list_notebook_runs")["runs"][0]
+    assert query("read_notebook_run", run_id=latest["run_id"])["written_calls"] is None
+    deleted = path.with_suffix(".old")
+    path.rename(deleted)
+    path.symlink_to(deleted)
+    with pytest.raises(ValueError):
+        query("list_notebook_runs")

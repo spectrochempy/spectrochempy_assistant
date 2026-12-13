@@ -149,7 +149,8 @@ export class ActiveGuides {
 
 // Persist the desired plan and source, never kernel objects, identities or outputs.
 export function contextSnapshot(state) {
-  return {guides:state.guides.map(({id,instance,steps,target,progress,cell_links})=>({id,
+  return {guides:state.guides.map(({id,title,instance,steps,target,progress,cell_links})=>({id,
+    ...(id==='custom' && title ? {title} : {}),
     ...(cell_links && Object.keys(cell_links).length ? {cell_links:structuredClone(cell_links)} : {}),
     ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
     ...(state.ignored?.length ? {ignored_suggestions:[...state.ignored]} : {}),
@@ -162,9 +163,15 @@ export class StudyContextPersistence {
     this.writer=globalThis.crypto.randomUUID(); this.entries=new Map();
   }
   async load(study, state) {
-    if(this.entries.has(study))return;
+    // Switching away and back can start a second discovery before the first
+    // context request completes. Both callers need the same restored state.
+    if(this.entries.has(study))return this.entries.get(study).loading;
     const entry={revision:0,sequence:0,dirty:false,loaded:false,message:'Loading saved context…'};
     this.entries.set(study,entry);
+    entry.loading = this.restore(study,state,entry);
+    return entry.loading;
+  }
+  async restore(study,state,entry) {
     try {
       const saved=await this.read(study);
       state.ignored=saved.ignored_suggestions || [];

@@ -310,3 +310,23 @@ test('workspace change suggestions only open allowed settings on confirmation', 
   assert.equal((await suggest('software')).status, 'settings_unavailable');
   assert.deepEqual(opened, [false]);
 });
+
+test('run archives are routed to the bound study without opening a live notebook',async()=>{
+  const notebook='studies/a/test.ipynb';
+  const binding={root:'/fixture',folder:'studies/a',studyId:'abc',notebook};
+  const context=vm.createContext({
+    win:{isDestroyed:()=>false}, state:{root:'/fixture',agentConnectionEnabled:true},
+    agentStudies:new Map([['h',binding]]),operations:{},
+    metadataBackend:async(action,root,args,input)=>{
+      assert.equal(action,'agent-runs');
+      assert.deepEqual([...args],['--study','studies/a','--study-id','abc']);
+      assert.equal(input.action,'list_notebook_runs');
+      return {notebook,runs:[]};
+    }
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const read=()=>vm.runInContext("dispatchAgent({action:'list_notebook_runs',handle:'h'})",context);
+  assert.equal((await read()).study_handle,'h');
+  binding.notebook='studies/a/changed.ipynb';
+  await assert.rejects(read(),/notebook changed/);
+});

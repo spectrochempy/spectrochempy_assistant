@@ -37,6 +37,15 @@ class StudyContext:
         return {"study": self.study, "study_id": self.identity, "notebook": item["notebook"],
                 "notes": item["notes"], "language": item["language"]}
 
+    def run_history(self, request):
+        from .study_variants import read_run_history
+
+        target = self.notebook_target()
+        result = read_run_history(self.guides.studies._root(), target, request)
+        if self.notebook_target() != target:
+            raise ValueError("Study changed. Reopen it before reading run history.")
+        return {**target, **result}
+
     def preview_workflow(self, expected, guides):
         """Validate a proposed workflow with the same service as the panel."""
         if type(expected) is not int or expected < 0:

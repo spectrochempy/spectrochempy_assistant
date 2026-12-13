@@ -43,7 +43,7 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
     return result('ok', {cell_id: cell.id, output: position, output_count: count,
       next_output: position + 1 < count ? position + 1 : null, output_type: output.output_type,
       ...clip(text, 4000, args.text_offset), png: validPng ? png : null, png_omitted: png != null && !validPng,
-      retained_output: true});
+      retained_output: true, ...current.executionRecord?.(cellIndex)});
   }
   if (action === 'execute_cell') {
     const existing = current.attempts.get(args.attempt_id);
@@ -167,7 +167,23 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
   return result('unsupported_operation');
 }
 
-const KERNEL_EXPRESSION = `__import__('IPython.display', fromlist=['JSON']).JSON((lambda objects: {'objects': [{'name': name[:128], 'type': kind, **({'shape': list(value.shape), 'dims': list(value.dims), 'units': str(value.units)[:80]} if kind == 'NDDataset' else {})} for name, value, kind in objects[:32]], 'truncated': len(objects) > 32})([(name, value, type(value).__name__) for name, value in list(globals().items()) if not name.startswith('_') and type(value).__module__.startswith('spectrochempy.') and type(value).__name__ in ('NDDataset', 'PCA', 'PLSRegression', 'MCRALS', 'SIMPLISMA', 'NMF', 'LSTSQ', 'NNLS')]))`;
+// Discover model options from the installed public signature. Do not call
+// constructors or serialize arbitrary parameter values from a live instance.
+const KERNEL_EXPRESSION = `__import__('IPython.display', fromlist=['JSON']).JSON(
+ (lambda inspect: (lambda objects: {'objects': [
+  {'name': name[:128], 'type': kind, **(
+    {'shape': list(value.shape), 'dims': list(value.dims), 'units': str(value.units)[:80]}
+    if kind == 'NDDataset' else
+    {'constructor_parameters': [
+      {'name': p.name, 'kind': p.kind.name, **(
+        {'default_repr': repr(p.default)[:100]} if type(p.default) in (str,int,float,bool,type(None)) else {}
+      )} for p in list(inspect.signature(type(value)).parameters.values())[:64]
+    ]}
+  )} for name, value, kind in objects[:32]], 'truncated': len(objects)>32})(
+    [(name,value,type(value).__name__) for name,value in list(globals().items())
+      if not name.startswith('_') and type(value).__module__.startswith('spectrochempy.')
+      and (type(value).__name__=='NDDataset' or inspect.getattr_static(type(value),'get_params',None) is not None)]
+  ))(__import__('inspect')))`;
 
 const operations = {
   insert_cell: 'edit', update_cell: 'edit', delete_cell: 'edit', save_notebook: 'edit',
