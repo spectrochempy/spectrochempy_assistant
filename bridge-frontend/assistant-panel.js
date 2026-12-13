@@ -3,7 +3,7 @@ import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showD
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
 import { IMainMenu } from '@jupyterlab/mainmenu';
 import { appendTrialNote, trialNote } from './trial-notes';
-import { projectAction } from './study-project';
+import { projectAction, validProject } from './study-project';
 import { ActiveGuides, blockKey, editSteps, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
@@ -335,7 +335,7 @@ export const assistantPlugin = {
         const editor = await app.commands.execute('docmanager:open',{path:study.notes,factory:'Editor'});
         await editor.context.ready;
         const current = (await request()).studies.find(item => item.folder === study.folder);
-        const saved = current?.project?.trials?.find(item => item.id === trial.id);
+        const saved = validProject(current?.project) && current.project.trials?.find(item => item.id === trial.id);
         if (selected() !== study || current?.study_id !== study.study_id || current.notes !== study.notes ||
             editor.isDisposed || editor.context.path !== study.notes || JSON.stringify(saved) !== JSON.stringify(trial)) {
           throw new Error('Study or trial changed. Refresh before adding notes.');
@@ -350,6 +350,7 @@ export const assistantPlugin = {
     };
     const renderWorkflow = (study, state) => {
       const locked = busy || !persistence.entries.get(study.folder)?.loaded;
+      const trials = validProject(study.project) ? study.project.trials || [] : [];
       const full = state.guides.length >= 8;
       addMethod.disabled = locked || full;
       hint.hidden = !!state.guides.length && !full;
@@ -415,7 +416,7 @@ export const assistantPlugin = {
           actions.appendChild(clear);
         }
         method.appendChild(actions);
-        for (const trial of (study.project?.trials || []).slice().reverse()) {
+        for (const trial of trials.slice().reverse()) {
           if (trial.workflow?.id === block.id && (trial.workflow.instance || null) === (block.instance || null)) {
             method.appendChild(trialButton(study,trial,'Trial · ' + trial.label));
           }
@@ -662,8 +663,8 @@ export const assistantPlugin = {
       projectNotice.textContent = messages.get(study) || (index
         ? 'Saved copies · Load checks the file and creates a new variable.'
         : 'Save a copy of a live dataset to reuse after restarting the notebook.');
-      if (!index) return;
-      if (!index.datasets || typeof index.path !== 'string') {
+      if (index == null) return;
+      if (!validProject(index)) {
         projectNotice.textContent = 'Invalid project index. Check study.json.';
         saveDataset.disabled = true;
         return;

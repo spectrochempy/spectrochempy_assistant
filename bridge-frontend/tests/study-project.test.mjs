@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {projectAction} from '../study-project.js';
+import {projectAction, validProject} from '../study-project.js';
 
 test('project transfers are explicit, scoped and leave notebook history untouched', async () => {
   let message;
@@ -36,4 +36,19 @@ test('project transfer reports a stale kernel and rejects a failed integrity che
     return {done:Promise.resolve({})};
   };
   await assert.rejects(projectAction(widget,'one',{}),/Kernel changed/);
+});
+
+test('both views can reject malformed Project records without losing the study', () => {
+  const index = {path:'results/project.pscp',sha256:'hash',datasets:{
+    'run_001/C':{variable:'C',shape:[6,3],saved:'2026-01-01',units:'',fingerprint:'abc'}
+  }};
+  const trial = {id:'a'.repeat(32),label:'Fit',saved:'2026-01-01',parameters:'',observation:'',
+    path:index.path,sha256:index.sha256,spectrochempy:'1.5',inputs:{},outputs:{'run_001/C':'abc'}};
+  assert.ok(validProject(index));
+  assert.ok(validProject({...index,trials:[trial]}));
+  for (const trials of [{},null,[null],[{id:'x'}],[{...trial,outputs:null}],[{...trial,inputs:[]}]]){
+    assert.equal(validProject({...index,trials}),false);
+  }
+  assert.equal(validProject({...index,datasets:{'run_001/C':null}}),false);
+  assert.equal(validProject(null),false);
 });

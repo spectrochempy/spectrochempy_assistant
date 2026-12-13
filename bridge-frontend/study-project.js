@@ -23,3 +23,22 @@ export async function projectAction(widget, kernelId, request) {
   }
   return value;
 }
+
+// study.json is editable and may have been partially restored. Keep a damaged
+// index out of both views without treating it as an empty, writable project.
+export function validProject(index) {
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const strings = (value, fields) => record(value) && fields.every(key => typeof value[key] === 'string');
+  if (!strings(index, ['path','sha256']) || !record(index.datasets)) return false;
+  const {datasets, groups = {}, trials = []} = index;
+  if (!record(groups) || !Object.values(groups).every(label => typeof label === 'string')) return false;
+  if (!Object.values(datasets).every(entry =>
+    strings(entry, ['variable','saved','units','fingerprint']) &&
+    Array.isArray(entry.shape) && entry.shape.every(Number.isInteger) &&
+    (entry.focus == null || strings(entry.focus, ['id','target'])))) return false;
+  return Array.isArray(trials) && trials.every(trial =>
+    strings(trial, ['id','label','saved','parameters','observation','path','sha256','spectrochempy']) &&
+    /^[a-f0-9]{32}$/.test(trial.id) &&
+    record(trial.inputs) && record(trial.outputs) &&
+    (trial.workflow == null || strings(trial.workflow, ['id','title','step'])));
+}
