@@ -3,35 +3,48 @@ on:
   workflow_dispatch:
     inputs:
       release-candidate:
-        description: Build, test and collect all four installers for a release or prerelease
+        description: Build, test and collect all eight installers for a release or prerelease
         type: boolean
         default: false
+      trial:
+        description: Targeted installer check when not assembling a release
+        type: choice
+        options: [deb, additional, rpm, ubuntu-22.04-arm, windows-11-arm]
+        default: deb
 permissions:
   contents: read
 concurrency:
-  group: desktop-installers-${{ github.ref }}-${{ inputs.release-candidate }}
+  group: desktop-installers-${{ github.ref }}-${{ inputs.release-candidate && 'release' || inputs.trial }}
   cancel-in-progress: ${{ !inputs.release-candidate }}
 jobs:
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.release-candidate && '["ubuntu-24.04","windows-2022","macos-15","macos-15-intel"]' || '["ubuntu-24.04"]') }}
-    runs-on: ${{ matrix.os }}
+        target: >-
+          ${{ fromJSON(inputs.release-candidate &&
+          '["deb","appimage","rpm","ubuntu-22.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]'
+          || inputs.trial == 'additional' && '["rpm","ubuntu-22.04-arm","windows-11-arm"]'
+          || format('["{0}"]', inputs.trial)) }}
+    # Freeze Python against a glibc baseline compatible with Debian 12.
+    runs-on: ${{ contains(fromJSON('["deb","appimage","rpm"]'), matrix.target) && 'ubuntu-22.04' || matrix.target }}
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
     env:
+      PACKAGE_FLAG: ${{ matrix.target == 'appimage' && '--appimage' || matrix.target == 'rpm' && '--rpm' || '' }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24.15.0'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
       - name: Use runner disk scratch
         run: |
           python - <<'PYTHON'
@@ -41,20 +54,59 @@ jobs:
           PYTHON
       - name: Linux native prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2t64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2 libfuse2
+          if [[ "$PACKAGE_FLAG" == --rpm ]]; then sudo apt-get install -y rpm libarchive-tools; fi
+      - name: Check native toolchains
+        run: |
+          python - <<'PYTHON'
+          import os, platform, subprocess, sysconfig
+          arch = os.environ["RUNNER_ARCH"].lower()
+          python = sysconfig.get_platform().lower().replace("aarch64", "arm64")
+          node = subprocess.check_output(["node", "-p", "process.arch"], text=True).strip()
+          if node != arch or ("arm64" in python) != (arch == "arm64") and "universal2" not in python:
+              raise SystemExit(f"Runner {arch}, Python {python}, Node {node} disagree")
+          print(platform.machine(), python, node)
+          PYTHON
       - name: Install controller build dependencies
         run: python -m pip install -e '.[test,build]'
+      - name: Check ARM64 scientific wheels
+        if: matrix.target == 'windows-11-arm' || matrix.target == 'ubuntu-22.04-arm'
+        run: python scripts/check_profile_wheels.py --platform "${{ runner.os == 'Windows' && 'aarch64-pc-windows-msvc' || 'aarch64-unknown-linux-gnu' }}" --output "$RUNNER_TEMP/wheels"
       - name: Prepare pinned LabView and Electron
         run: python scripts/desktop.py prepare --upstream "$RUNNER_TEMP/jld"
+      - name: Parse Windows Sandbox trial with Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          [xml]$trial = Get-Content -Raw scripts/AssistantTrial.wsb
+          $command = $trial.Configuration.LogonCommand.Command
+          if ($command -notmatch '(?s)-Command "(.+)"$') { throw 'Missing trial script' }
+          [void][scriptblock]::Create($Matches[1])
       - name: Node lifecycle and runtime tests
         run: node --test desktop/*.test.cjs
       - name: Build native Desktop installer
-        run: python scripts/build_desktop.py --upstream "$RUNNER_TEMP/jld" --work-dir "$RUNNER_TEMP/desktop-build" --output "$GITHUB_WORKSPACE/desktop-artifacts"
-      - name: Install native artifact on the disposable runner
-        run: python scripts/ci_install_desktop.py --artifacts desktop-artifacts --destination "$RUNNER_TEMP/scpy-desktop-installed"
+        run: python scripts/build_desktop.py $PACKAGE_FLAG --upstream "$RUNNER_TEMP/jld" --work-dir "$RUNNER_TEMP/desktop-build" --output "$GITHUB_WORKSPACE/desktop-artifacts"
+      - name: Install RPM on Fedora and check the bundled controller
+        if: matrix.target == 'rpm'
+        run: |
+          docker run --rm -i -v "$GITHUB_WORKSPACE/desktop-artifacts:/packages:ro" fedora:44 bash -euo pipefail <<'CHECK'
+          cd /packages
+          sha256sum -c *.rpm.sha256
+          dnf -y install ./*.rpm shadow-utils util-linux
+          binary=$(rpm -ql spectrochempy-assistant-desktop | grep '^/opt/.*/spectrochempy-assistant-desktop$')
+          ldd "$binary" > /tmp/libraries
+          if grep 'not found' /tmp/libraries; then exit 1; fi
+          useradd --create-home trial
+          runuser -u trial -- "$(dirname "$binary")/resources/controller/SCPY-Desktop-Controller" --self-check
+          CHECK
+      - name: Prepare the package for a desktop launch on the disposable runner
+        run: python scripts/ci_install_desktop.py $PACKAGE_FLAG --artifacts desktop-artifacts --destination "$RUNNER_TEMP/scpy desktop installed"
       - name: Installed application smoke (Linux, sandbox enabled)
         if: runner.os == 'Linux'
         env:
+          SCPY_LINUX_PACKAGE: ${{ matrix.target == 'rpm' && 'rpm' || matrix.target == 'appimage' && 'AppImage' || 'deb' }}
           SCPY_JLD_SOURCE: ${{ runner.temp }}/jld
           SCPY_DESKTOP_SMOKE_OUTPUT: ${{ github.workspace }}/desktop-results
         run: xvfb-run -a node desktop/packaged-smoke.cjs
@@ -69,8 +121,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           overwrite: true
-          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}
+          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}${{ matrix.target == 'appimage' && '-AppImage' || matrix.target == 'rpm' && '-RPM' || '' }}
           path: |
+            desktop-artifacts/*.AppImage
+            desktop-artifacts/*.rpm
             desktop-artifacts/*.deb
             desktop-artifacts/*.exe
             desktop-artifacts/*.dmg
@@ -79,9 +133,76 @@ jobs:
             desktop-results/result.json
             desktop-results/home.png
           if-no-files-found: warn
+  ubuntu-24:
+    if: inputs.release-candidate || inputs.trial == 'deb'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-preview-Linux-X64
+          path: ${{ runner.temp }}/preview
+      - name: Verify and install the same deb on Ubuntu 24.04
+        run: |
+          packages="$RUNNER_TEMP/preview/desktop-artifacts"
+          (cd "$packages" && sha256sum -c *.deb.sha256)
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          python scripts/ci_install_desktop.py --artifacts "$packages" --destination "$RUNNER_TEMP/scpy desktop installed"
+      - name: Launch the installed deb with the Chromium sandbox
+        env:
+          SCPY_JLD_SOURCE: ${{ runner.temp }}/driver
+          SCPY_DESKTOP_SMOKE_OUTPUT: ${{ runner.temp }}/desktop-results
+        run: |
+          python -m pip install -e ".[test,build]"
+          npm install --prefix "$SCPY_JLD_SOURCE" --ignore-scripts playwright@1.61.1
+          xvfb-run -a node desktop/packaged-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-24-deb-smoke
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/desktop-results/result.json
+            ${{ runner.temp }}/desktop-results/home.png
+  debian:
+    if: inputs.release-candidate || inputs.trial == 'deb'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['12', '13']
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-preview-Linux-X64
+          path: ${{ runner.temp }}/preview
+      - name: Install the release deb and check native dependencies and controller
+        run: |
+          docker run --rm -i -v "$RUNNER_TEMP/preview/desktop-artifacts:/packages:ro" \
+            debian:${{ matrix.version }} bash -euo pipefail <<'CHECK'
+          cd /packages
+          sha256sum -c *.deb.sha256
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./*.deb
+          binary=$(dpkg -L spectrochempy-assistant-desktop | grep '^/opt/.*/spectrochempy-assistant-desktop$')
+          ldd "$binary" > /tmp/libraries
+          if grep 'not found' /tmp/libraries; then exit 1; fi
+          useradd --create-home trial
+          runuser -u trial -- "$(dirname "$binary")/resources/controller/SCPY-Desktop-Controller" --self-check
+          CHECK
   release-assets:
     if: inputs.release-candidate
-    needs: desktop
+    needs: [desktop, ubuntu-24, debian]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

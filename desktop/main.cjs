@@ -17,6 +17,16 @@ const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
 const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
+const {linuxPackage} = require('./package.json');
+const appImage = linuxPackage === 'AppImage';
+const agentConfigLimit = appImage
+  ? 'The AppImage uses temporary paths. Install the .deb or .rpm package to configure an external MCP client.'
+  : '';
+if (appImage && app.commandLine.hasSwitch('no-sandbox')) {
+  dialog.showErrorBox('Cannot start SpectroChemPy Assistant',
+    'This AppImage requires the Chromium sandbox. Use the native package where available.');
+  app.exit(1);
+}
 app.setName('SpectroChemPy Assistant');
 app.setAppUserModelId('org.spectrochempy.assistant.desktop');
 app.setPath('userData', process.env.SCPY_DESKTOP_PROFILE || path.join(app.getPath('appData'), 'spectrochempy-assistant-prototype'));
@@ -57,7 +67,7 @@ const startupRoots = new Set();
 let completeHomeStartup;
 const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
-  application:applicationUpdates({version:app.getVersion(),directory:path.join(app.getPath('userData'),'updates')}),
+  application:applicationUpdates({version:app.getVersion(),linuxPackage,directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
   savePreferences:value=>{state.updatePreferences=value;saveState();},
   workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),
@@ -72,6 +82,7 @@ const updates = updateCenter({
     const roots=[...new Set([...sessions.keys(),...(state.root ? [state.root] : [])])];
     return !roots.length || await stopRoots(roots);
   },
+  revealInstaller:file=>shell.showItemInFolder(file),
   openInstaller:file=>shell.openPath(file),
   quit:()=>{allowClose=true;app.quit();},
 });
@@ -727,6 +738,7 @@ app.whenReady().then(async () => {
   register('scpy:agent-permissions', () => ({
     available: Boolean(state.agentConnectionEnabled && state.root),
     ...agentGrants.get(state.root),
+    configLimit: agentConfigLimit,
   }), true);
   register('scpy:agent-permission', (permission, enabled) => {
     if (!['edit', 'execute'].includes(permission) || typeof enabled !== 'boolean') throw new Error('Invalid permission.');
@@ -734,6 +746,7 @@ app.whenReady().then(async () => {
     agentGrants.set(state.root, {...agentGrants.get(state.root), [permission]: enabled});
   }, true);
   register('scpy:agent-config', async client => {
+    if (agentConfigLimit) throw new Error(agentConfigLimit);
     const source = path.resolve(__dirname, '../src');
     const configController = app.isPackaged ? controller : {...controller, prefix: ['-c',
       `import sys; sys.path.insert(0, ${JSON.stringify(source)}); from scpy_installer.desktop_backend import main; raise SystemExit(main())`]};

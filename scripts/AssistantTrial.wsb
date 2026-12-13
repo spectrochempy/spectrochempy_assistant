@@ -1,0 +1,35 @@
+<Configuration>
+  <Networking>Disable</Networking>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>%USERPROFILE%\AssistantTrial</HostFolder>
+      <SandboxFolder>C:\AssistantTrial</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -NoExit -Command "
+      $ErrorActionPreference = 'Stop';
+      $os = Get-CimInstance Win32_OperatingSystem;
+      Write-Host $os.Caption $os.Version $os.OSArchitecture;
+      $files = @(Get-ChildItem C:\AssistantTrial\spectrochempy_assistant_*_win_x64.exe -File);
+      if ($files.Count -ne 1) { throw 'Expected one Windows x64 installer' };
+      $file = $files[0];
+      $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash;
+      if ((Get-Content C:\AssistantTrial\SHA256SUMS) -notcontains ($hash + '  ' + $file.Name)) { throw 'Checksum mismatch' };
+      Write-Host $file.Name $hash;
+      $dest = Join-Path $env:LOCALAPPDATA 'Assistant Trial';
+      if (Test-Path $dest) { throw 'Start a fresh sandbox' };
+      $setup = Start-Process -FilePath $file.FullName -ArgumentList ('/S /D=' + $dest) -Wait -PassThru;
+      if ($setup.ExitCode -ne 0) { throw 'Installation failed' };
+      $controller = Join-Path $dest 'resources\controller\SCPY-Desktop-Controller.exe';
+      $check = &amp; $controller --self-check | ConvertFrom-Json;
+      if ($LASTEXITCODE -ne 0 -or !$check.ok -or !$check.frozen) { throw 'Controller check failed' };
+      $app = Start-Process (Join-Path $dest 'spectrochempy-assistant-desktop.exe') -PassThru;
+      for ($i=0; $i -lt 60; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.HasExited) { throw 'Early exit' }; if ($app.MainWindowHandle -ne 0 -and $app.Responding) { break } };
+      if ($i -eq 60) { throw 'No responsive window' };
+      Write-Host 'PASS - setup, controller and window. Check Home visually.' -ForegroundColor Green
+    "</Command>
+  </LogonCommand>
+</Configuration>

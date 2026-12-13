@@ -3,8 +3,17 @@
 L’interface graphique est désormais le Desktop Electron. Le configurateur Tk
 séparé et ses anciens installateurs ne font plus partie de cette version.
 
-Installe l’application adaptée au système : paquet deb Linux, installateur
-Windows ou DMG Mac. Ouvre **SpectroChemPy Assistant** depuis le menu des applications.
+Choisis le fichier qui correspond à ton système et à ton processeur dans la
+version publiée. La bêta 2 propose un `.deb` pour Ubuntu 24.04 x64, un `.exe`
+pour Windows x64 et deux `.dmg` pour Mac Intel ou Apple Silicon. La version en
+développement ajoute un RPM pour Fedora x64, un `.deb` pour Ubuntu ARM64 et
+un `.exe` pour Windows 11 ARM64. Ouvre **SpectroChemPy Assistant** depuis
+le menu des applications.
+Sous Linux x64, si la version propose une AppImage, enregistre-la dans un dossier
+permanent, autorise son exécution dans les propriétés du fichier et ouvre-la
+directement. Pour une mise à jour, sélectionne **Show AppImage in folder**,
+déplace le nouveau fichier, puis quitte l’Assistant avant de le lancer.
+
 Dans Home, **Workspaces…** permet de choisir ou de créer un environnement scientifique,
 **Settings…** donne accès aux versions, plugins, préférences et points de restauration,
 et **New study** / **Open study…** ouvrent les études.

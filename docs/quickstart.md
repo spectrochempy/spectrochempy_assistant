@@ -2,9 +2,10 @@
 
 ## Open the Desktop application
 
-Install the Electron Desktop preview for your system: Linux `.deb`, Windows
+Install the Electron Desktop preview for your system: Linux `.deb`, `.rpm` or portable
+`.AppImage` when available, Windows
 NSIS installer or macOS `.dmg`. Open **SpectroChemPy Assistant** from your
-applications menu. Python, Node and Tcl/Tk are not required on the user's machine
+applications menu or launch the executable AppImage directly. Python, Node and Tcl/Tk are not required on the user's machine
 for the application itself. See [Desktop installers](desktop-installers.md) for
 formats, first-opening security alerts and qualification limits.
 

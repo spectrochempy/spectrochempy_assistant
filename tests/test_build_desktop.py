@@ -32,9 +32,12 @@ def builder(tmp_path, monkeypatch):
     return module, upstream
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux", "win32"])
+@pytest.mark.parametrize("platform,appimage,rpm", [
+    ("darwin", False, False), ("linux", False, False), ("linux", True, False),
+    ("linux", False, True), ("win32", False, False),
+])
 def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
-    builder, tmp_path, monkeypatch, platform,
+    builder, tmp_path, monkeypatch, platform, appimage, rpm,
 ):
     module, upstream = builder
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform, executable=sys.executable))
@@ -50,7 +53,20 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
             assert config["mac"]["notarize"] is False
             if platform == "darwin":
                 (output / "mac-arm64/Assistant.app").mkdir(parents=True)
-            (output / ("preview.dmg" if platform == "darwin" else "preview.exe")).write_bytes(b"fixture")
+            if platform == "linux":
+                target = "AppImage" if appimage else "rpm" if rpm else "deb"
+                assert config["linux"]["target"] == [target]
+                stage = Path(command[command.index("--projectDir") + 1])
+                assert json.loads((stage / "package.json").read_text())["linuxPackage"] == target
+                if appimage:
+                    assert config["appImage"]["executableArgs"] == []
+                    assert config["appImage"]["artifactName"].endswith("_linux_x64.AppImage")
+                elif rpm:
+                    assert config["rpm"]["artifactName"].endswith("_linux_x86_64.rpm")
+                else:
+                    assert "depends" not in config["deb"]
+                    assert config["deb"]["fpm"] == ["--depends", "libasound2t64 | libasound2"]
+            (output / filename).write_bytes(b"fixture")
 
     def verify(app):
         calls.append(app)
@@ -60,7 +76,10 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
 
     monkeypatch.setattr(module.subprocess, "run", run)
     monkeypatch.setattr(module, "verify_bundle", verify)
-    module.build(upstream, tmp_path / "work", output)
+    filename = {"darwin": "preview.dmg", "win32": "preview.exe",
+                "linux": "preview.AppImage" if appimage else "preview.rpm" if rpm else "preview.deb"}[platform]
+    module.build(upstream, tmp_path / "work", output, appimage=appimage, rpm=rpm)
+    assert (output / (filename + ".sha256")).read_text().endswith(f"  {filename}\n")
     record = json.loads((output / "desktop-build.json").read_text())
     assert bool(calls) is (platform == "darwin")
     assert record["signed"] is (platform == "darwin")

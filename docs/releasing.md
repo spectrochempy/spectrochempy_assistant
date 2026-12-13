@@ -11,7 +11,9 @@ artifacts; they do not qualify a newly rebuilt Desktop installer.
    and the documentation, and prepare the release notes.
 2. Review and merge the candidate through the normal tested PR workflow.
 3. Run **Validate Desktop installers** with `release-candidate` enabled. It
-   builds Linux x64, Windows x64, macOS Apple Silicon and macOS Intel natively.
+   assembles eight packages. Linux x64 gets a DEB, RPM and AppImage, Linux
+   ARM64 gets a DEB, Windows x64 and ARM64 get separate NSIS installers,
+   and macOS Apple Silicon and Intel get separate disk images.
    The collector also builds the independent JupyterLab wheel at the Python
    release version and records its checksum with the installers.
 4. Inspect the installed-application evidence, checksums and collected release

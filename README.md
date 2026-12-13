@@ -5,7 +5,7 @@ JupyterLab. Run your analysis in a notebook, save selected datasets and record
 why you chose one result over another. Reopen the study after a kernel restart
 to pick up where you left off.
 
-Use **Desktop** to set up a scientific workspace or install the
+[Download Desktop](#download-the-desktop-preview) to set up a scientific workspace or install the
 [independent extension](docs/extension.md) in a JupyterLab environment you
 manage yourself. You can work without AI or connect an external agent through
 the Model Context Protocol (MCP). Your notebook, saved results and study notes
@@ -54,24 +54,38 @@ See [working with studies](docs/studies.md) for storage details and the
 
 ## Download the Desktop preview
 
+**0.1.0-beta.2** includes four installers. Choose the one for your operating
+system and processor. You can open Desktop without installing Python or Node.
+Creating a scientific workspace requires an internet connection.
+
 | Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
+| Linux x64 — Ubuntu 24.04 | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
 | Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_win_x64.exe) |
 | macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_arm64.dmg) |
 | macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_x64.dmg) |
 
-[Download spectrochempy_assistant 0.1.0-beta.2 and read the installation notes](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
-Choose the asset matching your system and architecture. No existing Python or
-Node installation is needed to open the application. Creating a scientific
-workspace requires an Internet connection to download Python and scientific
-packages.
+The Windows installer is unsigned. The macOS apps have an ad hoc signature and
+are not notarized. See the [first-launch instructions](docs/desktop-installers.md#first-opening-macos-and-windows-security-alerts)
+and the [beta 2 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
 
-macOS builds use an ad-hoc signature and lack notarization. Windows builds
-are unsigned. Installation
-and launch checks do not qualify every scientific workflow or AI provider.
-See the release notes for platform checks and known limitations, and
-[Desktop usage](docs/desktop.md) for the current source version.
+### Linux and Windows installer testing
+
+- **Linux x64.** The beta 2 `.deb` was tested on Ubuntu 24.04. Its bundled
+  Python requires glibc 2.38 or newer and will not start on stock Debian 12
+  or Ubuntu 22.04. The development build targets both systems and adds a [portable AppImage](docs/desktop-installers.md#portable-linux-preview)
+  for testing on systems with FUSE 2 and a working Chromium sandbox. Beta 2
+  does not include an AppImage. Use the native package for Desktop MCP setup.
+- **Windows x64.** Use the `.exe` above. To try it without installing on your
+  main system, follow the [Windows 11 Sandbox instructions](docs/desktop-installers.md#optional-windows-11-desktop-check).
+  The offline trial checks setup, the bundled controller and window startup.
+- **New package targets in development.** The [installer guide](docs/desktop-installers.md)
+  covers the Fedora x64 RPM, Ubuntu ARM64 `.deb` and Windows 11 ARM64 `.exe`.
+  These packages are absent from beta 2. Choose a file matching your processor
+  and package manager when it appears in a release.
+
+See [platform checks and limits](docs/desktop-installers.md#qualification) for
+the difference between desktop launch tests and scientific workflow validation.
 
 ## Optional external agents in the development version
 

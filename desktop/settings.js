@@ -225,6 +225,13 @@
     $('disable-external-mcp').hidden = !enabled;
     $('copy-external-mcp').textContent = enabled ? 'Copy configuration' : 'Enable and copy configuration';
     const grants = await window.assistant.agentPermissions();
+    if (grants.configLimit) {
+      $('external-mcp-intro').textContent = grants.configLimit;
+      mcpClient.hidden = true;
+      document.querySelector('label[for="external-mcp-client"]').hidden = true;
+      $('copy-external-mcp').hidden = true;
+      $('external-mcp-help').hidden = true;
+    }
     $('external-mcp-permissions').hidden = !grants.available;
     for (const permission of ['edit', 'execute']) {
       const control = $('external-mcp-' + permission);

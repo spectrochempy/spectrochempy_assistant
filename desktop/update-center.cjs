@@ -1,4 +1,4 @@
-function updateCenter({application,preferences,savePreferences,workspaceCheck,workspaceInstall,confirmInstall,stopWorkspaces,openInstaller,quit}) {
+function updateCenter({application,preferences,savePreferences,workspaceCheck,workspaceInstall,confirmInstall,stopWorkspaces,revealInstaller,openInstaller,quit}) {
   const workspaces = new Map();
   let checking;
   let activeOperation = false;
@@ -35,6 +35,10 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
       if (action === 'download') {await application.download();return snapshot(root);}
       if (action === 'install-application') {
         const installer = await application.installer();
+        if (installer.endsWith('.AppImage')) {
+          revealInstaller(installer);
+          return {...snapshot(root),message:'Keep the new AppImage in a permanent folder. Quit Assistant before opening it.'};
+        }
         if (!await confirmInstall()) return {...snapshot(root),message:'Application installation cancelled. The verified download was kept.'};
         if (!await stopWorkspaces()) return {...snapshot(root),message:'Application installation cancelled. Resolve unsaved work before retrying.'};
         // Verify again after any save dialogs and only then hand off to the OS.

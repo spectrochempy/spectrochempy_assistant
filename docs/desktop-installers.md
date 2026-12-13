@@ -7,10 +7,17 @@ workspace still downloads its separate environment through the existing manager.
 
 ## Native formats
 
+The table describes development targets. Check the release assets for the
+available formats. Beta 2 includes only the Ubuntu 24.04 x64 package, the
+Windows x64 installer and the two Mac disk images.
+
 | System | Preview format | Opening the application |
 | --- | --- | --- |
 | Ubuntu/Debian Linux x64 | `.deb` | Install with the system package manager, then select **SpectroChemPy Assistant** in the application menu. |
-| Windows x64 | NSIS `.exe` | Run the installer; use its Start menu or desktop shortcut. The default installation is per user. |
+| Ubuntu Linux ARM64 | `.deb` | Choose the ARM64 package for a 64-bit ARM system. |
+| Fedora x64 | `.rpm` | Open with the software manager or run `sudo dnf install ./filename.rpm` using the downloaded file name. |
+| Linux x64 portable preview (when listed in the release) | `.AppImage` | Save in a permanent folder, allow execution in file properties and open the file. |
+| Windows x64 or Windows 11 ARM64 | NSIS `.exe` | Select the matching processor architecture, run the installer and open its Start menu shortcut. The default installation is per user. |
 | macOS, Apple Silicon or Intel | `.dmg` | Open the image, drag **SpectroChemPy Assistant** to Applications, then open it there. |
 
 The existing SCP logo is converted into PNG, multi-size ICO and ICNS containers
@@ -110,6 +117,10 @@ python scripts/build_desktop.py --upstream /disk/scratch/jld \
   --work-dir /disk/scratch/desktop-build --output desktop-artifacts
 ```
 
+On Linux x64 the default is a Debian package. Pass `--rpm` for Fedora (requires
+`rpmbuild`) or `--appimage` for the portable image. Build the ARM64 packages
+on the corresponding ARM64 hosts with native Python and Node.
+
 Use a new/empty work directory and disk-backed `TMPDIR`. The script refuses to
 delete an existing build folder. `--dir` produces only an unpacked application
 for development; it does not install Linux sandbox integration. SHA256 files and
@@ -142,13 +153,43 @@ automatically adds `--no-sandbox`. Do not run it as root or change global Ubuntu
 protections. Default-sandbox launch must be checked after actual installation
 from an ordinary user session, including on the intended Ubuntu machine.
 
+## Portable Linux preview
+
+Use the native package for Desktop MCP configuration. The AppImage controller
+path changes between launches, so copying client configuration is unavailable.
+The published beta 2 `.deb` needs glibc 2.38 or newer. The development build
+targets older systems including Debian 12 and Ubuntu 22.04.
+
+The AppImage requires FUSE 2, a desktop session and a working Chromium
+sandbox. If execution is blocked,
+keep system protections enabled. Report the distribution and error message.
+Compatibility with other distributions needs testing on each target.
+
+Updates checks for the same package format. After verification, choose
+**Show AppImage in folder**, move the new file to a permanent folder, quit
+Assistant and launch the new file. Keep the previous image until you have
+checked the new version. Removing an image leaves workspaces and studies intact.
+
 ## Qualification
 
-`Validate Desktop installers` defaults to Ubuntu 24.04 x64. With
-`release-candidate` enabled, it also builds natively on Windows 2022 x64 and
-macOS 15 on Apple Silicon and Intel. Each job installs the `.deb` or NSIS
-package, or copies the app from a mounted DMG, and launches the **installed
-binary** with a fresh profile. Linux runs with the default sandbox under Xvfb.
+`Validate Desktop installers` builds the x64 `.deb` on Ubuntu 22.04 to keep the
+embedded Python compatible with Debian 12. It runs the installed application
+on Ubuntu 22.04 and 24.04 using the same package. Debian 12 and 13
+containers install that same `.deb`, check linked libraries and run the frozen
+controller as an ordinary user. These containers do not exercise the GUI.
+
+The full release matrix also targets Ubuntu 22.04 x64 (AppImage), Ubuntu
+22.04 ARM64, Windows Server 2022 x64, Windows 11 ARM64 and macOS 15 on
+Apple Silicon and Intel. Windows 11 x64 requires a separate check. ARM jobs
+check scientific package availability using prebuilt Python wheels.
+
+For the x64 RPM, a Fedora container installs the package with DNF, checks
+linked libraries and runs the controller. A separate GUI check launches the
+extracted RPM payload under Ubuntu 22.04. A Fedora desktop session and other
+RPM distributions still need separate trials.
+
+Consult the run and its manifest for actual results. Linux GUI checks use the
+default sandbox under Xvfb.
 The smoke test removes source-launch environment variables, loads the real Home
 page/logo, checks the frozen controller and bundled resources, and creates a
 study through the actual Desktop IPC boundary in a disposable inventory venv.
@@ -178,3 +219,25 @@ Only for this explicit test of trusted local content, setting
 The test records whether that switch was used. It is not used by the installer
 workflow. The source-development entry point remains documented in
 [Desktop](desktop.md).
+
+## Optional Windows 11 desktop check
+
+A tester with Windows 11 x64 (23H2 or newer) and Windows Sandbox enabled can
+run this offline check. The [Windows Sandbox configuration guide](https://learn.microsoft.com/en-us/windows/security/threat-protection/windows-sandbox/windows-sandbox-configure-using-wsb-file)
+describes the required folder mapping.
+
+1. In File Explorer, open `%USERPROFILE%` and create an empty `AssistantTrial`
+   folder. Put only the Windows x64 installer and `SHA256SUMS` from the same
+   trusted release in it. Keep the original file names.
+2. Open [AssistantTrial.wsb](https://github.com/spectrochempy/spectrochempy_assistant/blob/main/scripts/AssistantTrial.wsb)
+   from the source checkout or download the raw file. Double-click it on the host.
+   The folder is mapped read-only. Network and clipboard access are disabled.
+3. Wait for the result in PowerShell. The trial verifies the checksum, runs
+   silent setup inside the sandbox, checks the frozen controller and waits for
+   a responsive application window. Confirm that Home and its logo are visible.
+   Report the Windows version, installer name, result and any error text.
+   Close Windows Sandbox to discard the trial.
+
+This checks startup in a disposable Windows guest. Interactive setup, host
+download warnings, scientific downloads and in-place upgrades need separate
+trials. Never share credentials, notebooks or personal files with this test.

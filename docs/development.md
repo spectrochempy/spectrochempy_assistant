@@ -18,9 +18,12 @@ do not repeat the pull-request runs.
 The manual general workflow defaults to Linux. The manual full-profile option
 uses the Linux, Windows and macOS matrix and exercises the headless scientific
 installation. The retired configurator build/release workflow is no longer shipped.
-**Validate Desktop installers** is manual and defaults to Linux. Enable
-`release-candidate` to build and test each of the four native installers before
-distribution, or to check a change that affects Windows or macOS.
+**Validate Desktop installers** runs only on manual dispatch. Reserve
+`release-candidate` for release preparation. It builds and collects all eight
+packages. For targeted diagnostics leave it off and choose a single trial
+or `additional` for the RPM and both ARM64 additions. The default `deb` trial
+also checks the Ubuntu 22.04 x64 package on Ubuntu 24.04 and Debian 12/13.
+See [installer qualification](desktop-installers.md#qualification).
 No authenticated AI call is part of CI.
 
 For an equivalent Linux full-profile test after a native build:

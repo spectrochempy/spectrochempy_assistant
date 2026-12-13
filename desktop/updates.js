@@ -28,7 +28,8 @@
     }
     u('updates-checked').textContent = checking ? 'Checking…' : app.checked ? 'Last check: '+new Date(app.checked).toLocaleString() : 'Not checked yet';
     u('application-update-version').textContent = `Installed: ${app.installed}`+(app.available ? ` → Available: ${app.available}` : '');
-    u('application-update-status').textContent = app.error || app.unsupported || (app.downloaded ? 'Download verified. Ready to open the system installer on request.' : app.available ? 'A new application version is available.' : app.checked ? 'No newer published application version found for the selected channel.' : 'Check GitHub for a published release. Private releases require an existing GitHub CLI sign-in.');
+    if (app.appImage) u('application-update-install').textContent = 'Show AppImage in folder';
+    u('application-update-status').textContent = app.error || app.unsupported || (app.downloaded && app.appImage ? 'AppImage verified. Show the file to keep it in a permanent folder.' : app.downloaded ? 'Download verified. Ready to open the system installer on request.' : app.available ? 'A new application version is available.' : app.checked ? 'No newer published application version found for the selected channel.' : 'Check GitHub for a published release. Private releases require an existing GitHub CLI sign-in.');
     u('workspace-update-root').textContent = root || 'Choose a workspace to check its software. Application updates remain available without one.';
     const ws=state.workspace;
     u('workspace-update-status').textContent = ws?.error || (ws?.checked ? 'Last check: '+new Date(ws.checked).toLocaleString() : root ? 'Not checked yet' : '');
@@ -83,9 +84,9 @@
     return 'Notification preferences saved. Use Check now after changing the application channel.';
   });
   u('application-update-download').onclick=()=>perform('Downloading and verifying the Assistant installer…',async()=>{
-    render(await window.assistant.updates('download'));return 'Installer verified. Choose Open installer and quit when ready.';
+    render(await window.assistant.updates('download'));return state.application.appImage ? 'AppImage verified. Choose Show AppImage in folder.' : 'Installer verified. Choose Open installer and quit when ready.';
   });
-  u('application-update-install').onclick=()=>perform('Preparing safe application shutdown…',async()=>{
+  u('application-update-install').onclick=()=>perform(state.application.appImage ? 'Checking AppImage…' : 'Preparing safe application shutdown…',async()=>{
     const value=await window.assistant.updates('install-application');render(value);return value.message;
   });
   u('workspace-update-install').onclick=()=>perform('Preparing selected workspace updates…',async()=>{
