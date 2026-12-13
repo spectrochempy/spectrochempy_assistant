@@ -6,7 +6,6 @@ import inspect
 import json
 import re
 import threading
-import weakref
 from contextvars import ContextVar
 from pathlib import Path
 
@@ -40,29 +39,70 @@ class ConditionalNotebookSave:
                                            AsyncLargeFileManager) and callable(write)
         if not self.available:
             return
-        locks = weakref.WeakValueDictionary()
+        uploads = set()
+        native_save = manager.save
+
+        def note_chunk(path, model):
+            if model.get("chunk") == 1:
+                uploads.add(path)
+            elif model.get("chunk") in (None, -1):
+                uploads.discard(path)
+
+        def check_upload(path):
+            if self.request.get() and path in uploads:
+                raise web.HTTPError(409, "A notebook file upload is still in progress")
+
         if inspect.iscoroutinefunction(write):
+            lock = asyncio.Lock()
+
+            def serialize(operation):
+                async def run(*args, **kwargs):
+                    async with lock:
+                        return await operation(*args, **kwargs)
+                return run
+
             async def guarded(os_path, *args, **kwargs):
                 path = Path(os_path)
-                lock = locks.setdefault(path, asyncio.Lock())
-                async with lock:
-                    attempt = self.verify(path)
-                    result = await write(os_path, *args, **kwargs)
-                    self.record(path, attempt)
-                    return result
+                attempt = self.verify(path)
+                result = await write(os_path, *args, **kwargs)
+                self.record(path, attempt)
+                return result
+
+            async def save_path(model, path=""):
+                target = Path(manager._get_os_path(path)).resolve()
+                check_upload(target)
+                result = await native_save(model, path)
+                note_chunk(target, model)
+                return result
         else:
-            locks_guard = threading.Lock()
+            lock = threading.RLock()
+
+            def serialize(operation):
+                def run(*args, **kwargs):
+                    with lock:
+                        return operation(*args, **kwargs)
+                return run
 
             def guarded(os_path, *args, **kwargs):
                 path = Path(os_path)
-                with locks_guard:
-                    lock = locks.setdefault(path, threading.Lock())
-                with lock:
-                    attempt = self.verify(path)
-                    result = write(os_path, *args, **kwargs)
-                    self.record(path, attempt)
-                    return result
+                attempt = self.verify(path)
+                result = write(os_path, *args, **kwargs)
+                self.record(path, attempt)
+                return result
+
+            def save_path(model, path=""):
+                target = Path(manager._get_os_path(path)).resolve()
+                check_upload(target)
+                result = native_save(model, path)
+                note_chunk(target, model)
+                return result
         manager._save_notebook = guarded
+        # The file manager handles notebook saves, text uploads and chunked
+        # uploads through save(). Keep filesystem renames and deletions in the
+        # same ordering, including when a whole study directory is moved.
+        manager.save = serialize(save_path)
+        manager.rename_file = serialize(manager.rename_file)
+        manager.delete_file = serialize(manager.delete_file)
 
     def verify(self, path):
         attempt = self.request.get()
@@ -126,9 +166,7 @@ class NotebookSaveHandler(APIHandler):
             raise web.HTTPError(409, "The study changed") from exc
         if item["notebook"] != relative or not isinstance(identity, str) or identity != body.get("study_id"):
             raise web.HTTPError(409, "The study notebook changed")
-        guard = self.settings.get("scpy_notebook_save")
-        if guard is None:
-            guard = self.settings["scpy_notebook_save"] = ConditionalNotebookSave(self.contents_manager)
+        guard = self.settings["scpy_notebook_save"]
         result = await guard.save(studies.workspace / relative, body.get("model"), body.get("hash"),
                                   body.get("algorithm"), identity)
         self.finish(json.dumps(result, default=json_default))

@@ -79,3 +79,51 @@ def test_two_requests_with_same_disk_version_cannot_both_save(study):
     assert sum(isinstance(item, dict) for item in outcomes) == 1
     error = next(item for item in outcomes if isinstance(item, Exception))
     assert isinstance(error, HTTPError) and error.status_code == 409
+
+
+def test_contents_upload_cannot_interleave_with_notebook_write(study, monkeypatch):
+    from jupyter_server.services.contents import fileio
+    import nbformat
+
+    async def both():
+        started = asyncio.Event()
+        resume = asyncio.Event()
+        original = fileio.run_sync
+
+        async def hold_write(function, *args, **kwargs):
+            if getattr(function, "func", None) is nbformat.write:
+                started.set()
+                await resume.wait()
+            return await original(function, *args, **kwargs)
+
+        monkeypatch.setattr(fileio, "run_sync", hold_write)
+        notebook = {"type": "notebook", "content": new_notebook(cells=[new_code_cell("agent")])}
+        peer = json.dumps(new_notebook(cells=[new_code_cell("longer upload " * 128)]))
+        relative = study.path.relative_to(study.manager.root_dir).as_posix()
+        guarded = asyncio.create_task(study.guard.save(study.path, notebook, study.initial_hash, "sha256", "trial"))
+        await asyncio.wait_for(started.wait(), 3)
+        upload = asyncio.create_task(study.manager.save({"type": "file", "format": "text", "content": peer}, relative))
+        try:
+            await asyncio.sleep(.05)
+            assert not upload.done()
+        finally:
+            resume.set()
+        result, _ = await asyncio.gather(guarded, upload)
+        assert result["hash"] != hashlib.sha256(peer.encode()).hexdigest()
+        assert study.path.read_text() == peer
+
+    asyncio.run(both())
+
+
+def test_continued_upload_blocks_guard_even_when_first_chunk_matches_disk(study):
+    async def interrupted_upload():
+        relative = study.path.relative_to(study.manager.root_dir).as_posix()
+        original = study.path.read_text()
+        await study.manager.save({"type": "file", "format": "text", "content": original, "chunk": 1}, relative)
+        model = {"type": "notebook", "content": new_notebook()}
+        with pytest.raises(HTTPError, match="still in progress"):
+            await study.guard.save(study.path, model, study.initial_hash, "sha256", "trial")
+        await study.manager.save({"type": "file", "format": "text", "content": "", "chunk": -1}, relative)
+        await study.guard.save(study.path, model, study.initial_hash, "sha256", "trial")
+
+    asyncio.run(interrupted_upload())
