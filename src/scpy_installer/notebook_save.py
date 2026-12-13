@@ -54,11 +54,20 @@ class ConditionalNotebookSave:
 
         if inspect.iscoroutinefunction(write):
             lock = asyncio.Lock()
+            owner = None
 
             def serialize(operation):
                 async def run(*args, **kwargs):
-                    async with lock:
+                    nonlocal owner
+                    caller = asyncio.current_task()
+                    if owner is caller:
                         return await operation(*args, **kwargs)
+                    async with lock:
+                        owner = caller
+                        try:
+                            return await operation(*args, **kwargs)
+                        finally:
+                            owner = None
                 return run
 
             async def guarded(os_path, *args, **kwargs):
@@ -103,6 +112,10 @@ class ConditionalNotebookSave:
         manager.save = serialize(save_path)
         manager.rename_file = serialize(manager.rename_file)
         manager.delete_file = serialize(manager.delete_file)
+        manager.restore_checkpoint = serialize(manager.restore_checkpoint)
+        # Native notebook reads can restore a temporary backup if they see a
+        # partial write. Keep reads behind writes, allowing nested manager calls.
+        manager.get = serialize(manager.get)
 
     def verify(self, path):
         attempt = self.request.get()

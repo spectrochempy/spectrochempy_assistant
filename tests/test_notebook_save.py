@@ -103,13 +103,16 @@ def test_contents_upload_cannot_interleave_with_notebook_write(study, monkeypatc
         guarded = asyncio.create_task(study.guard.save(study.path, notebook, study.initial_hash, "sha256", "trial"))
         await asyncio.wait_for(started.wait(), 3)
         upload = asyncio.create_task(study.manager.save({"type": "file", "format": "text", "content": peer}, relative))
+        read = asyncio.create_task(study.manager.get(relative, content=True))
         try:
             await asyncio.sleep(.05)
             assert not upload.done()
+            assert not read.done()
         finally:
             resume.set()
-        result, _ = await asyncio.gather(guarded, upload)
+        result, _, current = await asyncio.gather(guarded, upload, read)
         assert result["hash"] != hashlib.sha256(peer.encode()).hexdigest()
+        assert current["content"]["cells"][0]["source"] == "longer upload " * 128
         assert study.path.read_text() == peer
 
     asyncio.run(both())
