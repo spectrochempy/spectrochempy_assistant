@@ -1,4 +1,4 @@
-const {bindNotebook, coordinateNotebookSaves} = require('./live-notebook.cjs');
+const {bindNotebook, coordinateNotebookSaves} = require('../editor-adapters/jupyterlab/live-notebook.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');

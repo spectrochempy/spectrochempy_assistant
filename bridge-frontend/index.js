@@ -1,4 +1,6 @@
+import { registerAgentNotebook } from "./agent-notebook";
 import { assistantPlugin } from './assistant-panel';
+import { ICommandPalette } from '@jupyterlab/apputils';
 import { ServerConnection } from '@jupyterlab/services';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { ILayoutRestorer } from '@jupyterlab/application';
@@ -6,8 +8,8 @@ import { ILayoutRestorer } from '@jupyterlab/application';
 const plugin = {
   id: 'scpy-installer-save-bridge:plugin',
   autoStart: true,
-  requires: [IDocumentManager, ILayoutRestorer],
-  activate: (app, manager, restorer) => {
+  requires: [IDocumentManager, ILayoutRestorer, ICommandPalette],
+  activate: (app, manager, restorer, palette) => {
     app.commands.addCommand('scpy-installer:open-notebook-background', {
       execute: ({path}) => {
         const parts = typeof path === 'string' ? path.split('/') : [];
@@ -20,6 +22,7 @@ const plugin = {
       },
     });
     const settings = app.serviceManager.serverSettings;
+    registerAgentNotebook(app, settings, palette);
     const socketURL = settings.wsUrl.replace(/\/$/, '') + '/scpy-installer-save/ws';
     const restartBase = settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save';
     app.commands.addCommand('scpy-installer:save-notebook-guarded', {

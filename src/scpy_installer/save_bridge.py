@@ -18,7 +18,8 @@ def bridge_files():
     files["scpy_installer_save_bridge/notebook_save.py"] = (Path(__file__).parent / "notebook_save.py").read_bytes()
     files["scpy_installer_save_bridge/restart.html"] = (ASSETS / "restart.html").read_bytes()
     for name in ("study_files", "study_project", "assistant_service", "desktop_examples", "guide_service",
-                 "mcp_connection", "active_context", "standalone"):
+                 "mcp_connection", "active_context", "standalone", "external_agent",
+                 "connected_agent", "standalone_agent", "jupyter_notebook_agent"):
         files[f"scpy_installer_save_bridge/{name}.py"] = (Path(__file__).parent / (name + ".py")).read_bytes()
     guide_assets = Path(__file__).parent / "assets/workflow_guides"
     for path in sorted(guide_assets.rglob("*")):
@@ -64,7 +65,7 @@ def make_wheel(directory, *, standalone=False, release_version=None):
     lab_requirement = "jupyterlab>=4.6,<4.7" if standalone else "jupyterlab>=4.6,<5"
     metadata = f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: {version}\nRequires-Python: >=3.11\nRequires-Dist: jupyter-server>=2.13,<3\nRequires-Dist: {lab_requirement}\n"
     if standalone:
-        metadata += "Summary: SpectroChemPy studies and scientific guides for JupyterLab\nLicense: CECILL-B\nRequires-Dist: spectrochempy>=1.4,<2\nRequires-Dist: ipykernel>=6,<8\n"
+        metadata += "Summary: SpectroChemPy studies and scientific guides for JupyterLab\nLicense: CECILL-B\nRequires-Dist: spectrochempy>=1.4,<2\nRequires-Dist: ipykernel>=6,<8\nProvides-Extra: mcp\nRequires-Dist: mcp>=1.30,<2; extra == \"mcp\"\n"
         files[info + "/LICENSE"] = (Path(__file__).resolve().parents[2] / "LICENSE").read_bytes()
     files[info + "/METADATA"] = metadata.encode()
     if standalone:

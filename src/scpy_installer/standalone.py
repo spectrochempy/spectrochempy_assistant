@@ -41,7 +41,25 @@ def main(argv=None):
     init = subparsers.add_parser("init", help="Prepare a new project without installing or updating software")
     init.add_argument("directory", type=Path, help="New project folder; its parent must exist")
     init.add_argument("--yes", action="store_true", help="Save the displayed project preparation without prompting")
+    mcp = subparsers.add_parser("mcp", help="Manage local MCP access to an independent project")
+    mcp.add_argument("operation", choices=("enable", "revoke", "serve"))
+    mcp.add_argument("directory", type=Path, help="Independent project folder")
+    mcp.add_argument("--edit", action="store_true", help="Grant notebook editing and saving when enabling MCP")
+    mcp.add_argument("--execute", action="store_true", help="Grant arbitrary execution with the notebook kernel permissions")
+    mcp.add_argument("--saved-only", action="store_true", help="Serve saved studies without a JupyterLab server")
     args = parser.parse_args(argv)
+    if args.action == "mcp":
+        from .standalone_agent import run_mcp_command
+
+        try:
+            if args.operation != "enable" and (args.edit or args.execute):
+                raise ValueError("Use permission options with mcp enable only.")
+            if args.saved_only and args.operation != "serve":
+                raise ValueError("Use --saved-only with mcp serve only.")
+            run_mcp_command(args.directory, args.operation, edit=args.edit, execute=args.execute, saved_only=args.saved_only)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Project MCP failed: {exc}\n")
+        return 0
     target = args.directory.expanduser().absolute()
     print(f"Create project: {target}\nAdd workspace/studies, scientific instructions and config/.\nNo software, account or data folder will be changed.")
     if not args.yes and input("Type Save to continue, or press Enter to cancel: ").strip() != "Save":

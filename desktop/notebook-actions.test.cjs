@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {notebookActions, notebookRequest} = require('./notebook-actions.cjs');
-const {coordinateNotebookSaves} = require('./live-notebook.cjs');
+const {notebookActions, notebookRequest} = require('../editor-adapters/jupyterlab/notebook-actions.cjs');
+const {coordinateNotebookSaves} = require('../editor-adapters/jupyterlab/live-notebook.cjs');
 
 function fixture() {
   const current = {revision: 'initial', attempts: new Map()};
@@ -173,4 +173,19 @@ test('a different context can complete Save As while the MCP operation rejects t
   assert.equal((await guarded).status, 'disk_conflict');
   assert.equal(panel.context.model.dirty, true);
   assert.deepEqual(written, {source: 'native replacement'});
+});
+
+test('withdrawn browser authorization stops a pending save before the disk write', async () => {
+  const {call, panel, disk} = fixture();
+  let resolveDisk;
+  let authorized = true;
+  disk.get = () => new Promise(resolve => {resolveDisk = resolve;});
+  disk.guard = () => assert.fail('revoked save reached the guarded write');
+  const pending = call('save_notebook', {expected_revision:'initial', authorizeSave:async()=>authorized});
+  await new Promise(resolve => setImmediate(resolve));
+  authorized = false;
+  disk.get = async () => ({hash:'original', hash_algorithm:'sha256'});
+  resolveDisk({hash:'original', hash_algorithm:'sha256'});
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(panel.context.model.dirty, true);
 });

@@ -401,3 +401,7 @@ def _load_jupyter_server_extension(serverapp):
     application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "active-context"), AssistantContextHandler)])
     guide_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "guides")
     application.add_handlers(".*$", [(guide_prefix + r"(?:/([a-z][a-z0-9-]*))?", AssistantGuidesHandler)])
+
+    from .standalone_agent import start_project_agent
+
+    start_project_agent(serverapp)
