@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   homeReady: () => ipcRenderer.invoke('scpy:home-ready'),
   chooseWorkspace: () => ipcRenderer.invoke('scpy:choose-workspace'),
   openStudy: name => ipcRenderer.invoke('scpy:open-study', name),
+  agentPermissions: () => ipcRenderer.invoke('scpy:agent-permissions'),
+  setAgentPermission: (permission, enabled) => ipcRenderer.invoke('scpy:agent-permission', permission, enabled),
   agentStatus: () => ipcRenderer.invoke('scpy:agent-status'),
   copyAgentConfig: client => ipcRenderer.invoke('scpy:agent-config', client),
   disableAgentConnection: () => ipcRenderer.invoke('scpy:agent-disable'),

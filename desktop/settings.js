@@ -160,6 +160,7 @@
     if (selectedWorkspace) await loadOverview();
     else $('settings-root').textContent = 'No workspace selected';
     window.suspendHomeDialog?.();
+    void refreshAgentConnection().catch(() => {});
     screen(true);showPanel(['agents','updates'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
   });
   async function loadTemplate() {
@@ -185,6 +186,7 @@
     if (selectedWorkspace) await loadOverview();
     else $('settings-root').textContent = 'Create a separate workspace';
     $('installation-template').value = mode;
+    void refreshAgentConnection().catch(() => {});
     screen(true);showPanel('workspace');$('install-workspace-details').open=true;channelFields();
     templateVisibility();
     if (mode === 'current') await loadTemplate();
@@ -234,6 +236,12 @@
     const enabled = await window.assistant.agentStatus();
     $('disable-external-mcp').hidden = !enabled;
     $('copy-external-mcp').textContent = enabled ? 'Copy configuration' : 'Enable and copy configuration';
+    const grants = await window.assistant.agentPermissions();
+    $('external-mcp-permissions').hidden = !grants.available;
+    for (const permission of ['edit', 'execute']) {
+      const control = $('external-mcp-' + permission);
+      control.checked = grants[permission] === true;
+    }
   }
   $('copy-external-mcp').onclick = () => perform('Preparing local MCP connection…', async () => {
     const result = await window.assistant.copyAgentConfig(mcpClient.value);
@@ -245,6 +253,13 @@
     await refreshAgentConnection();
     return result;
   });
+  for (const permission of ['edit', 'execute']) {
+    const control = $('external-mcp-' + permission);
+    control.onchange = () => perform('', async () => {
+      try { await window.assistant.setAgentPermission(permission, control.checked); }
+      finally { await refreshAgentConnection(); }
+    });
+  }
   void refreshAgentConnection().catch(() => {});
   $('copy-connection').onclick=()=>perform('Copying private local connection…',()=>window.assistant.copyConnection());
   $('uninstall-workspace').onclick=()=>change('uninstall',{});

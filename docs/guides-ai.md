@@ -134,13 +134,46 @@ replaced while JupyterLab still had the previous notebook open.
 If Assistant is restarted or the workspace is stopped, reopen the study to
 obtain a new handle.
 
-The connector opens Desktop and notebooks and reads study context. It does not
-save or execute cells. Use **Disable external connection** in settings to
-revoke access. For client configuration details, see the
+The connector starts in read-only mode. Use **Disable external connection**
+in settings to revoke access. For client configuration details, see the
 [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp) and
 [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp),
 [OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) and
 [Mistral Vibe MCP documentation](https://docs.mistral.ai/vibe/code/cli/mcp-servers).
+
+### Work in the live notebook
+
+In **Settings → AI connectors → Notebook permissions**, enable **Edit and save
+notebooks** or **Execute cells using the notebook kernel** separately. These
+permissions apply to every local client connected to this Assistant profile in
+the selected workspace. They reset when Assistant closes. Turning off a
+permission prevents new operations. Use JupyterLab to interrupt already running
+code if needed. Kernel code can use files and services that your account can access.
+
+For example, ask: “Open Trial FTIR and read the notebook. Add a Markdown cell
+after the title that summarizes the goal. Leave the notebook open so I can read
+the edit.” Ask separately to execute a particular code cell or save the document.
+
+- `read_open_notebook` and `read_notebook_cell` return a notebook revision.
+  Use it and stable cell IDs to insert code or Markdown, update source, or delete
+  a cell after confirmation in Assistant. Reread on a revision conflict. Edits use JupyterLab undo.
+  Updating source keeps existing outputs, which may have become stale.
+- `execute_cell` targets one code cell with its revision and a unique attempt
+  ID. If the result is unknown, check again with the original ID and revision.
+  A restart or closure can make the old result unavailable. Use a new attempt
+  only for a new, explicit execution.
+- `get_cell_outputs` returns one retained output with text pagination and a
+  size-limited PNG if present. `inspect_kernel` separately lists a bounded
+  selection of live SpectroChemPy datasets and models from an idle kernel.
+- `save_notebook` uses JupyterLab's document save flow, including manual edits.
+  The Desktop-managed Jupyter server checks the disk version when it writes the
+  notebook. Restart an already running workspace if the guarded save is
+  unavailable after updating Assistant. Resolve disk conflicts in JupyterLab.
+  The server coordinates its own contents requests. It detects outside edits
+  that finish before its final comparison. It cannot prevent an application
+  outside that server from writing between the comparison and the native
+  write, so avoid simultaneous edits in other applications.
+  JupyterLab's own autosave can save changes before an explicit MCP save.
 
 ## Connect an AI agent
 

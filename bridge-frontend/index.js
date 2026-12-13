@@ -11,9 +11,35 @@ const plugin = {
   autoStart: true,
   requires: [IDocumentManager, ILayoutRestorer],
   activate: (app, manager, restorer) => {
+    app.commands.addCommand('scpy-installer:open-notebook-background', {
+      execute: ({path}) => {
+        const parts = typeof path === 'string' ? path.split('/') : [];
+        if (parts.length !== 3 || parts[0] !== 'studies' ||
+            !parts[1] || ['.', '..'].includes(parts[1]) || /[\\\0]/.test(parts[1]) ||
+            !/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.ipynb$/.test(parts[2])) {
+          throw new Error('Choose a study notebook.');
+        }
+        return manager.openOrReveal(path, 'Notebook', undefined, {activate: false});
+      },
+    });
     const settings = app.serviceManager.serverSettings;
     const socketURL = settings.wsUrl.replace(/\/$/, '') + '/scpy-installer-save/ws';
     const restartBase = settings.baseUrl.replace(/\/$/, '') + '/scpy-installer-save';
+    app.commands.addCommand('scpy-installer:save-notebook-guarded', {
+      execute: async ({path, model, expected, studyId}) => {
+        const response = await ServerConnection.makeRequest(restartBase + '/notebook', {
+          method: 'POST',
+          body: JSON.stringify({path, model, hash: expected.hash, algorithm: expected.hash_algorithm, study_id: studyId}),
+        }, settings);
+        if (!response.ok) {
+          const error = new Error('The guarded notebook save did not complete.');
+          error.name = 'ModalCancelError';
+          error.scpySaveStatus = response.status === 409 ? 'disk_conflict' : 'save_error';
+          throw error;
+        }
+        return response.json();
+      },
+    });
     void loadRestartInputs(settings).catch(error => showErrorMessage('Restore unsent drafts',error));
     let socket;
     let job = null;

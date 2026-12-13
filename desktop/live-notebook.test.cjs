@@ -16,7 +16,7 @@ test('reads long unsaved sources and outputs beyond the notebook preview', () =>
     context: {path, model: {dirty: true}},
     content: {model: {cells: {length: 1, get: () => cell}}},
   };
-  const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
+  const window = {crypto: require('node:crypto'), location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
   vm.runInNewContext(`(${bindNotebook.toString()})(panel, 'study-id', false)`, {window, panel});
   const read = detail => vm.runInNewContext(
     `(${readNotebook.toString()})(origin, path, 0, detail, 'study-id')`, {window, origin, path, detail});
@@ -43,7 +43,7 @@ test('a replaced study cannot bind to the previous notebook widget', () => {
     context: {path, model: {dirty: true}},
     content: {model: {cells: {length: 0}}},
   };
-  const window = {location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
+  const window = {crypto: require('node:crypto'), location: {origin}, jupyterapp: {shell: {widgets: () => [panel]}}};
   const bind = (studyId, alreadyOpen, initialStudyId) => vm.runInNewContext(
     `(${bindNotebook.toString()})(panel, studyId, alreadyOpen, initialStudyId)`,
     {window, panel, studyId, alreadyOpen, initialStudyId});
