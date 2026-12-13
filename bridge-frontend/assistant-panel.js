@@ -1,3 +1,4 @@
+import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
@@ -419,6 +420,7 @@ export const assistantPlugin = {
           ['Declared inputs',Object.keys(trial.inputs).join(', ')],
           ['Declared parameters',trial.parameters],
           ['Saved outputs',Object.keys(trial.outputs).join(', ')],
+          ['Matched diagnostics',resultSummary(trial,true)],
           ['Reported diagnostics',trial.diagnostics],
           ['Observation',trial.observation],
           ['Saved',new Date(trial.saved).toLocaleString()],
@@ -867,7 +869,7 @@ export const assistantPlugin = {
           throw new Error('No live datasets found. Create an NDDataset in the study notebook first.');
         }
         const candidate = await assignmentCandidate(widget, live.assignment);
-        const choice = await chooseSnapshots(live.objects, study, candidate, live.origins);
+        const choice = await chooseSnapshots(live.objects, study, candidate, live.origins, live.diagnostics);
         if (!choice) return;
         await persistence.flush(study.folder);
         if (choice.trial?.cell_paths && !candidate.unchanged(choice.trial.cell_paths)) {
@@ -890,7 +892,7 @@ export const assistantPlugin = {
       }
     });
     saveDataset.onclick = () => transfer(selected());
-    const chooseSnapshots = async (candidates, study, candidate, origins) => {
+    const chooseSnapshots = async (candidates, study, candidate, origins, proposals = []) => {
       const body = new Widget({node:element('div','scpy-snapshot-form')});
       const field = element('label','scpy-study-field','Group name (optional)');
       const label = document.createElement('input');
@@ -961,7 +963,19 @@ export const assistantPlugin = {
         return text;
       };
       const parameters = textField('Parameters (optional)');
-      const diagnostics = textField('Diagnostics (optional)');
+      const detected = element('div','scpy-snapshot-list scpy-matched');
+      detected.append(element('strong','','Include matching diagnostics'),
+        element('p','scpy-assistant-muted','Confirm the source. Matching data alone cannot establish provenance. Regression metrics follow target order.'));
+      const rows = proposals.map(item => {
+        const label = element('label','');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        label.append(box,element('div','',resultSummary({result_diagnostics:[item]})));
+        detected.appendChild(label);
+        return {item,box,label};
+      });
+      form.appendChild(detected);
+      const diagnostics = textField('Reported diagnostics (optional)');
       diagnostics.placeholder = 'e.g. reconstruction error, stopping criterion or RMSEP';
       const observation = textField('Observation (optional)');
       form.appendChild(element('p','scpy-assistant-muted',
@@ -989,6 +1003,11 @@ export const assistantPlugin = {
         validate();
         link.checked = false;
         const names = candidates.filter((_,i) => boxes[i].checked).map(item => item.name);
+        for (const row of rows) {
+          row.label.hidden = !names.includes(row.item.variable);
+          if (row.label.hidden) row.box.checked = false;
+        }
+        detected.hidden = !rows.some(row => !row.label.hidden);
         paths = candidate?.select(names);
         linkRow.hidden = summary.hidden = explanation.hidden = !paths;
         summary.textContent = paths ? pathSummary(paths) : '';
@@ -1003,7 +1022,9 @@ export const assistantPlugin = {
       if (!variables.length) return null;
       const choice = {variables,label:label.value.trim()};
       const selectedInputs = inputRows.filter(row => row.box.checked).map(row => row.key);
+      const tokens = selectedDiagnostics(rows);
       if (toggle.checked) choice.trial = {
+        ...(tokens.length ? {diagnostic_tokens:tokens} : {}),
         inputs:selectedInputs,
         ...(link.checked && paths ? {cell_paths:paths,
           restored_inputs:restoredInputs(paths, origins, study.project?.datasets, selectedInputs)} : {}),

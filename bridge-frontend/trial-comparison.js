@@ -1,3 +1,4 @@
+import {diagnosticRows} from './result-diagnostics.js';
 // Compare recorded evidence only. Free text and scientific judgements stay with the author.
 export function compareTrials(index, left, right) {
   const pair = [left,right];
@@ -23,11 +24,15 @@ export function compareTrials(index, left, right) {
   }).join('\n');
   const fingerprints = t => Object.entries(t.outputs).map(([key,hash]) =>
     [index.datasets[key].variable,hash]).sort();
+  if (pair.some(t=>t.result_diagnostics?.length)) {
+    warnings.push('Check targets, units, validation splits and stopping criteria. A match does not establish scientific comparability.');
+  }
   const rows = [
     ['Workflow focus', t => t.workflow && [t.workflow.title,t.workflow.step].join(' · ')],
     ['Inputs', t => keys(t).map(k => k + (restored(t,k) ? ' · restored' : ' · declared')).join('\n')],
     ['Parameters', t => t.parameters],
-    ['Diagnostics', t => t.diagnostics],
+    ...diagnosticRows(pair),
+    ['Reported diagnostics', t => t.diagnostics],
     ['Results', describe],
     ['Output fingerprints', t => fingerprints(t).map(([name,hash])=>name + ' · ' + hash.slice(0,12) + '…').join('\n')],
     ['Observation', t => t.observation],

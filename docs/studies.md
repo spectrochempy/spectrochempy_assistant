@@ -93,6 +93,32 @@ method has since been removed. The captured step text stays with the trial.
 a file save. The trial marker in Markdown prevents a second insertion while
 it remains in the notes. Later edits to the notes leave the snapshot intact.
 
+## Matched diagnostics
+
+When recording a trial, keep the fitted model or its named result in the
+kernel. Check the source of each proposed match before including it. A match
+identifies equivalent data at inspection time. It cannot prove which execution
+produced them or whether the model is appropriate.
+
+| Source | What can be recorded |
+| --- | --- |
+| MCR-ALS | Components, iteration count, returned iteration, convergence and stopping reason when available, residual and reconstruction diagnostics |
+| PCA | Component count and explained variance ratio in the units provided by the result |
+| PLS regression fit | Component count, feature count and iterations |
+| Cross-validation | Global metrics in target order, valid counts and number of folds for out-of-fold predictions or residuals |
+| Pipeline evaluation | Requested metrics in target order and valid counts for predictions or residuals |
+| Structured phase history | Last recorded `pk` correction and its axis, independent of any assessment of phase quality |
+
+For regression, keep the result of `scp.cross_validate` or `pipeline.evaluate`
+and assign its predictions or residuals to a dataset variable. An ordinary
+prediction alone cannot supply RMSECV or RMSEP. Undefined values retain their
+position. Vectors longer than 64 values are omitted. Confirm target order,
+units and sample splits before comparing metrics.
+
+The trial records approved matches in `result_diagnostics` in `study.json`.
+Manual diagnostics remain separate. Existing trials are unchanged. Neither
+model objects nor executable code are added to the archive.
+
 ## Decisions and evidence
 
 Each entry in `project.decisions` in `study.json` is one revision. The

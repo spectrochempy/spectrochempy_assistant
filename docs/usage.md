@@ -120,6 +120,15 @@ Select **Record a trial** to keep a record of this save. You can identify
 previously saved inputs, describe the parameters and record an observation.
 These declarations are stored in the study's `study.json`.
 
+If **Include matching diagnostics** appears, review the source variable and
+check the results you want to keep. For example, after fitting PCA, assign
+`scores = pca.scores`, keep `pca` in the kernel and select `scores` for the
+trial. The panel can show the explained variance for each component.
+It compares saved candidates with live outputs by values, axes, units and mask.
+A match can have several possible sources. Only checked matches are recorded,
+and the kernel checks them again when saving. If the result changed, reopen
+the dialog. No fit or evaluation runs during inspection.
+
 **Link cells to this trial** offers a possible processing history for each
 selected dataset. For example, `C · [2] → [4] → [7]` lists three executions
 that may have contributed to `C`. The order follows the kernel, even if you
@@ -185,7 +194,7 @@ datasets or running notebook cells. An input may be declared manually in one
 trial and linked to a restored dataset in the other. Check the original data,
 preprocessing and validation split before interpreting differences.
 
-For new trials, you can enter **Diagnostics (optional)** when saving. Record
+For new trials, you can enter **Reported diagnostics (optional)** when saving. Record
 units and how you measured the error. For MCR-ALS, distinguish the stopping
 criterion from the reconstruction error. The comparison never infers a metric
 from a comment. Output fingerprints compare recorded content, including axes

@@ -1,3 +1,4 @@
+import {resultSummary} from './result-diagnostics.js';
 import {decisionNote} from './trial-comparison.js';
 
 export function restoredSummary(trial, fr = false) {
@@ -44,6 +45,7 @@ export function trialNote(trial, language) {
   field(fr ? 'Entrées déclarées' : 'Declared inputs', Object.keys(trial.inputs).join(', '));
   field(fr ? 'Paramètres déclarés' : 'Declared parameters', trial.parameters);
   field(fr ? 'Sorties conservées' : 'Saved outputs', Object.keys(trial.outputs).join(', '));
+  field(fr ? 'Diagnostics associés' : 'Matched diagnostics',resultSummary(trial,true));
   field(fr ? 'Diagnostics déclarés' : 'Reported diagnostics',trial.diagnostics);
   field('Observation', trial.observation);
   field(fr ? 'Révision du projet' : 'Project revision',
