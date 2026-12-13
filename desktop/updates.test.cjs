@@ -31,3 +31,13 @@ test('background refresh preserves unsaved notification preference edits',async(
  const f=await fixture(true);const checkbox=f.nodes.get('updates-automatic');checkbox.checked=false;checkbox.onchange();
  await f.tick(f.timers[0]);assert.equal(checkbox.checked,false);
 });
+test('a separate Latest preference only schedules one workspace lookup when notifications are off',async()=>{
+ const f=await fixture(false);
+ f.context.window.assistant.updateStatus=async mode=>{
+   f.calls.push(mode);
+   return {root:'/sample',preferences:{automatic:false},application:{},workspace:mode==='latest'?{checked:'2026-01-01'}:undefined};
+ };
+ f.context.window.setUpdateWorkspace('/sample',true);
+ await f.tick(f.timers.at(-1));await f.tick(f.polls[0]);
+ assert.deepEqual(f.calls.filter(Boolean),['latest']);
+});

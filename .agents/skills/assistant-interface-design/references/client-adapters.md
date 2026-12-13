@@ -53,7 +53,9 @@ checks its checksum, and retains save/cancel before quitting. Do not request or
 persist GitHub credentials in the renderer. Workspace updates reuse their
 existing channel, confirmation and restore-point services; never advertise a
 downgrade or a pinned/source switch as a newer version. Keep notification
-preferences distinct from the existing automatic Latest startup policy.
+preferences distinct from the separate Latest startup check. Neither check
+installs packages. Defer the scientific data-folder lookup to the new-study
+form so opening an existing study does not import the scientific stack.
 
 ## JupyterLab (implemented)
 

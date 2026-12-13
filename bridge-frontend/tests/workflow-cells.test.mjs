@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {contextSnapshot, editSteps, workflowChoices} from '../active-context.js';
-import {linkCell, locateCell, observeCells, suggestSteps, unlinkCell} from '../workflow-cells.js';
+import {scanNotebook, currentSuggestion, linkCell, locateCell, observeCells, suggestSteps, unlinkCell} from '../workflow-cells.js';
 
 test('cell positions follow stable ids and never resolve ambiguous or missing cells',()=>{
   const ids=['a','b'];
@@ -67,4 +67,25 @@ test('listeners follow the active model and disconnect on study change',()=>{
   assert.equal(second.slots.size,1);
   stop();
   for(const s of [first,second,cells,selection]) assert.equal(s.slots.size,0);
+});
+
+test('suggestions survive selection and moves, ignore by cell and revision and reject stale clicks',async()=>{
+  const cell=(id,source)=>({id,type:'code',sharedModel:{getSource:()=>source}});
+  const cells=[cell('x','pca.fit(X)\npls.fit(X,Y)'),cell('y','pca.fit(X)')];
+  const nb={activeCellIndex:0,model:{cells:{get:i=>cells[i],get length(){return cells.length;}}}};
+  const [first,second,third]=await scanNotebook(nb);
+  assert.match(first.key,/^[a-f0-9]{64}$/);
+  nb.activeCellIndex=1;
+  assert.deepEqual(await scanNotebook(nb,[first.key],true),[second,third]);
+  cells.reverse();
+  assert.equal(currentSuggestion(nb,first),true);
+  assert.equal((await scanNotebook(nb))[2].index,1);
+  cells[1]=cell('x','pca.fit(X2)');
+  assert.equal(currentSuggestion(nb,first),false);
+  assert.equal((await scanNotebook(nb,[first.key])).length,2);
+  cells.push(cell('x','pca.fit(X2)'));
+  assert.deepEqual((await scanNotebook(nb)).map(r=>r.id),['y']);
+  cells.splice(1);
+  assert.equal(currentSuggestion(nb,first),false);
+  assert.equal((await scanNotebook(nb)).length,1);
 });

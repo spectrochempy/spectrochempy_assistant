@@ -313,3 +313,8 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-matched label {align-items:flex-start;white-space:pre-line;font-size:13px;line-height:1.45;}
 .scpy-cell-context:not(:empty) {padding:8px 0;border-bottom:1px solid var(--jp-border-color2);font-size:12px;}
 .scpy-cell-context button.scpy-quiet {white-space:normal;overflow-wrap:anywhere;line-height:1.35;}
+.scpy-suggestions {padding:8px 0;border-bottom:1px solid var(--jp-border-color2);font-size:13px;}
+.scpy-suggestions summary {color:var(--jp-brand-color1);cursor:pointer;font-weight:600;}
+.scpy-suggestion {padding:6px 0;overflow-wrap:anywhere;}
+.scpy-suggestion + .scpy-suggestion {border-top:1px solid var(--jp-border-color2);}
+.scpy-suggestion .scpy-method-actions {flex-wrap:wrap;margin-top:3px;}

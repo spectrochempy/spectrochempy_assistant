@@ -136,10 +136,14 @@ preserves the reference, while continuing archives only that reference for
 diagnosis. Saved chats and notebooks are kept. Unreadable records remain blocked.
 The server retains empty completion metadata so repeated acknowledgements and
 reopening after an external Lab shutdown do not look like missing draft data.
-Saved Latest policies are checked once per selected workspace at application
-startup/selection. Automatic updates are deferred while a server is running;
-manual updates retain the save/manual/cancel choice. Opting out changes only that
-preference. Status and installed versions refresh after successful changes.
+Desktop lists studies before loading package versions. It preloads JupyterLab
+Desktop modules after Home becomes interactive. The server and notebook open on
+request. The study list skips the scientific import used to prefill the data
+folder when creating a study.
+
+Startup checks only notify. Review available workspace updates under **Updates**.
+The Latest setting in Software enables a separate check when general checks are
+off. Installation retains the save/manual/cancel choice for running sessions.
 Native Desktop packaging and installed-application Home/controller smoke now
 pass on Linux x64, Windows x64 and macOS ARM64. Signing, real-user downloaded-app
 security and complete embedded scientific workflows on macOS/Windows remain

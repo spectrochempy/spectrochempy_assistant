@@ -100,7 +100,13 @@ even after you move it. Selecting a linked cell offers **Show step**.
 **Unlink** removes the bookmark and keeps the cell.
 
 For common calls such as `pca.fit(X)`, the panel can suggest **Add & link**
-or **Link**. Suggestions use the active cell locally and require your click.
+or **Link**. **Suggested steps** lists recognized calls in notebook order.
+After Shift+Enter, the suggestion stays with the original cell. Click its
+number to inspect the code. **Ignore** hides this suggestion for this version
+of the cell. The local study context remembers up to 256 dismissal hashes.
+**Analyze notebook** rescans existing cells without running them. Review links
+individually. Edited or repeated methods may require manual linking. Detection
+does not establish that a cell ran or that its result is scientifically valid.
 A link stores the cell ID in the study context. It neither runs the cell nor
 marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.
@@ -273,8 +279,9 @@ For **Workspace software**, check and select the available components, then use
 Latest policy and the existing transactional update and restore-point behavior.
 Pinned versions, source switches and downgrades remain explicit choices under
 Software; they are not advertised as newer updates. Other installed plugins
-retain individual **Update…** controls under Software. The separate automatic Latest startup option in Software retains
-its behavior; disabling notifications does not disable that existing option.
+retain individual **Update…** controls under Software. Desktop now checks Latest in the background
+and waits for your confirmation before installing it. When general checks are
+off, **Software** can still request a separate Latest check on startup.
 
 Software changes that need a restart offer **Save and continue**, **I have saved - continue**, or **Cancel**. Busy computations can block restarting.
 Cancellation leaves the change unapplied. Keep the explicit choice rather than

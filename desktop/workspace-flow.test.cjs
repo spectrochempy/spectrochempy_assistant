@@ -78,28 +78,46 @@ test('external study opening waits for Home startup before locking the workspace
   assert.equal(opened,true);
 });
 
-test('workspace selection keeps the Desktop lock through the selected workspace startup check', async () => {
+test('workspace selection releases the Desktop lock without invoking an installer',async()=>{
   const handlers = {};
   const frame = {url:'file:///home.html'};
   const home = {mainFrame:frame};
   const context = vm.createContext({
     busy:false, homeURL:frame.url, win:{webContents:home}, ipcMain:{handle:(name, fn)=>{handlers[name]=fn;}},
     pickWorkspace:async()=>({root:'/new-workspace'}), selectWorkspace:root=>{context.root=root;},
-    settingsAction:action=>{
-      assert.equal(action,'startup');
-      assert.equal(context.root,'/new-workspace');
-      return new Promise(resolve=>{context.finishStartup=resolve;});
-    },
+    settingsAction:()=>assert.fail('workspace selection must never apply a software change')
   });
   vm.runInContext(main.slice(main.indexOf('function register('),main.indexOf('app.whenReady()')),context);
   vm.runInContext(main.slice(main.indexOf("  register('scpy:choose-workspace'"),main.indexOf("  register('scpy:open-study'")),context);
-  const event={sender:home,senderFrame:frame};
-  const selection=handlers['scpy:choose-workspace'](event);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(context.busy,true);
-  context.finishStartup({message:'Startup finished'});
-  assert.equal((await selection).message,'Startup finished');
+  await handlers['scpy:choose-workspace']({sender:home,senderFrame:frame});
+  assert.equal(context.root,'/new-workspace');
   assert.equal(context.busy,false);
+});
+
+test('Home accepts study clicks before inventory completes and ignores stale versions',async()=>{
+  const elements=new Map();
+  const get=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',disabled:false,append(){},replaceChildren(){},addEventListener(){}});
+    return elements.get(id);
+  };
+  const document={documentElement:{dataset:{}},getElementById:get,querySelectorAll:()=>[],createElement:get};
+  const pending=[];
+  let root='/first',interactive=false,opened;
+  const window={assistant:{status:async()=>({root,status:'ready',studies:[{name:'a',title:'A'}]}),
+    homeReady:()=>{interactive=true;},inventory:()=>new Promise(resolve=>pending.push(resolve)),
+    openStudy:async name=>{opened=name;},onHome(){},settings:()=>assert.fail('no startup install')}};
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'home.js'),'utf8'),
+    vm.createContext({document,window,matchMedia:()=>({addEventListener(){}})}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(interactive,true);
+  await get('button').onclick();
+  assert.equal(opened,'a');
+  root='/second';
+  await get('refresh').onclick();
+  pending[1]({versions:[{name:'new',version:'2'}]});
+  pending[0]({versions:[{name:'old',version:'1'}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('versions').textContent,'new 2');
 });
 
 for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${stage} leaves the notebook open in the background`, async () => {

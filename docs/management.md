@@ -116,11 +116,11 @@ up to date.
 
 Select the components to change and choose their channels independently:
 
-| Channel | Source | Automatic update |
+| Channel | Source | Installation in Desktop |
 | --- | --- | --- |
 | Stable | Newest non-yanked final release on PyPI | Manual |
 | RC | Newest non-yanked published release candidate, excluding alpha/beta/dev | Manual |
-| Latest (master) | Exact current commit of the official master branch | On configurator startup by default |
+| Latest (master) | Exact current commit of the official master branch | Review available updates and select Install |
 | Pinned | An exact published version entered by the user | Manual |
 
 RC reports an error if no candidate is published; it does not silently substitute
@@ -136,18 +136,14 @@ incompatible request stops during dependency checking instead of upgrading the
 core implicitly. Necessary shared dependencies can change when compatible;
 JupyterLab and the protected notebook packages remain constrained.
 
-Latest tracking enables **Automatically update Latest components when the
-configurator starts** by default. You can turn it off without changing installed
-packages. Stable, RC, pinned and manually installed local sources are not
-silently moved to master. A legacy core installation explicitly sourced from the
-official master branch is recognized as Latest tracking.
-
-When JupyterLab is closed, available Latest updates apply in the background. If
-it is running, the normal **Save and continue / I have saved - continue / Cancel**
-choice is required before stopping kernels. Cancellation leaves the software
-unchanged. No network access or an unsuccessful compatibility check leaves the
-current software usable and reports the limitation. Each workspace is checked
-once per configurator run; reopening the configurator checks master again.
+Desktop checks for updates in the background. It waits for your selection
+under **Updates** before installing packages, even when JupyterLab is closed.
+If general notifications are off, the existing Latest preference enables a
+separate startup check for tracked Latest components when the server is stopped.
+Change it under **Software** without changing installed packages or channels.
+A legacy core installation sourced from the official master branch is recognized
+as Latest tracking. Running sessions retain the **Save and continue / I have saved
+- continue / Cancel** choice before a restart.
 
 Before replacing packages, the updater saves a verified software restore point.
 It checks dependencies and plugin loading after installation and restores the

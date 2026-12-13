@@ -72,9 +72,9 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
     if action == "automatic":
         enabled = values.get("enabled")
         if not isinstance(enabled, bool):
-            raise ValueError("Choose whether Latest components update automatically")
+            raise ValueError("Choose whether to check Latest components at startup")
         scientific_updates.save_automatic_updates(root, enabled)
-        return {"message": "Automatic Latest update preference saved. No kernel was restarted."}
+        return {"message": "Latest check preference saved. No kernel was restarted."}
     if action == "check-updates":
         selections = values.get("selections")
         if selections is not None:
@@ -100,10 +100,9 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         if servers:
             return {"message": "Latest updates deferred while JupyterLab is running. Use Software to check and apply them with your save/restart choice."}
         checked = scientific_updates.check_updates(root, selected, emit=emit)
-        selected = scientific_updates.startup_selection(checked)
-        if not selected:
-            return {"message": "Latest components are up to date."}
-        action, values = "scientific", {"selections": selected, "automatic": True}
+        # Desktop startup is read-only. Installation uses the reviewed
+        # selections and session safeguards of the Updates page.
+        return checked
     if action == "scientific":
         selections = _mapping(values.get("selections"))
         automatic = values.get("automatic", True)

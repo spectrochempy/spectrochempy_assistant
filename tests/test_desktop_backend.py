@@ -355,3 +355,16 @@ def test_agent_workspace_diagnostics_keep_plugin_locations_private(workspace, mo
     assert result["versions"] == {"jupyterlab": "4.5.0", "spectrochempy": "1.5.0rc2"}
     assert result["incompatibilities"] == [{"package": "jupyterlab", "required": ">=4.6,<5", "installed": "4.5.0"}]
     assert result["plugins"] == [{"id": "scientific-plugin", "name": "scientific", "version": "1.0"}]
+
+
+def test_home_lists_studies_without_launching_inventory(workspace, monkeypatch):
+    study_files.create_study_files(workspace / "workspace", "Trial", [])
+    marker = workspace / core.MARKER
+    manifest = json.loads(marker.read_text())
+    manifest["scientific_channels"] = {"spectrochempy": {"channel": "latest"}}
+    monkeypatch.setattr(desktop_backend, "inspect_extensions", lambda *a, **k: pytest.fail("blocking inventory"))
+    for enabled in (True, False):
+        marker.write_text(json.dumps({**manifest, "auto_update_latest": enabled}))
+        home = desktop_backend.workspace_status(workspace, quick=True)
+        assert home["studies"][0]["title"] == "Trial"
+        assert home["check_latest"] is enabled

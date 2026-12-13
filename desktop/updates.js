@@ -2,6 +2,8 @@
   const u = id => document.getElementById(id);
   let state;
   let root = null;
+  let checkLatest = false;
+  const latestChecked = new Set();
   let checking = false;
   let preferencesDirty = false;
   const choices = new Map();
@@ -51,7 +53,8 @@
     if (!window.assistant.updateStatus) return;
     try {render(await window.assistant.updateStatus(false));} catch {u('updates-checked').textContent='Update status unavailable. Try Check now.';}
   };
-  window.setUpdateWorkspace = value => {
+  window.setUpdateWorkspace = (value,latest=false) => {
+    checkLatest = latest;
     if (root === value) return;
     root=value; choices.clear();
     void window.refreshUpdates();
@@ -71,7 +74,19 @@
     try {
       const value=await window.assistant.updateStatus(false);
       render(value);
-      if (!value.preferences.automatic || Date.now()-(lastChecks.get(value.root)||0)<period) return;
+      if (value.root !== root || busy || checking) return;
+      if (!value.preferences.automatic) {
+        if (!checkLatest || !root || latestChecked.has(root)) return;
+        const selected = root;
+        checking = true;
+        try {
+          const result = await window.assistant.updateStatus('latest');
+          if (result.root === selected && result.workspace?.checked) latestChecked.add(selected);
+          render(result);
+        } finally {checking=false;controls();}
+        return;
+      }
+      if (Date.now()-(lastChecks.get(value.root)||0)<period) return;
       await check(true);
     } catch { /* Quiet failures remain visible on the Updates page, never interrupt a study. */ }
   }

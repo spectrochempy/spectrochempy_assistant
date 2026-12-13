@@ -84,7 +84,12 @@ class ActiveContextService:
                 "selected_dataset": value.get("selected_dataset"),
             },
         )
+        ignored = value.get("ignored_suggestions", [])
+        if (not isinstance(ignored, list) or len(ignored) > 256
+                or not all(isinstance(key, str) and re.fullmatch(r"[a-f0-9]{64}", key) for key in ignored)):
+            raise ValueError("Invalid ignored suggestions")
         return {
+            **({"ignored_suggestions": ignored} if ignored else {}),
             "guides": [
                 {key: guide[key] for key in ("id", "instance", "title", "steps", "target", "progress", "cell_links") if key in guide}
                 for guide in context["guides"]

@@ -19,7 +19,7 @@ from scpy_installer.studies import create_study, list_studies, read_study
 from scpy_installer.study_files import study_documents
 
 
-def workspace_status(root):
+def workspace_status(root, *, quick=False):
     root, manifest = read_installation(root)
     result = {"root": str(root), "status": manifest.get("status"), "studies": [], "versions": []}
     if result["status"] != "ready":
@@ -28,6 +28,13 @@ def workspace_status(root):
         {"name": item["folder"].name, "title": item["title"]}
         for item in list_studies(root)["studies"]
     ]
+    if quick:
+        from scpy_installer.scientific_updates import policies
+
+        result["check_latest"] = manifest.get("auto_update_latest", True) and any(
+            rule["channel"] == "latest" for rule in policies(manifest).values()
+        )
+        return result
     try:
         inventory = inspect_extensions(root, emit=lambda line: None)
         wanted = {"spectrochempy", "jupyterlab"} | {item["id"] for item in inventory["plugins"]}
@@ -192,7 +199,7 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-workflow-preview", "agent-diagnostics", "agent-mcp"))
+    parser.add_argument("action", choices=("examples", "check-gallery-import", "home", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-workflow-preview", "agent-diagnostics", "agent-mcp"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--study-id")
@@ -255,6 +262,8 @@ def main():
             elif args.action == "check-gallery-import":
                 downloaded_gallery_starter(json.load(sys.stdin))
                 result = {}
+            elif args.action == "home":
+                result = workspace_status(args.root, quick=True)
             elif args.action == "status":
                 result = workspace_status(args.root)
             elif args.action == "open-lab":

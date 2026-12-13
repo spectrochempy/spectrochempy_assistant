@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="2624509aaf185ebfe59f751df948b1b3fb5a6f25e8612bf22a0db7d41be05c64">
+<meta name="scpy-help-source-sha256" content="c46f0a377ff5c96b1571cb9daf0791aaf03ca0892b049a1f528e85222ffc2d45">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -86,7 +86,13 @@ including a note explaining your choice. <strong>Go to cell</strong> returns to 
 even after you move it. Selecting a linked cell offers <strong>Show step</strong>.
 <strong>Unlink</strong> removes the bookmark and keeps the cell.</p>
 <p>For common calls such as <code>pca.fit(X)</code>, the panel can suggest <strong>Add &amp; link</strong>
-or <strong>Link</strong>. Suggestions use the active cell locally and require your click.
+or <strong>Link</strong>. <strong>Suggested steps</strong> lists recognized calls in notebook order.
+After Shift+Enter, the suggestion stays with the original cell. Click its
+number to inspect the code. <strong>Ignore</strong> hides this suggestion for this version
+of the cell. The local study context remembers up to 256 dismissal hashes.
+<strong>Analyze notebook</strong> rescans existing cells without running them. Review links
+individually. Edited or repeated methods may require manual linking. Detection
+does not establish that a cell ran or that its result is scientifically valid.
 A link stores the cell ID in the study context. It neither runs the cell nor
 marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.</p>
@@ -230,8 +236,9 @@ Draft prereleases do not generate notifications until published in the repositor
 Latest policy and the existing transactional update and restore-point behavior.
 Pinned versions, source switches and downgrades remain explicit choices under
 Software; they are not advertised as newer updates. Other installed plugins
-retain individual <strong>Update…</strong> controls under Software. The separate automatic Latest startup option in Software retains
-its behavior; disabling notifications does not disable that existing option.</p>
+retain individual <strong>Update…</strong> controls under Software. Desktop now checks Latest in the background
+and waits for your confirmation before installing it. When general checks are
+off, <strong>Software</strong> can still request a separate Latest check on startup.</p>
 <p>Software changes that need a restart offer <strong>Save and continue</strong>, <strong>I have saved - continue</strong>, or <strong>Cancel</strong>. Busy computations can block restarting.
 Cancellation leaves the change unapplied. Keep the explicit choice rather than
 closing browser tabs or killing processes to get around a blocked restart.</p>

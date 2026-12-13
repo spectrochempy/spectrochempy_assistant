@@ -259,3 +259,11 @@ def test_browsing_existing_studies_leaves_legacy_conversations_and_provider_file
     assert service.list()["studies"][0]["folder"] == study["folder"]
     for file, contents in files.items():
         assert file.read_bytes() == contents
+
+
+def test_panel_inventory_skips_scientific_import(service, monkeypatch):
+    monkeypatch.setattr(StudyService, "default_data_dir", lambda self: pytest.fail("unexpected scientific import"))
+    service.create({"title": "Existing"})
+    inventory = service.list(include_data_dir=False)
+    assert inventory["default_data_dir"] is None
+    assert inventory["studies"][0]["title"] == "Existing"

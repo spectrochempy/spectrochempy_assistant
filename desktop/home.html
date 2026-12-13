@@ -130,7 +130,7 @@
       <div class="settings-content">
       <section id="panel-updates" class="settings-panel" hidden aria-labelledby="updates-title">
         <h2 id="updates-title">Updates</h2>
-        <p class="muted">Checks only notify you. Download and installation always require your request. Latest startup updates remain controlled separately in Software.</p>
+        <p class="muted">Checks only notify you. Download and installation always require your request. Latest startup checks can also be enabled in Software.</p>
         <div class="actions"><button id="updates-check" class="primary">Check now</button><span id="updates-checked" class="muted" role="status"></span></div>
         <label class="check"><input type="checkbox" id="updates-automatic"> Check at startup and every 6 hours while Assistant is open</label>
         <label class="check"><input type="checkbox" id="updates-prereleases"> Include Assistant prereleases</label>
@@ -154,8 +154,8 @@
         <p class="muted">Choose the components to change. Stable and RC use published releases; Latest follows official master; Pinned uses an exact version.</p>
         <div class="actions settings-primary-actions"><button id="check-versions" data-ready="true">Check versions</button><button id="apply-scientific" data-ready="true" class="primary">Save and apply selected</button></div>
         <div class="table-scroll"><table><thead><tr><th>Component</th><th>Installed</th><th>Channel</th><th>Pinned version</th><th>Available</th></tr></thead><tbody id="scientific-rows"></tbody></table></div>
-        <label class="check"><input type="checkbox" id="automatic-latest"> Automatically update Latest components when the app starts</label>
-        <div class="actions"><button id="save-automatic" data-ready="true">Save automatic-update preference</button></div>
+        <label class="check"><input type="checkbox" id="automatic-latest"> Check Latest components at startup even when general checks are off. Review and install from Updates.</label>
+        <div class="actions"><button id="save-automatic" data-ready="true">Save startup check preference</button></div>
         <p id="inventory-warning" class="muted"></p>
         <details><summary>Other plugins and installed-plugin maintenance</summary>
           <label for="other-plugins">Other PyPI packages, wheel files or project folders (one per line)</label><textarea id="other-plugins" rows="3"></textarea>
