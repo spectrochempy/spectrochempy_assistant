@@ -23,3 +23,11 @@ test('workflow ranges pair by cell identity, even when a partial run starts late
   const next={id:'b',source:'baseline(order=k)'};
   assert.deepEqual(pairedCells({cells:[read,previous]},{cells:[next]},true),[[read,null],[previous,next]]);
 });
+
+test('archive printed results and distinguish stderr from stdout',async()=>{
+  const {captureCells}=await import('../run-comparison.js');
+  const streams=[{name:'stdout',text:['4','2\n']},{name:'stderr',text:'warning'}];
+  const outputs={length:2,get:i=>({type:'stream',toJSON:()=>streams[i]})};
+  const [saved]=captureCells([0],[{id:'a',source:'print(42)'}],{get:()=>({executionCount:1,outputs})});
+  assert.deepEqual(saved.outputs,[{text:'42\n'},{text:'[stderr] warning'}]);
+});

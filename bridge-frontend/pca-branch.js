@@ -42,3 +42,15 @@ export function currentFits(scan,block) {
   }
   return fits;
 }
+
+// Capture every eligible display in one synchronous pass. A later network
+// request can yield to edits or reruns in the live notebook.
+export function captureCompletedBranches(branches,cells,models,evidence) {
+  const snapshots=[];
+  for (const entry of branches.values()) {
+    const {branch}=entry;
+    if ([branch.index,...branch.plots].every(i=>evidence.get(cells[i].id)==='Run recorded'))
+      snapshots.push([entry,captureBranch(branch,cells,models)]);
+  }
+  return snapshots;
+}

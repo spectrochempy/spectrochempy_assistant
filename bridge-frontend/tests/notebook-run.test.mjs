@@ -31,7 +31,9 @@ test('absent scp includes setup and import even for a plot without a literal scp
 test('failed inspection or absent setup cannot silently run a wider range',async()=>{
   await assert.rejects(prepareRun(kernel(null),cells,[3,4]),/Could not check/);
   const noImport=cells.map((c,i)=>i===2?{...c,type:'markdown'}:c);
-  await assert.rejects(prepareRun(kernel('False'),noImport,[3,4]),/import spectrochempy/);
+  const plan=await prepareRun(kernel('False'),noImport,[3,4]);
+  assert.deepEqual(plan.indices,[3,4]);
+  assert.match(plan.warning,/import spectrochempy/);
 });
 test('no probe for full runs, unrelated code or another language',async()=>{
   const idle={status:'idle'};
@@ -47,6 +49,14 @@ test('Shift+Enter checks the fit and later plots, leaving the import and text al
     {type:'markdown',source:'scp.PCA'}, {type:'code',source:''}];
   assert.deepEqual(edited.map((_,i)=>needsScpCheck(edited,i)),
     [false,false,false,true,true,true,false,false]);
-  assert.equal(needsScpCheck([edited[5]],0),true);
+  assert.equal(needsScpCheck([edited[5]],0),false);
   assert.equal(needsScpCheck([edited[1]],0),false);
+});
+
+test('unrecognized import forms and string literals leave native shortcuts available',async()=>{
+  for (const source of ["print('scp.read')",'import spectrochempy as scp; print(scp.__version__)']) {
+    const input=[{type:'code',source}];
+    assert.equal(needsScpCheck(input,0),false);
+    assert.deepEqual((await prepareRun({status:'idle'},input,[0])).indices,[0]);
+  }
 });

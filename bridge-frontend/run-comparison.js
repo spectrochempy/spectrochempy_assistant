@@ -4,7 +4,14 @@ export function captureCells(indices,cells,models) {
     const model=models.get(i);
     const outputs=[];
     for (let j=0;j<model.outputs.length;j++) {
-      const data=model.outputs.get(j).data;
+      const item=model.outputs.get(j);
+      if (item.type==='stream') {
+        const {text,name}=item.toJSON();
+        const value=Array.isArray(text)?text.join(''):text;
+        if (typeof value==='string') outputs.push({text:(name==='stderr'?'[stderr] ':'')+value});
+        continue;
+      }
+      const data=item.data;
       const text=data?.['text/plain'], png=data?.['image/png'];
       if (typeof text==='string' || typeof png==='string') outputs.push({
         ...(typeof text==='string'?{text}:{}),...(typeof png==='string'?{png}:{})

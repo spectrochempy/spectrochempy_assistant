@@ -51,7 +51,7 @@ export function needsScpCheck(cells,index) {
   const cell=cells[index];
   if (cell?.type!=='code' || !cell.source.trim()) return false;
   const setup=scpImport(cells,runRange(cells));
-  return setup===undefined ? /\bscp\s*\./.test(cell.source) : setup<index;
+  return setup!==undefined && setup<index;
 }
 
 // Only inspect a live namespace for an explicit run request. A saved execution
@@ -61,10 +61,10 @@ export async function prepareRun(kernel,cells,indices,clean=false) {
   const setup=scpImport(cells,all);
   const usesScp=indices.some(i=>/\bscp\s*\./.test(cells[i].source));
   const skipped=setup!==undefined && setup<indices[0];
-  const check=!clean && (skipped || (setup===undefined && usesScp));
+  const check=!clean && skipped;
   const plan={indices};
-  if (clean && setup===undefined && usesScp)
-    plan.warning='No standard scp import detected. Check for “import spectrochempy as scp” before restarting.';
+  if (setup===undefined && usesScp)
+    plan.warning='No standard scp import detected. Check for “import spectrochempy as scp” before running.';
   if (!check && kernel.status==='idle') return plan;
   if (!['starting','unknown','idle'].includes(kernel.status)) throw Error('Wait for the kernel to be ready.');
   const info=await kernel.info;
@@ -84,6 +84,5 @@ export async function prepareRun(kernel,cells,indices,clean=false) {
   const present=answer?.status==='ok' && answer.data?.['text/plain'];
   if (present==='True') return plan;
   if (present!=='False') throw Error('Could not check scp. Run from the first cell or choose Clean run.');
-  if (!skipped) throw Error('scp is missing. Add or run “import spectrochempy as scp” before using scp.');
   return {indices:all,warning:'scp is missing from this kernel. Run from the beginning to import SpectroChemPy and rebuild the notebook variables.'};
 }

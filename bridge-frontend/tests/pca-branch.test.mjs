@@ -106,3 +106,15 @@ test('missing, failed and repeated counts all mark every later code cell for rer
     assert.deepEqual(executionEvidence(cells,models).remaining,[1,2,3]);
   }
 });
+
+test('later branches retain their own outputs during an earlier archive request',async()=>{
+  const {captureCompletedBranches}=await import('../pca-branch.js');
+  const {cells,models,items}=example();
+  const branches=[{branch:{index:0,plots:[1]}},{branch:{index:2,plots:[3]}}];
+  items[3].outputs={length:1,get:()=>({data:{'text/plain':'original'}})};
+  const snapshots=captureCompletedBranches(branches,cells,models,executionEvidence(cells,models).evidence);
+  await Promise.resolve();
+  items.splice(1,1);
+  assert.equal(snapshots[1][1][1].id,'c3');
+  assert.equal(snapshots[1][1][1].outputs[0].text,'original');
+});

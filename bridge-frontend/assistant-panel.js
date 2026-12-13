@@ -1,14 +1,14 @@
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
-import {pcaBranch,captureBranch,currentFits,fitIdentity} from './pca-branch.js';
+import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
 import {variantTarget,previousSources} from './code-variants.js';
 import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
 import {cellLabels, linkCell, locateCell, observeCells, scanNotebook, currentSuggestion, unlinkCell} from './workflow-cells';
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
-import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
+import { Notification, Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import {notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
 import {planWorkflow,insertWorkflow,snapshot} from './workflow-preview.js';
 import {reviewWorkflow} from './preview-dialog.js';
@@ -738,11 +738,8 @@ export const assistantPlugin = {
         await executeCells(widget,cells,indices,app.commands,current);
         const completed=captureCells(indices,cells,notebook.model.cells);
         const {evidence}=executionEvidence(cells,notebook.model.cells);
-        for (const entry of branches.values()) {
-          const {branch}=entry;
-          if ([branch.index,...branch.plots].every(i=>evidence.get(cells[i].id)==='Run recorded'))
-            await archive(entry,captureBranch(branch,cells,notebook.model.cells));
-        }
+        const snapshots=captureCompletedBranches(branches,cells,notebook.model.cells,evidence);
+        for (const [entry,data] of snapshots) await archive(entry,data);
         try {
           const {revision}=await workflowHistory(study,{action:'run_index'});
           await workflowHistory(study,{action:'snapshot',revision,cells:completed});
@@ -2034,6 +2031,10 @@ export const assistantPlugin = {
         const cells=snapshot(notebook);
         const index=notebook.activeCellIndex;
         if (!needsScpCheck(cells,index)) return runAndAdvance();
+        if (busy) {
+          Notification.warning('Study busy. Cell not queued. Press Shift+Enter again when ready.',{autoClose:4500});
+          return;
+        }
         return run(()=>runNotebook(study,notebook,cells,[index],{shortcut:true}));
       }
     });

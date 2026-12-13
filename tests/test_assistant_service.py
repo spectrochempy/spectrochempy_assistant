@@ -463,3 +463,17 @@ def test_run_checkpoint_keeps_live_edits_separate_and_checks_study(service, tmp_
     history.symlink_to(tmp_path)
     with pytest.raises(ValueError):
         code_variants(service.workspace, request)
+
+
+def test_identical_clean_runs_remain_separately_comparable(service):
+    from scpy_installer.study_variants import code_variants, read_run_history
+
+    item = service.create({"title": "Repeat"})
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell="~")
+    cells = [dict(id="first", source="x = 1", count=1, outputs=[])]
+    for _ in range(2):
+        revision = code_variants(service.workspace, dict(target, action="run_index"))["revision"]
+        code_variants(service.workspace, dict(target, action="snapshot", revision=revision, cells=cells))
+    result = read_run_history(service.workspace, target, dict(action="list_notebook_runs"))
+    assert result["total"] == 2
+    assert len({run["run_id"] for run in result["runs"]}) == 2

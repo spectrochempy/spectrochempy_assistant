@@ -125,7 +125,7 @@ def code_variants(workspace, values):
     if runs:
         if not workflow and entry["cells"][0]["id"] != values["cell"]:
             raise ValueError("Wrong fit cell.")
-        if history["versions"] and history["versions"][-1]["cells"] == entry["cells"]:
+        if not workflow and history["versions"] and history["versions"][-1]["cells"] == entry["cells"]:
             return {"revision": revision}
     history["versions"].append(entry)
     data = json.dumps(history, ensure_ascii=False, indent=2).encode()
