@@ -34,7 +34,8 @@ or add a custom step.
    profiles and spectra together and name the group “MCR-ALS · 3 components”.
 3. **Record each trial.** Select **Record a trial** before saving. Choose
    any previously saved inputs, enter the parameters and note what you observed.
-   Repeat with four components. Use **View trial… → Add to study notes** to
+   If the fit is still in the kernel, review any matching diagnostics and
+   check the ones to include. Repeat with four components. Use **View trial… → Add to study notes** to
    append a reviewed entry describing the fit.
 4. **Explore the branches.** Open **Project → Trial history…** and select a
    trial to inspect its parameters, observations and results. Choose **Load**

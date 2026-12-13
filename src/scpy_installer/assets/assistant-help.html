@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="10e00b34462a08255d5c56d85c480670fb9f6b340b4e2b1b49be01947d83fc2f">
+<meta name="scpy-help-source-sha256" content="ce030e05712b68b2fa6f353a992d34fda9db23a0d68524ce53e902349ec3f935">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -101,6 +101,14 @@ same environment. The project is optional. Only load studies you trust.</p>
 <p>Select <strong>Record a trial</strong> to keep a record of this save. You can identify
 previously saved inputs, describe the parameters and record an observation.
 These declarations are stored in the study&#39;s <code>study.json</code>.</p>
+<p>If <strong>Include matching diagnostics</strong> appears, review the source variable and
+check the results you want to keep. For example, after fitting PCA, assign
+<code>scores = pca.scores</code>, keep <code>pca</code> in the kernel and select <code>scores</code> for the
+trial. The panel can show the explained variance for each component.
+It compares saved candidates with live outputs by values, axes, units and mask.
+A match can have several possible sources. Only checked matches are recorded,
+and the kernel checks them again when saving. If the result changed, reopen
+the dialog. No fit or evaluation runs during inspection.</p>
 <p><strong>Link cells to this trial</strong> offers a possible processing history for each
 selected dataset. For example, <code>C · [2] → [4] → [7]</code> lists three executions
 that may have contributed to <code>C</code>. The order follows the kernel, even if you
@@ -154,7 +162,7 @@ results, diagnostics and observations. It uses saved metadata without loading
 datasets or running notebook cells. An input may be declared manually in one
 trial and linked to a restored dataset in the other. Check the original data,
 preprocessing and validation split before interpreting differences.</p>
-<p>For new trials, you can enter <strong>Diagnostics (optional)</strong> when saving. Record
+<p>For new trials, you can enter <strong>Reported diagnostics (optional)</strong> when saving. Record
 units and how you measured the error. For MCR-ALS, distinguish the stopping
 criterion from the reconstruction error. The comparison never infers a metric
 from a comment. Output fingerprints compare recorded content, including axes

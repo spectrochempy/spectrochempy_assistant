@@ -21,7 +21,7 @@ test('PLS warns on different test sets, without treating reported metrics as a r
   const {rows,warnings}=compareTrials(index,...index.trials);
   assert.ok(warnings.some(text=>text.includes('data split')));
   assert.ok(warnings.some(text=>text.includes('manually')));
-  assert.equal(rows.find(r=>r.label==='Diagnostics').different,true);
+  assert.equal(rows.find(r=>r.label==='Reported diagnostics').different,true);
   assert.equal(rows.find(r=>r.label==='Results').different,false);
 });
 
@@ -38,7 +38,7 @@ test('phase variants with identical shapes are distinguished by full hashes and 
   assert.deepEqual(warnings,[]);
   assert.equal(rows.find(r=>r.label==='Parameters').different,true);
   assert.equal(rows.find(r=>r.label==='Output fingerprints').different,true);
-  assert.deepEqual(rows.find(r=>r.label==='Diagnostics').values,['Not recorded','Not recorded']);
+  assert.deepEqual(rows.find(r=>r.label==='Reported diagnostics').values,['Not recorded','Not recorded']);
 });
 
 test('absent inputs and workflow are unknown, version mismatches remain visible',()=>{

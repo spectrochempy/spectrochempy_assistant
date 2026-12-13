@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .study_decisions import project_token
 from .study_files import study_documents
+from .trial_diagnostics import confirmed_diagnostics
 
 
 def _follow_statement(statement, execution, paths):
@@ -436,6 +437,8 @@ def project_action(namespace, request, shell=None):
     if index is None:
         index = {"datasets": {}}
     trial = _trial(request["trial"], index, active) if "trial" in request else None
+    if trial is not None and "diagnostic_tokens" in request["trial"]:
+        trial["result_diagnostics"] = confirmed_diagnostics(namespace, selected, request["trial"]["diagnostic_tokens"])
     if trial is not None and "cell_paths" in request["trial"]:
         evidence = assignment_evidence(shell, request, selected)
         trial["cell_paths"] = _confirmed_paths(
@@ -484,6 +487,11 @@ def project_action(namespace, request, shell=None):
         }
         keys.append(key)
     if trial is not None:
+        by_variable = dict(zip(selected, keys, strict=True))
+        for match in trial.get("result_diagnostics", []):
+            match["output"] = by_variable[match["variable"]]
+            if match["fingerprint"] != index["datasets"][match["output"]]["fingerprint"]:
+                raise ValueError("Output changed while recording diagnostics. Review the trial again.")
         trial.update(
             label=label or name or keys[0], saved=saved, notebook=documents["notebook"],
             context_revision=request["context_revision"], spectrochempy=scp.__version__,

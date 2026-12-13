@@ -39,6 +39,16 @@ def _evidence(project, trial_ids):
         trial = matches[0]
         if not trial["outputs"]:
             raise ValueError("The trial has no saved outputs.")
+        diagnostics = trial.get("result_diagnostics", [])
+        if not isinstance(diagnostics, list):
+            raise ValueError("Invalid trial diagnostics.")
+        for match in diagnostics:
+            key = match.get("output") if isinstance(match, dict) else None
+            if (not isinstance(key, str) or key not in trial["outputs"]
+                    or not isinstance(match.get("variable"), str)
+                    or project["datasets"].get(key, {}).get("variable") != match["variable"]
+                    or match.get("fingerprint") != trial["outputs"][key]):
+                raise ValueError("Diagnostic references disagree with the trial outputs.")
         for field in ("inputs", "outputs"):
             for key, fingerprint in trial[field].items():
                 if project["datasets"][key]["fingerprint"] != fingerprint:

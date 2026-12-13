@@ -1,3 +1,4 @@
+import {resultSummary} from './result-diagnostics.js';
 import {chosenTrial,comparisonView,latestDecisions,validDecisions} from './trial-comparison.js';
 
 // The project index is cumulative. Only an earlier, unique producer with
@@ -185,7 +186,7 @@ export function graphView(index,load,actions) {
       }
     }
     for (const [title,value] of [
-      ['Step',trial?.workflow?.step],['Parameters',trial?.parameters],['Diagnostics',trial?.diagnostics],['Observation',trial?.observation]
+      ['Step',trial?.workflow?.step],['Parameters',trial?.parameters],['Matched diagnostics',resultSummary(trial)],['Reported diagnostics',trial?.diagnostics],['Observation',trial?.observation]
     ]) {
       if (value) info.append(item('strong','',title),item('p','',value));
     }

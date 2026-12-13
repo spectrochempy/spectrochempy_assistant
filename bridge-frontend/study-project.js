@@ -45,6 +45,18 @@ export function validProject(index) {
     (trial.cell_paths == null || (record(trial.cell_paths) &&
       Object.values(trial.cell_paths).every(path => Array.isArray(path) && path.length > 0 && path.every(validCell)))) &&
     record(trial.inputs) && record(trial.outputs) &&
+    (trial.result_diagnostics === undefined || (Array.isArray(trial.result_diagnostics) &&
+      trial.result_diagnostics.every(match =>
+        strings(match, ['output','variable','fingerprint','method','source']) &&
+        Object.hasOwn(trial.outputs,match.output) && Object.hasOwn(datasets,match.output) &&
+        trial.outputs[match.output] === match.fingerprint &&
+        datasets[match.output].fingerprint === match.fingerprint &&
+        datasets[match.output].variable === match.variable &&
+        Array.isArray(match.roles) && match.roles.every(role=>typeof role === 'string') &&
+        record(match.metrics) && Object.values(match.metrics).every(metric=>record(metric) &&
+          (metric.units === undefined || typeof metric.units === 'string') &&
+          (Array.isArray(metric.value) ? metric.value : [metric.value]).every(value =>
+            value === null || ['string','boolean','number'].includes(typeof value)))))) &&
     (trial.restored_inputs == null || (record(trial.restored_inputs) &&
       Object.entries(trial.restored_inputs).every(([name,inputs]) => record(inputs) &&
         Object.entries(trial.outputs).some(([key,hash]) => Object.hasOwn(datasets,key) &&

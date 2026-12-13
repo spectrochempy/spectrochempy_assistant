@@ -37,6 +37,8 @@ export async function inspectDatasets(widget, source = null, project = null) {
   const expressions = {scpy_context:datasetExpression(source)};
   if (project) {
     const payload = JSON.stringify(JSON.stringify(project));
+    expressions.scpy_diagnostics = "__import__('IPython.display', fromlist=['JSON']).JSON(" +
+      "__import__('scpy_installer_save_bridge.trial_diagnostics', fromlist=['diagnostic_candidates']).diagnostic_candidates(get_ipython().user_ns))";
     expressions.scpy_assignment = "__import__('IPython.display', fromlist=['JSON']).JSON(" +
       "__import__('scpy_installer_save_bridge.study_project', fromlist=['assignment_evidence']).assignment_evidence(" +
       `get_ipython(), __import__('json').loads(${payload})))`;
@@ -55,7 +57,9 @@ export async function inspectDatasets(widget, source = null, project = null) {
   const result = reply.content.user_expressions?.scpy_context;
   if (result?.status !== 'ok' || !result.data?.['application/json']) throw new Error('Could not inspect live kernel datasets.');
   const evidence = reply.content.user_expressions?.scpy_assignment?.data?.['application/json'];
-  const extra = project ? {assignment:evidence?.paths, origins:evidence?.origins} : {};
+  const diagnostics = reply.content.user_expressions?.scpy_diagnostics?.data?.['application/json'];
+  const extra = project ? {assignment:evidence?.paths, origins:evidence?.origins,
+    diagnostics:Array.isArray(diagnostics) ? diagnostics : []} : {};
   return {id, status:'idle', ...extra, objects:result.data['application/json'].objects, matches:result.data['application/json'].matches || []};
 }
 

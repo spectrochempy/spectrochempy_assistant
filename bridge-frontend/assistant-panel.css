@@ -310,3 +310,4 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-step-mark {margin-left:auto;white-space:nowrap;font-size:12px;color:var(--jp-ui-font-color2);}
 .scpy-step-count {font-weight:400;}
 .scpy-method-history {margin-top:5px;}
+.scpy-matched label {align-items:flex-start;white-space:pre-line;font-size:13px;line-height:1.45;}
