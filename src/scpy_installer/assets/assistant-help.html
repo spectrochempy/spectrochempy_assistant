@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="ce030e05712b68b2fa6f353a992d34fda9db23a0d68524ce53e902349ec3f935">
+<meta name="scpy-help-source-sha256" content="2624509aaf185ebfe59f751df948b1b3fb5a6f25e8612bf22a0db7d41be05c64">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -79,8 +79,18 @@ the step is current refer to it. Selecting a step runs no cells. Set its
 status to <strong>Done</strong> or <strong>Skipped</strong> yourself, or choose <strong>To do</strong> to reset it.
 <strong>Next step</strong> moves within the method. <strong>Deselect step</strong> clears the current
 selection. Both keep your marks. Editing a step’s text resets its mark.
-These marks are reminders for the researcher, independent of scientific validation.
-<strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
+These marks are reminders for the researcher, independent of scientific validation.</p>
+<p>In the study notebook, select a code or Markdown cell, choose a workflow
+step and click <strong>Link current cell</strong>. You can link several cells to a step,
+including a note explaining your choice. <strong>Go to cell</strong> returns to the cell
+even after you move it. Selecting a linked cell offers <strong>Show step</strong>.
+<strong>Unlink</strong> removes the bookmark and keeps the cell.</p>
+<p>For common calls such as <code>pca.fit(X)</code>, the panel can suggest <strong>Add &amp; link</strong>
+or <strong>Link</strong>. Suggestions use the active cell locally and require your click.
+A link stores the cell ID in the study context. It neither runs the cell nor
+marks the step done. If a cell disappears, remove its link and choose a new
+cell. You can use these controls without an AI service.</p>
+<p><strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
 or add steps. <strong>Open guide</strong> displays the reference. <strong>Adapt in study</strong> opens
 a study copy shared by occurrences of that method. <strong>Change…</strong> under <strong>Active context</strong> selects a dataset already loaded in the kernel.</p>
 <p>Guide choices, edited steps and the selected source are saved with the study.

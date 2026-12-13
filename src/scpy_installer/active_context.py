@@ -86,7 +86,7 @@ class ActiveContextService:
         )
         return {
             "guides": [
-                {key: guide[key] for key in ("id", "instance", "title", "steps", "target", "progress") if key in guide}
+                {key: guide[key] for key in ("id", "instance", "title", "steps", "target", "progress", "cell_links") if key in guide}
                 for guide in context["guides"]
             ],
             "selected_dataset": {"path": context["selected_dataset"]["path"]}
@@ -229,6 +229,14 @@ class ActiveContextService:
                 for key, mark in progress.items()
             ):
                 raise ValueError("Invalid workflow progress")
+            links = entry.get("cell_links", {})
+            if not isinstance(links, dict) or any(
+                key not in valid_keys or not isinstance(ids, list) or not 1 <= len(ids) <= 32
+                or not all(isinstance(cell, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", cell) for cell in ids)
+                or len(set(ids)) != len(ids)
+                for key, ids in links.items()
+            ):
+                raise ValueError("Invalid workflow cell links")
             target = entry.get("target")
             if target is not None:
                 if has_target or not isinstance(target, str):
@@ -259,6 +267,7 @@ class ActiveContextService:
                     if adapted
                     else None,
                     "steps": clean,
+                    **({"cell_links": links} if links else {}),
                     **({"progress": progress} if progress else {}),
                     **({"target": target, "target_details": details} if target else {}),
                     "workflow": guide.get("workflow"),

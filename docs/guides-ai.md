@@ -13,6 +13,19 @@ status to **Done** or **Skipped** yourself, or choose **To do** to reset it.
 **Next step** moves within the method. **Deselect step** clears the current
 selection. Both keep your marks. Editing a step’s text resets its mark.
 These marks are reminders for the researcher, independent of scientific validation.
+
+In the study notebook, select a code or Markdown cell, choose a workflow
+step and click **Link current cell**. You can link several cells to a step,
+including a note explaining your choice. **Go to cell** returns to the cell
+even after you move it. Selecting a linked cell offers **Show step**.
+**Unlink** removes the bookmark and keeps the cell.
+
+For common calls such as `pca.fit(X)`, the panel can suggest **Add & link**
+or **Link**. Suggestions use the active cell locally and require your click.
+A link stores the cell ID in the study context. It neither runs the cell nor
+marks the step done. If a cell disappears, remove its link and choose a new
+cell. You can use these controls without an AI service.
+
 **Edit method…** lets you move or remove the method and edit, reorder, disable
 or add steps. **Open guide** displays the reference. **Adapt in study** opens
 a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.

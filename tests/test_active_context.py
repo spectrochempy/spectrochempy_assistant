@@ -311,3 +311,19 @@ def test_step_marks_persist_independently_of_focus(context):
         guide["progress"] = invalid
         with pytest.raises(ValueError, match="progress"):
             service.assemble("studies/nmr", snapshot)
+
+
+def test_cell_bookmarks_persist_without_focus_or_progress(context):
+    service, snapshot = context
+    guide = snapshot["guides"][0]
+    guide["cell_links"] = {"inspect": ["abc-123", "manual_note"], "step-0": ["abc-123"]}
+    service.save_context("studies/nmr", saved_request(snapshot))
+    restored = ActiveContextService(service.guides).read_saved("studies/nmr")["guides"][0]
+    assert restored["cell_links"] == guide["cell_links"]
+    assert "progress" not in restored
+    for invalid in [[], {"step-99": ["a"]}, {"phase": ["b"]}, {"inspect": []},
+                    {"inspect": ["a", "a"]}, {"inspect": ["../path"]}, {"inspect": "abc"},
+                    {"inspect": [str(i) for i in range(33)]}]:
+        guide["cell_links"] = invalid
+        with pytest.raises(ValueError, match="cell links"):
+            service.assemble("studies/nmr", snapshot)
