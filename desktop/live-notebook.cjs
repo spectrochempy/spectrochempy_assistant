@@ -114,10 +114,12 @@ function readNotebook(origin, path, offset, detail = null, studyId = null, opera
     current = {revision: window.crypto.randomUUID(), attempts: new Map()};
     revisions.set(panel, current);
     model.contentChanged?.connect(changed);
+    panel.context.pathChanged?.connect(changed);
     panel.sessionContext?.kernelChanged?.connect(changed);
     panel.sessionContext?.statusChanged?.connect(kernelStatus);
     panel.disposed?.connect(() => {
       model.contentChanged?.disconnect(changed);
+      panel.context.pathChanged?.disconnect(changed);
       panel.sessionContext?.kernelChanged?.disconnect(changed);
       panel.sessionContext?.statusChanged?.disconnect(kernelStatus);
     });

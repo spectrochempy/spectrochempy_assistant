@@ -143,3 +143,14 @@ test('a late conflict aborts before the native conflict dialog or write', async 
   assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'disk_conflict');
   assert.equal(panel.context.model.dirty, true);
 });
+
+test('renaming during the initial disk check cannot save the new path', async () => {
+  const {call, panel, disk} = fixture();
+  disk.get = async () => {
+    panel.context.path = 'renamed.ipynb';
+    return {hash: 'original', hash_algorithm: 'sha256'};
+  };
+  disk.save = () => assert.fail('the renamed notebook must not be written');
+  assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'revision_conflict');
+  assert.equal(panel.context.model.dirty, true);
+});

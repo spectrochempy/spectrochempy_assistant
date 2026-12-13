@@ -71,7 +71,8 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
       try {
         const disk = await check();
         if (Date.now() > deadline) return result('save_timeout');
-        if (panel.isDisposed || current.revision !== args.expected_revision || !sameVersion(base, panel.context.contentsModel)) {
+        if (panel.isDisposed || panel.context.path !== path || current.revision !== args.expected_revision ||
+            !sameVersion(base, panel.context.contentsModel)) {
           return result('revision_conflict');
         }
         if (!sameVersion(base, disk)) {
