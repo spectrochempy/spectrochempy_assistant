@@ -147,10 +147,9 @@ print(json.dumps(item))
 
 def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     import asyncio
-    import hmac
 
     from scpy_installer.jupyter_notebook_agent import NotebookRelay
-    from scpy_installer.standalone_agent import SavedProjectConnection, ProjectAgent, project_directory, write_record
+    from scpy_installer.standalone_agent import SavedProjectConnection, ProjectAgent, project_directory, relay_proof, write_record
 
     workspace = initialize_project(tmp_path / "project")
     service = StudyService(workspace)
@@ -159,12 +158,12 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     config = project_directory(workspace.parent)
     record = config / "mcp-access.json"
     relay = ProjectAgent(workspace.parent, config, NotebookRelay(workspace, lambda: {}))
-    generation, body = "generation", b"{}"
+    generation, port, challenge, body = "generation", 1234, "challenge", b"{}"
     def proof(token):
-        return "Bearer " + hmac.new(token.encode(), generation.encode() + body, "sha256").hexdigest()
-    assert relay.authenticate(proof("first"), generation, body) is None
+        return "Bearer " + relay_proof(token, "request", generation, port, challenge, body)
+    assert relay.authenticate(proof("first"), generation, port, challenge, body) is None
     write_record(record, {"token": "first"})
-    grant = relay.authenticate(proof("first"), generation, body)
+    grant = relay.authenticate(proof("first"), generation, port, challenge, body)
     def dispatch(request, grant):
         return asyncio.run(relay.dispatch(request, grant))
     first = dispatch({"action": "open_study", "study": "First"}, grant)
@@ -178,8 +177,8 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
         dispatch({**request, "action": "execute_cell"}, grant)
     assert (dispatch({**request, "action": "read_open_notebook"}, grant))["status"] == "notebook_unbound"
     write_record(record, {"token": "second", "edit": True})
-    assert relay.authenticate(proof("first"), generation, body) is None
-    renewed = relay.authenticate(proof("second"), generation, body)
+    assert relay.authenticate(proof("first"), generation, port, challenge, body) is None
+    renewed = relay.authenticate(proof("second"), generation, port, challenge, body)
     with pytest.raises(ValueError, match="handle expired"):
         dispatch(request, renewed)
     saved = SavedProjectConnection(config)
@@ -300,3 +299,61 @@ def test_browser_precommit_checks_unchanged_grant_and_unique_share(tmp_path, act
     grant["token"] = "renewed"
     NotebookRelaySocket.on_message(peer, authorize)
     assert [item["allow"] for item in answers] == [True, False, False]
+
+
+@pytest.mark.parametrize("peer_behavior", ["wrong-proof", "close-after-proof", "wrong-reply"])
+def test_standalone_mcp_authenticates_the_listener_and_reply(tmp_path, peer_behavior):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from scpy_installer.standalone_agent import ProjectConnection, relay_proof, write_record
+
+    requests = []
+    token = "local-test-grant"
+    generation = "test-generation"
+
+    class DifferentListener(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def send_json(self, body, **headers):
+            payload = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            requests.append("GET")
+            challenge = self.headers["X-Scpy-Challenge"]
+            expected = relay_proof(token, "peer", generation, self.server.server_port, challenge)
+            if peer_behavior == "close-after-proof":
+                self.close_connection = True
+                self.send_json({"proof": expected}, Connection="close")
+            else:
+                self.send_json({"proof": expected if peer_behavior == "wrong-reply" else "unrelated"})
+
+        def do_POST(self):
+            requests.append("POST")
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_json({"result": {"status": "fabricated"}})
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), DifferentListener) as endpoint:
+        worker = Thread(target=endpoint.serve_forever)
+        worker.start()
+        try:
+            write_record(tmp_path / "mcp-access.json", {"token": token})
+            write_record(tmp_path / "mcp-endpoint.json", {"port": endpoint.server_port, "generation": generation})
+            client = ProjectConnection(tmp_path)
+            with pytest.raises(RuntimeError, match="Start local JupyterLab"):
+                client.request("update_cell", source="The notebook source is private.")
+            assert requests == (["GET", "POST"] if peer_behavior == "wrong-reply" else ["GET"])
+            (tmp_path / "mcp-access.json").unlink()
+            requests.clear()
+            with pytest.raises(RuntimeError, match="disabled or was revoked"):
+                client.request("update_cell", source="The notebook source is private.")
+            assert requests == []
+        finally:
+            endpoint.shutdown()
+            worker.join()

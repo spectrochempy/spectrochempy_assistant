@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+import re
 import secrets
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
@@ -50,6 +51,11 @@ def write_record(path, value):
         temporary.unlink(missing_ok=True)
 
 
+def relay_proof(token, role, generation, port, challenge, content=b""):
+    prefix = f"{role}:{generation}:{port}:{challenge}:".encode()
+    return hmac.new(token.encode(), prefix + content, "sha256").hexdigest()
+
+
 class ProjectAgent:
     def __init__(self, project, config, notebook_relay=None):
         self.workspace = project / "workspace"
@@ -58,7 +64,7 @@ class ProjectAgent:
         self.notebook_relay = notebook_relay
         self.token = None
 
-    def authenticate(self, authorization, generation, body):
+    def current_grant(self):
         try:
             grant = private_record(self.config / "mcp-access.json")
             token = grant["token"]
@@ -70,9 +76,13 @@ class ProjectAgent:
         if token != self.token:
             self.handles.clear()
             self.token = token
-        if not token:
+        return grant if token else None
+
+    def authenticate(self, authorization, generation, port, challenge, body):
+        grant = self.current_grant()
+        if grant is None:
             return None
-        expected = hmac.new(token.encode(), generation.encode() + body, "sha256").hexdigest()
+        expected = relay_proof(grant["token"], "request", generation, port, challenge, body)
         return grant if hmac.compare_digest(authorization.encode(), ("Bearer " + expected).encode()) else None
 
     def capabilities(self, grant, binding=None, notebook=None):
@@ -178,22 +188,38 @@ class LocalAgentHandler(web.RequestHandler):
         self.port = port
         self.generation = generation
 
-    async def post(self):
+    def challenge(self):
+        value = self.request.headers.get("X-Scpy-Challenge", "")
+        if (self.request.host != f"127.0.0.1:{self.port}" or self.request.headers.get("Origin")
+                or not re.fullmatch(r"[a-f0-9]{64}", value)):
+            raise web.HTTPError(403)
         self.set_header("Cache-Control", "no-store")
-        grant = None
-        if self.request.host == f"127.0.0.1:{self.port}" and not self.request.headers.get("Origin"):
-            grant = self.relay.authenticate(self.request.headers.get("Authorization", ""), self.generation, self.request.body)
+        return value
+
+    def get(self):
+        challenge = self.challenge()
+        grant = self.relay.current_grant()
         if grant is None:
-            self.set_status(403)
-            self.finish({"error": "Project MCP access is disabled or was revoked."})
-            return
+            raise web.HTTPError(403)
+        self.finish({"proof": relay_proof(grant["token"], "peer", self.generation, self.port, challenge)})
+
+    async def post(self):
+        challenge = self.challenge()
+        grant = self.relay.authenticate(self.request.headers.get("Authorization", ""),
+                                        self.generation, self.port, challenge, self.request.body)
+        if grant is None:
+            raise web.HTTPError(403)
         try:
             request = json.loads(self.request.body)
-            self.finish({"result": await self.relay.dispatch(request, grant)})
+            result = {"result": await self.relay.dispatch(request, grant)}
         except ValueError as exc:
-            self.finish({"error": str(exc)})
+            result = {"error": str(exc)}
         except OSError:
-            self.finish({"error": "The project is unavailable. Reopen it in JupyterLab."})
+            result = {"error": "The project is unavailable. Reopen it in JupyterLab."}
+        body = json.dumps(result).encode()
+        self.set_header("Content-Type", "application/json")
+        self.set_header("X-Scpy-Proof", relay_proof(grant["token"], "reply", self.generation, self.port, challenge, body))
+        self.finish(body)
 
 
 def start_project_agent(serverapp):
@@ -242,23 +268,48 @@ class ProjectConnection:
 
     def request(self, action, **arguments):
         try:
+            token = private_record(self.config / "mcp-access.json")["token"]
+            if not isinstance(token, str):
+                raise ValueError("Invalid local grant.")
+        except (OSError, KeyError, ValueError):
+            raise RuntimeError("Project MCP access is disabled or was revoked. Enable access to reconnect.") from None
+        if self.token is None:
+            self.token = token
+        if not hmac.compare_digest(token.encode(), self.token.encode()):
+            raise RuntimeError("Project MCP access was revoked. Restart the client.")
+        try:
             info = private_record(self.config / "mcp-endpoint.json")
             port, generation = info["port"], info["generation"]
-            if self.token is None:
-                self.token = private_record(self.config / "mcp-access.json")["token"]
-            if type(port) is not int or not 1 <= port <= 65535 or not isinstance(self.token, str) or not isinstance(generation, str):
+            if type(port) is not int or not 1 <= port <= 65535 or not isinstance(generation, str):
                 raise ValueError("Invalid endpoint.")
-            body = json.dumps({"action": action, **arguments}).encode()
-            proof = hmac.new(self.token.encode(), generation.encode() + body, "sha256").hexdigest()
+            challenge = secrets.token_hex(32)
+            headers = {"X-Scpy-Challenge": challenge}
             connection = HTTPConnection("127.0.0.1", port, timeout=110)
             try:
+                connection.request("GET", "/assistant", headers=headers)
+                handshake = connection.getresponse()
+                expected = relay_proof(token, "peer", generation, port, challenge)
+                offered = json.loads(handshake.read(4096)).get("proof")
+                if handshake.status != 200 or not isinstance(offered, str) or not hmac.compare_digest(offered.encode(), expected.encode()):
+                    raise ValueError("The relay could not be authenticated.")
+                # Keep the authenticated stream; never reconnect to a newly occupied port.
+                connection.auto_open = False
+                body = json.dumps({"action": action, **arguments}).encode()
+                proof = relay_proof(token, "request", generation, port, challenge, body)
                 connection.request("POST", "/assistant", body,
-                                   {"Authorization": "Bearer " + proof, "Content-Type": "application/json"})
+                                   {**headers, "Authorization": "Bearer " + proof, "Content-Type": "application/json"})
                 response = connection.getresponse()
-                result = json.loads(response.read(2_000_000))
+                if response.status == 403:
+                    raise RuntimeError("Project MCP access was revoked.")
+                payload = response.read(2_000_000)
+                expected = relay_proof(token, "reply", generation, port, challenge, payload)
+                offered = response.getheader("X-Scpy-Proof", "")
+                if response.status != 200 or not hmac.compare_digest(offered.encode(), expected.encode()):
+                    raise ValueError("The relay response could not be authenticated.")
+                result = json.loads(payload)
             finally:
                 connection.close()
-        except (OSError, HTTPException, ValueError, KeyError) as exc:
+        except (OSError, HTTPException, ValueError, KeyError, AttributeError) as exc:
             raise RuntimeError("Start local JupyterLab in the project workspace and enable MCP access.") from exc
         if "error" in result:
             raise RuntimeError(result["error"])
