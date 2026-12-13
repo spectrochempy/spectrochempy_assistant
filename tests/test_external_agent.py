@@ -57,7 +57,7 @@ def test_workflow_read_retains_order_step_indices_and_study_revision(workspace):
     record = first.context.save_context(first.study, {
         "writer": "a" * 36, "sequence": 1, "revision": 0,
         "guides": [
-            {"id": "general-pca", "steps": [
+            {"id": "general-pca", "progress": {"step-1": "done"}, "steps": [
                 {"text": "Skip this instruction", "enabled": False},
                 {"text": "Inspect the PCA scores", "enabled": True},
             ]},
@@ -67,6 +67,7 @@ def test_workflow_read_retains_order_step_indices_and_study_revision(workspace):
     reloaded = StudyContext(root, first.study, first.identity).snapshot()
     assert reloaded["context_revision"] == record["revision"]
     assert [item["id"] for item in reloaded["workflow"]] == ["general-pca", "general-pls"]
+    assert reloaded["workflow"][0]["progress"] == {"step-1": "done"}
     assert reloaded["workflow"][0]["active_steps"] == [{"index": 1, "text": "Inspect the PCA scores"}]
     assert reloaded["workflow"][0]["steps"][0]["enabled"] is False
     assert reloaded["guides"][0]["steps"] == ["Inspect the PCA scores"]

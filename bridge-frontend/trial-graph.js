@@ -1,3 +1,5 @@
+import {chosenTrial,comparisonView,latestDecisions,validDecisions} from './trial-comparison.js';
+
 // The project index is cumulative. Only an earlier, unique producer with
 // the same key AND fingerprint can supply an input to a later trial.
 export function trialGraph({datasets,trials = []}) {
@@ -84,12 +86,15 @@ function connector(svg, start, end, solid, offset) {
   return [path,tip];
 }
 
-export function graphView(index,load) {
+export function graphView(index,load,actions) {
   const {nodes,edges,incomplete} = trialGraph(index);
   const root = item('div','scpy-lineage');
   if (incomplete) root.append(item('p','scpy-lineage-warning',
     'Some records disagree or are missing. Unverified links are omitted. Check study.json.'));
   if (!nodes.length) return root;
+  const decisionsOK = validDecisions(index);
+  if (!decisionsOK) root.append(item('p','scpy-lineage-warning',
+    'Decision history is inconsistent. Check study.json before recording another decision.'));
   const legend = item('div','scpy-lineage-legend');
   legend.append(item('strong','',index.trials.length + (index.trials.length === 1 ? ' trial' : ' trials')),
     item('span','restored','Restored and confirmed'),item('span','declared','Declared input'));
@@ -133,9 +138,24 @@ export function graphView(index,load) {
     };
     return button;
   };
+  function compare(node,pair,decision) {
+    const view = comparisonView(index,pair,actions,() => {
+      root.replaceChildren(legend,viewport,details);
+      select(node);
+      cards.get(node).focus();
+    },decision);
+    root.replaceChildren(view);
+    if (decision) view.querySelector('details[open]')?.scrollIntoView({block:'start'});
+    else view.querySelector('button').focus();
+  }
   function select(node) {
     const {trial} = node;
-    for (const [other,card] of cards) card.setAttribute('aria-pressed',String(node === other));
+    const decisions = decisionsOK ? latestDecisions(index) : [];
+    for (const [other,card] of cards) {
+      card.setAttribute('aria-pressed',String(node === other));
+      const retained = decisions.some(d => chosenTrial(d) === other.trial?.id);
+      card.querySelector('small').textContent = caption(other) + (retained ? ' · Selected' : '');
+    }
     for (const [edge,parts] of links) {
       for (const part of parts) part.classList.toggle('related',edge.from === node || edge.to === node);
     }
@@ -143,8 +163,29 @@ export function graphView(index,load) {
     info.append(item('h3','',caption(node) + ' · ' + node.label));
     const saved = trial?.saved || index.datasets[node.label]?.saved;
     if (saved) info.append(item('div','scpy-lineage-date',new Date(saved).toLocaleString()));
+    if (trial && index.trials.length > 1 && !incomplete && decisionsOK) {
+      const picker = item('select','scpy-compare-picker');
+      picker.setAttribute('aria-label','Compare trials');
+      picker.append(new Option('Compare with…',''));
+      for (const [i,t] of index.trials.entries()) {
+        if (t !== trial) picker.append(new Option('Trial ' + (i+1) + ' · ' + t.label,t.id));
+      }
+      picker.onchange = () => {
+        const other = index.trials.find(t=>t.id===picker.value);
+        if (other) compare(node,[trial,other]);
+      };
+      info.append(picker);
+      for (const d of decisions) {
+        const pair = ['option_1','option_2'].map(id=>index.trials.find(t=>t.id===d.evidence[id].trial_id));
+        if (!pair.includes(trial)) continue;
+        const link = item('button','scpy-lineage-link',d.label + ' · ' +
+          d.options[d.selection.option_id].label + ' · ' + d.status);
+        link.onclick = () => compare(node,pair,d);
+        info.append(link);
+      }
+    }
     for (const [title,value] of [
-      ['Step',trial?.workflow?.step],['Parameters',trial?.parameters],['Observation',trial?.observation]
+      ['Step',trial?.workflow?.step],['Parameters',trial?.parameters],['Diagnostics',trial?.diagnostics],['Observation',trial?.observation]
     ]) {
       if (value) info.append(item('strong','',title),item('p','',value));
     }

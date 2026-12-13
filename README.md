@@ -32,15 +32,18 @@ or add a custom step.
 2. **Keep related results together.** Choose **Project → + Save datasets…**
    in the study panel. Select the concentration
    profiles and spectra together and name the group “MCR-ALS · 3 components”.
-3. **Record the decision.** Select **Record a trial** before saving. Choose
+3. **Record each trial.** Select **Record a trial** before saving. Choose
    any previously saved inputs, enter the parameters and note what you observed.
    Repeat with four components. Use **View trial… → Add to study notes** to
-   append a reviewed entry explaining which fit you retained and why.
+   append a reviewed entry describing the fit.
 4. **Explore the branches.** Open **Project → Trial history…** and select a
    trial to inspect its parameters, observations and results. Choose **Load**
    to restore a dataset into a fresh kernel variable and try a different analysis.
+5. **Explain your choice.** Use **Compare with…** to review two trials side by
+   side. Record a provisional or confirmed decision, its scope and remaining
+   checks. You can revise it later and add individual revisions to the notes.
 
-Each save writes a complete native SpectroChemPy Project (`scp.Project`) archive
+Each dataset save writes a complete native SpectroChemPy Project (`scp.Project`) archive
 under `results/`. Earlier `.pscp` files remain on disk. Keep them together with
 `study.json` when backing up the study. Inputs and parameters are your own
 declarations. Review the suggested sequence of notebook cells for each output

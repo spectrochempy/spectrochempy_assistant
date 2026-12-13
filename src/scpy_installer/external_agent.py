@@ -54,7 +54,7 @@ class StudyContext:
                 if requested.get(key) != guide.get(key):
                     raise ValueError("This panel version cannot represent the proposed guide occurrence or focus.")
             projected.append({
-                key: guide[key] for key in ("id", "instance", "title", "steps", "target", "target_details")
+                key: guide[key] for key in ("id", "instance", "title", "steps", "target", "target_details", "progress")
                 if key in guide
             })
         fields = self.context._persistent(self.study, {"guides": guides, "selected_dataset": saved["selected_dataset"]})
@@ -127,6 +127,7 @@ class StudyContext:
                 **key, "title": guide["title"], "requirements": guide["requirements"],
                 "target": guide.get("target"),
                 "steps": guide["steps"],
+                **({"progress": guide["progress"]} if guide.get("progress") else {}),
                 "active_steps": [
                     {"index": index, "text": step["text"]}
                     for index, step in enumerate(guide["steps"]) if step["enabled"]

@@ -1,3 +1,5 @@
+import {decisionNote} from './trial-comparison.js';
+
 export function restoredSummary(trial, fr = false) {
   return Object.entries(trial.restored_inputs || {}).flatMap(([name,inputs]) =>
     Object.keys(inputs).map(key => {
@@ -42,15 +44,17 @@ export function trialNote(trial, language) {
   field(fr ? 'Entrées déclarées' : 'Declared inputs', Object.keys(trial.inputs).join(', '));
   field(fr ? 'Paramètres déclarés' : 'Declared parameters', trial.parameters);
   field(fr ? 'Sorties conservées' : 'Saved outputs', Object.keys(trial.outputs).join(', '));
-  field(fr ? 'Observation' : 'Observation', trial.observation);
+  field(fr ? 'Diagnostics déclarés' : 'Reported diagnostics',trial.diagnostics);
+  field('Observation', trial.observation);
   field(fr ? 'Révision du projet' : 'Project revision',
     trial.path + '\nSHA-256 · ' + trial.sha256 + '\nSpectroChemPy ' + trial.spectrochempy);
   return lines.join('\n') + '\n';
 }
 
-export function appendTrialNote(model, trial, language) {
+export function appendTrialNote(model, trial, language, decision=false) {
   const before = model.getSource();
-  if (before.includes(`<!-- scpy-trial:${trial.id} -->`)) return false;
-  model.updateSource(before.length, before.length, (before ? '\n\n' : '') + trialNote(trial, language));
+  const marker = decision ? 'decision:' + trial.id + ':' + trial.revision : 'trial:' + trial.id;
+  if (before.includes('<!-- scpy-' + marker + ' -->')) return false;
+  model.updateSource(before.length, before.length, (before ? '\n\n' : '') + (decision ? decisionNote : trialNote)(trial, language));
   return true;
 }

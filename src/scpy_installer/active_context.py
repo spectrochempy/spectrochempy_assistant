@@ -86,7 +86,7 @@ class ActiveContextService:
         )
         return {
             "guides": [
-                {key: guide[key] for key in ("id", "instance", "title", "steps", "target") if key in guide}
+                {key: guide[key] for key in ("id", "instance", "title", "steps", "target", "progress") if key in guide}
                 for guide in context["guides"]
             ],
             "selected_dataset": {"path": context["selected_dataset"]["path"]}
@@ -221,6 +221,14 @@ class ActiveContextService:
                 ):
                     raise ValueError("Invalid treatment step")
                 clean.append({"enabled": step["enabled"], "text": step["text"].strip()})
+            progress = entry.get("progress", {})
+            valid_keys = {f"step-{i}" for i in range(len(clean))}
+            valid_keys.update(key for key, info in GUIDE_TARGETS.items() if info["guide"] == identifier)
+            if not isinstance(progress, dict) or any(
+                key not in valid_keys or mark not in ("done", "skipped")
+                for key, mark in progress.items()
+            ):
+                raise ValueError("Invalid workflow progress")
             target = entry.get("target")
             if target is not None:
                 if has_target or not isinstance(target, str):
@@ -251,6 +259,7 @@ class ActiveContextService:
                     if adapted
                     else None,
                     "steps": clean,
+                    **({"progress": progress} if progress else {}),
                     **({"target": target, "target_details": details} if target else {}),
                     "workflow": guide.get("workflow"),
                     "requirements": guide["requirements"],

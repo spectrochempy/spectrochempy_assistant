@@ -174,18 +174,18 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-workflow-path p {margin:6px 0 8px;line-height:1.45;}
 .scpy-workflow-steps:empty {display:none;}
 .scpy-workflow-steps {counter-reset:step;display:grid;gap:2px;}
-.scpy-workflow-steps button {counter-increment:step;display:flex;align-items:center;gap:8px;width:100%;padding:5px 4px;font-size:13px;line-height:1.35;text-align:left;margin:0;border:0;background:transparent;}
-.scpy-workflow-steps button::before {content:counter(step);flex:none;width:20px;line-height:20px;border-radius:50%;text-align:center;background:var(--jp-layout-color2);font-size:11px;}
-.scpy-workflow-steps button:hover {background:var(--jp-layout-color2);}
-.scpy-workflow-steps button[aria-pressed=true] {background:var(--jp-layout-color2);font-weight:600;}
-.scpy-workflow-steps button[aria-pressed=true]::before {background:var(--jp-brand-color1);color:white;}
+.scpy-workflow-steps > button {counter-increment:step;display:flex;align-items:center;gap:8px;width:100%;padding:5px 4px;font-size:13px;line-height:1.35;text-align:left;margin:0;border:0;background:transparent;}
+.scpy-workflow-steps > button::before {content:counter(step);flex:none;width:20px;line-height:20px;border-radius:50%;text-align:center;background:var(--jp-layout-color2);font-size:11px;}
+.scpy-workflow-steps > button:hover {background:var(--jp-layout-color2);}
+.scpy-workflow-steps > button[aria-pressed=true] {background:var(--jp-layout-color2);font-weight:600;}
+.scpy-workflow-steps > button[aria-pressed=true]::before {background:var(--jp-brand-color1);color:white;}
 .scpy-workflow-path {margin-bottom:8px;}
 .scpy-method {padding:8px 0;border-bottom:1px solid var(--jp-border-color2);}
 .scpy-method summary {cursor:pointer;font-size:13px;font-weight:600;line-height:1.5;}
 .scpy-method .scpy-focused {color:var(--jp-brand-color1);}
 .scpy-method-actions {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;}
 .scpy-method .scpy-workflow-steps {margin-top:7px;}
-.scpy-method .scpy-workflow-steps button {overflow-wrap:anywhere;white-space:normal;}
+.scpy-method .scpy-workflow-steps > button {overflow-wrap:anywhere;white-space:normal;}
 .scpy-workflow-path > button.scpy-quiet {margin-top:8px;}
 .scpy-guide-dialog .scpy-treatment-step textarea {flex-basis:80%;min-height:54px;font:inherit;}
 .scpy-study-views {display:flex;gap:14px;border-bottom:1px solid var(--jp-border-color2);margin-bottom:8px;}
@@ -267,3 +267,46 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
   .scpy-lineage-details {grid-template-columns:1fr;gap:10px;}
   .scpy-lineage-data {border-left:0;padding-left:0;}
 }
+
+.scpy-compare-picker,.scpy-decision-form :is(input,textarea,select) {
+  display:block;width:100%;max-width:100%;box-sizing:border-box;font:400 13px/1.5 var(--jp-ui-font-family);
+  padding:6px;border:1px solid var(--jp-border-color1);border-radius:4px;
+  color:var(--jp-ui-font-color1);background:var(--jp-layout-color0);
+}
+.scpy-compare-picker {margin-top:8px;cursor:pointer;}
+.scpy-comparison {overflow:auto;padding:0 6px 12px;overflow-wrap:anywhere;flex:1;}
+.scpy-comparison table {width:100%;border-collapse:collapse;table-layout:fixed;color:inherit;font-size:13px;}
+.scpy-comparison th,.scpy-comparison td {text-align:left;white-space:pre-wrap;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--jp-border-color2);}
+.scpy-comparison tr:first-child {background:var(--jp-layout-color2);}
+.scpy-comparison th:first-child {width:20%;}
+.scpy-comparison .different {background:color-mix(in srgb,var(--trace-color) 7%,transparent);}
+.scpy-comparison .different th {box-shadow:inset 3px 0 var(--trace-color);}
+.scpy-comparison-warning {padding:5px 9px;border-left:3px solid var(--jp-warn-color1);background:var(--jp-layout-color2);}
+.scpy-comparison button {border:1px solid var(--jp-border-color1);padding:5px 10px;border-radius:4px;background:var(--jp-layout-color1);}
+.scpy-comparison button.primary {background:var(--jp-brand-color1);border-color:transparent;color:white;}
+.scpy-decision-actions {display:flex;justify-content:space-between;align-items:center;padding:8px 0;gap:8px;}
+.scpy-comparison > .scpy-decision-actions {position:sticky;top:0;background:var(--jp-layout-color1);z-index:1;}
+.scpy-decision-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding-top:14px;}
+.scpy-decision-form label {font-weight:600;}
+.scpy-decision-form :is(input,select,textarea) {margin-top:3px;}
+.scpy-decision-form textarea {min-height:64px;resize:vertical;}
+.scpy-decision-form label:first-child,.scpy-decision-form .scpy-decision-actions,.scpy-decision-form [role=alert] {grid-column:1/-1;}
+.scpy-decision-form [role=alert] {color:var(--jp-error-color1);margin:0;}
+.scpy-decision {margin-top:14px;scroll-margin-top:54px;border:1px solid var(--jp-border-color1);padding:12px;border-radius:6px;}
+.scpy-decision summary {font-weight:600;cursor:pointer;padding:4px 0;}
+.scpy-decision > button {float:right;}
+.scpy-decision section {border-top:1px solid var(--jp-border-color2);padding:10px 0;}
+.scpy-decision p,.scpy-decision pre {white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;}
+@media (max-width:700px) {
+  .scpy-decision-form {grid-template-columns:1fr;}
+  .scpy-comparison th,.scpy-comparison td {padding:5px;}
+}
+
+.scpy-workflow-steps {grid-template-columns:minmax(0,1fr);}
+.scpy-step-detail {margin:0 0 6px 13px;padding:3px 6px 2px 13px;border-left:2px solid var(--jp-brand-color1);font-size:13px;line-height:1.45;overflow-wrap:anywhere;}
+.scpy-step-line {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-weight:600;color:var(--jp-brand-color1);}
+.scpy-assistant-panel .scpy-step-line select {width:auto;max-width:100%;margin:0;font-size:13px;}
+.scpy-step-tip {margin:6px 0;}
+.scpy-step-mark {margin-left:auto;white-space:nowrap;font-size:12px;color:var(--jp-ui-font-color2);}
+.scpy-step-count {font-weight:400;}
+.scpy-method-history {margin-top:5px;}

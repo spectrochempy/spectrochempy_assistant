@@ -93,6 +93,22 @@ method has since been removed. The captured step text stays with the trial.
 a file save. The trial marker in Markdown prevents a second insertion while
 it remains in the notes. Later edits to the notes leave the snapshot intact.
 
+## Decisions and evidence
+
+Each entry in `project.decisions` in `study.json` is one revision. The
+decision ID stays stable. Two named options refer to distinct trial IDs,
+each with its own archive digest and input and output fingerprints. The
+selection, justification, author, scope, status and pending checks belong to
+that revision. A decision does not rewrite a trial, the notebook or a Project
+archive. A concurrent change to the Project index requires a refresh.
+
+The experimental ASTRA 0.1.0rc3 preview maps the question and options to an
+analysis decision keyed by its ID. It maps the selected option to one entry
+in a universe's decision map. An unselected option remains available. The
+author's justification for choosing an option is distinct from ASTRA's
+rationale for defining the decision. No complete universe, recipe or scientific
+conclusion is inferred. Repeated trials need not represent different options.
+
 ## Share the study context
 
 Use **Copy study context** in the command palette or under **Study tools**. It copies links to the study notebook and notes, the study language,

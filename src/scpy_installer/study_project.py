@@ -11,6 +11,7 @@ import weakref
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .study_decisions import project_token
 from .study_files import study_documents
 
 
@@ -303,7 +304,7 @@ def _trial(values, index, active):
             or len(set(inputs)) != len(inputs)):
         raise ValueError("Choose distinct inputs from the previous project revision.")
     trial = {"inputs": {key: index["datasets"][key]["fingerprint"] for key in inputs}}
-    for field in ("parameters", "observation"):
+    for field in ("parameters", "observation", "diagnostics"):
         value = values.get(field, "")
         if not isinstance(value, str) or len(value) > 2000:
             raise ValueError("Trial text must be at most 2000 characters per field.")
@@ -489,4 +490,4 @@ def project_action(namespace, request, shell=None):
             outputs={key: index["datasets"][key]["fingerprint"] for key in keys},
         )
     _publish(folder, original, record, project, index, scp, trial)
-    return {"project": index, "key": keys[0], "keys": keys}
+    return {"project": index, "project_token": project_token(index), "key": keys[0], "keys": keys}

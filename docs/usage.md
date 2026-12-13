@@ -86,8 +86,12 @@ Under **Workflow**, choose **+ Add method…**, select a method and click
 method with independent steps or choose **Custom step…** to describe your own
 operation. A study can contain up to eight methods. The workflow is optional.
 
-Expand a method and select a step to focus on it. Selecting a step runs no
-cells and leaves completion open. **Clear focus** keeps your edits.
+Select a step to see guidance and its linked trials. New trials saved while
+the step is current refer to it. Selecting a step runs no cells. Set its
+status to **Done** or **Skipped** yourself, or choose **To do** to reset it.
+**Next step** moves within the method. **Deselect step** clears the current
+selection. Both keep your marks. Editing a step’s text resets its mark.
+These marks are reminders for the researcher, independent of scientific validation.
 **Edit method…** lets you move or remove the method and edit, reorder, disable
 or add steps. **Open guide** displays the reference. **Adapt in study** opens
 a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.
@@ -171,6 +175,36 @@ Browsing the graph does not run code or save changes.
 Choose **Load** beside a result to restore a verified copy in the study
 notebook. Run a new calculation and record another trial to explore a different
 branch. The earlier trial stays intact.
+
+## Compare trials and record a decision
+
+Open **Project → Trial history…**, select a trial and use **Compare with…**.
+The table highlights differences in the recorded workflow, inputs, parameters,
+results, diagnostics and observations. It uses saved metadata without loading
+datasets or running notebook cells. An input may be declared manually in one
+trial and linked to a restored dataset in the other. Check the original data,
+preprocessing and validation split before interpreting differences.
+
+For new trials, you can enter **Diagnostics (optional)** when saving. Record
+units and how you measured the error. For MCR-ALS, distinguish the stopping
+criterion from the reconstruction error. The comparison never infers a metric
+from a comment. Output fingerprints compare recorded content, including axes
+and masks. Equal shapes alone do not mean equal spectra.
+
+1. Choose **Record decision…**, describe the question and name both options.
+2. Select **Retain**, enter your name, scope and rationale, and note pending
+   checks. Leave the choice provisional or mark it confirmed. The status
+   reflects the author's assessment.
+3. **Save decision** appends a revision to the study. **Cancel** discards the
+   form. Closing the window also discards unsaved edits.
+4. Return to the graph and select either trial to reopen the decision. Use
+   **Revise…** to change the selection or justification while preserving the
+   original pair and previous revisions. A new revision starts provisional.
+5. Under **Preview journal entry**, choose **Add to study notes** to append
+   that revision to the open notes. JupyterLab autosave applies.
+
+**ASTRA mapping** previews only the option definitions and the selection for
+one decision. It does not publish an analysis or execute a recipe.
 
 ## Use an external agent
 
