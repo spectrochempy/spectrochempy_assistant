@@ -44,14 +44,14 @@
     }
     updateControls();
   }
-  function showPanel(name) {
+  function showPanel(name, load = operation => perform('Reading preferences…', operation)) {
     currentPanel = name;
     for (const panel of document.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== 'panel-' + name;
     for (const button of document.querySelectorAll('#settings-nav button')) {
       if (button.dataset.panel === name) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
     }
     if (name === 'preferences' && preferenceRoot !== overview?.root) {
-      return perform('Reading preferences…', loadPreferences);
+      return load(loadPreferences);
     }
     if (name === 'updates') void window.refreshUpdates?.();
   }
@@ -140,7 +140,10 @@
     else $('settings-root').textContent = 'No workspace selected';
     window.suspendHomeDialog?.();
     void refreshAgentConnection().catch(() => {});
-    screen(true);showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
+    screen(true);
+    await showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel,
+      operation => operation());
+    return '';
   });
   async function loadTemplate() {
     template = undefined;

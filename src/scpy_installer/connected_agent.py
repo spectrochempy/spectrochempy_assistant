@@ -32,7 +32,9 @@ class AssistantConnection:
                 raise ValueError("Invalid endpoint")
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise AssistantUnavailable("Assistant is unavailable. Call connect_assistant first.") from error
-        connection = HTTPConnection("127.0.0.1", port, timeout={"connect": 2, "open_study": 1200, "delete_cell": 120}.get(action, 30))
+        timeouts = {"connect": 2, "open_study": 1200, "delete_cell": 120,
+                    "propose_study_note": 120, "propose_workspace_change": 120}
+        connection = HTTPConnection("127.0.0.1", port, timeout=timeouts.get(action, 30))
         try:
             connection.request(
                 "POST", "/assistant", json.dumps({"action": action, **arguments}),
@@ -127,7 +129,7 @@ def serve(profile: Path, launch):
 
         Send the complete ordered list of guide occurrences, including the
         existing entries whose edits should be kept. Each item takes a guide
-        id, optional instance and target, and steps with text and enabled.
+        `id`, optional `instance` and `target`, and `steps` with `text` and `enabled`.
         This preview changes nothing in the study and runs no cells.
         """
         return assistant.request("preview_study_workflow", handle=study_handle,

@@ -6,7 +6,7 @@ import os
 import stat
 from pathlib import Path
 
-from scpy_installer.active_context import ActiveContextService
+from scpy_installer.active_context import ActiveContextService, encode_saved_context
 from scpy_installer.assistant_service import StudyService
 from scpy_installer.guide_service import GuideService
 
@@ -56,6 +56,12 @@ class StudyContext:
                 key: guide[key] for key in ("id", "instance", "title", "steps", "target", "target_details")
                 if key in guide
             })
+        fields = self.context._persistent(self.study, {"guides": guides, "selected_dataset": saved["selected_dataset"]})
+        encode_saved_context({
+            "schema_version": 1, "study_id": target["study_id"], "revision": expected + 1,
+            "writer": "0" * 36, "sequence": 1,
+            **fields,
+        })
         current = self.context.read_saved(self.study)
         if self.notebook_target() != target:
             raise ValueError("This study changed while preparing the proposal.")
@@ -102,7 +108,7 @@ class StudyContext:
         workflow = []
         focus = None
         for guide in assembled["guides"]:
-            key = {"guide_id": guide["id"], "instance": guide.get("instance")}
+            key = {"id": guide["id"], "instance": guide.get("instance")}
             workflow.append({
                 **key, "title": guide["title"], "requirements": guide["requirements"],
                 "target": guide.get("target"),
@@ -114,7 +120,8 @@ class StudyContext:
             })
             if guide.get("target"):
                 details = guide["target_details"]
-                focus = {**key, "target": guide["target"], "label": details["label"],
+                focus = {"guide_id": key["id"], "instance": key["instance"],
+                         "target": guide["target"], "label": details["label"],
                          "prerequisite": details["requires"]}
 
         if self.notebook_target() != target:

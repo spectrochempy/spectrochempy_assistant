@@ -66,7 +66,7 @@ def test_workflow_read_retains_order_step_indices_and_study_revision(workspace):
     })
     reloaded = StudyContext(root, first.study, first.identity).snapshot()
     assert reloaded["context_revision"] == record["revision"]
-    assert [item["guide_id"] for item in reloaded["workflow"]] == ["general-pca", "general-pls"]
+    assert [item["id"] for item in reloaded["workflow"]] == ["general-pca", "general-pls"]
     assert reloaded["workflow"][0]["active_steps"] == [{"index": 1, "text": "Inspect the PCA scores"}]
     assert reloaded["workflow"][0]["steps"][0]["enabled"] is False
     assert reloaded["guides"][0]["steps"] == ["Inspect the PCA scores"]
@@ -105,3 +105,11 @@ def test_workflow_preview_reorders_and_rejects_stale_revisions_without_writing(w
     assert proposed["after"][1]["steps"] == pca["steps"]
     assert study.preview_workflow(0, [pls])["status"] == "revision_conflict"
     assert path.read_bytes() == original
+
+
+def test_workflow_preview_enforces_the_panel_save_limit(workspace):
+    study = StudyContext(workspace / "workspace", "studies/first-study")
+    guide = {"id": "general-pca", "steps": [{"text": "a" * 1950, "enabled": True}] * 32}
+    with pytest.raises(ValueError, match="too large to save"):
+        study.preview_workflow(0, [guide])
+    assert not (study.folder / "assistant-context.local.json").exists()

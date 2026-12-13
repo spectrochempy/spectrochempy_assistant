@@ -12,6 +12,13 @@ from jupyter_server.base.handlers import APIHandler
 from tornado import web
 
 
+def encode_saved_context(record):
+    encoded = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
+    if len(encoded) > 60000:
+        raise ValueError("Context is too large to save; shorten the edited steps")
+    return encoded
+
+
 class ContextConflict(ValueError):
     """Another browser has changed the saved study context."""
 
@@ -147,9 +154,7 @@ class ActiveContextService:
             "sequence": sequence,
             **self._persistent(study, value),
         }
-        encoded = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
-        if len(encoded) > 60000:
-            raise ValueError("Context is too large to save; shorten the edited steps")
+        encoded = encode_saved_context(record)
         temporary = folder / (".assistant-context-" + uuid.uuid4().hex + ".tmp")
         try:
             with temporary.open("xb") as stream:
