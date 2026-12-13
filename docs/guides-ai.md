@@ -7,8 +7,12 @@ Under **Workflow**, choose **+ Add method…**, select a method and click
 method with independent steps or choose **Custom step…** to describe your own
 operation. A study can contain up to eight methods. The workflow is optional.
 
-Expand a method and select a step to focus on it. Selecting a step runs no
-cells and leaves completion open. **Clear focus** keeps your edits.
+Select a step to see guidance and its linked trials. New trials saved while
+the step is current refer to it. Selecting a step runs no cells. Set its
+status to **Done** or **Skipped** yourself, or choose **To do** to reset it.
+**Next step** moves within the method. **Deselect step** clears the current
+selection. Both keep your marks. Editing a step’s text resets its mark.
+These marks are reminders for the researcher, independent of scientific validation.
 **Edit method…** lets you move or remove the method and edit, reorder, disable
 or add steps. **Open guide** displays the reference. **Adapt in study** opens
 a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.

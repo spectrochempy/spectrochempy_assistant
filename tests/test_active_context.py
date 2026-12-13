@@ -297,3 +297,17 @@ def test_custom_focus_must_refer_to_an_enabled_step(context, target, enabled):
     snapshot["guides"] = [{"id": "custom", "target": target, "steps": [{"enabled": enabled, "text": "Test"}]}]
     with pytest.raises(ValueError, match="target"):
         service.assemble(snapshot["study"], snapshot)
+
+
+def test_step_marks_persist_independently_of_focus(context):
+    service, snapshot = context
+    guide = snapshot["guides"][0]
+    guide.update(target="read", progress={"inspect": "done", "step-0": "skipped"})
+    service.save_context("studies/nmr", saved_request(snapshot))
+    restored = ActiveContextService(service.guides).read_saved("studies/nmr")["guides"][0]
+    assert restored["progress"] == guide["progress"]
+    assert restored["target"] == "read"
+    for invalid in [{"phase": "done"}, {"step-99": "skipped"}, {"inspect": "verified"}, []]:
+        guide["progress"] = invalid
+        with pytest.raises(ValueError, match="progress"):
+            service.assemble("studies/nmr", snapshot)

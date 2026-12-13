@@ -161,3 +161,39 @@ test('a removed workflow occurrence does not donate its trial links to a new one
   const replacement = plans.append('one',method);
   assert.notEqual(first.instance,replacement.instance);
 });
+
+test('progress follows unchanged instructions only and saved snapshots stay independent',async()=>{
+  const {contextSnapshot,editSteps}=await import('../active-context.js');
+  const plan=new ActiveGuides();
+  const block=plan.append('study',{id:'custom',title:'Review',steps:['Inspect','Plot']});
+  block.progress={'step-0':'done','step-1':'skipped'};
+  const saved=contextSnapshot(plan.forStudy('study'));
+  editSteps(block,steps=>steps.reverse());
+  assert.deepEqual(block.progress,{'step-1':'done','step-0':'skipped'});
+  editSteps(block,steps=>{steps[0].text='Fit';});
+  assert.deepEqual(block.progress,{'step-1':'done'});
+  editSteps(block,steps=>steps.pop());
+  assert.equal(contextSnapshot(plan.forStudy('study')).guides[0].progress,undefined);
+  assert.deepEqual(saved.guides[0].progress,{'step-0':'done','step-1':'skipped'});
+});
+
+test('marked NMR shortcuts remain accessible after edits and deselection',async()=>{
+  const {workflowChoices,editSteps,contextSnapshot}=await import('../active-context.js');
+  const source={id:'nmr-open',title:'Open',steps:['Check files','Keep raw data']};
+  const targets=Object.fromEntries(['read','inspect','plot'].map(label=>[label,{guide:source.id,label}]));
+  const plan=new ActiveGuides();
+  const block=plan.append('study',source);
+  const keys=()=>workflowChoices(contextSnapshot(plan.forStudy('study')).guides[0],source,targets)
+    .choices.map(([key])=>key);
+  assert.deepEqual(keys(),['read','inspect','plot']);
+  plan.focus('study',block,'inspect');
+  block.progress={read:'done',inspect:'skipped'};
+  editSteps(block,steps=>steps.push({text:'Custom',enabled:false}));
+  plan.clearTarget('study');
+  assert.deepEqual(keys(),['step-0','step-1','read','inspect']);
+  plan.focus('study',block,'read');
+  delete block.progress.read;
+  assert.ok(keys().includes('read'));
+  plan.clearTarget('study');
+  assert.deepEqual(keys(),['step-0','step-1','inspect']);
+});

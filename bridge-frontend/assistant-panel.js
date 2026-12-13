@@ -5,7 +5,7 @@ import { IMainMenu } from '@jupyterlab/mainmenu';
 import { graphView } from './trial-graph';
 import { appendTrialNote, pathSummary, restoredSummary, trialNote } from './trial-notes';
 import { assignmentCandidate, projectAction, restoredInputs, validProject } from './study-project';
-import { ActiveGuides, blockKey, editSteps, inspectDatasets, StudyContextPersistence } from './active-context';
+import { ActiveGuides, blockKey, editSteps, workflowChoices, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -17,6 +17,41 @@ import { addAssistantResources, element } from './assistant-home';
 import { installSidebarMode } from './assistant-sidebar';
 import { StudyNavigation, studyFromStartup } from './study-navigation';
 import { otherStudyDocuments, prepareStudyClose, studySaveRestriction } from './study-tabs';
+
+// Only show catalogue hints on the original sequence. An edited step may
+// have a different purpose even if it occupies the same position.
+const stepTips = {
+  'general-import': [
+    'Check the instrument and file format. Keep the original dataset available for comparison.',
+    'Display the dataset in the notebook. What does each axis represent? Check its units, range and masked values.',
+    'Label the axes with physical units. Zoom in on the region you want to compare and check that peaks are visible.',
+    'Keep the raw file intact. Record the source, reader and parameters alongside the saved copy.'
+  ],
+  'general-baseline': [
+    'Inspect several spectra. Does the drift change across the series?',
+    'Check that your background regions avoid the bands you want to measure.',
+    'Keep the fitted baseline so you can inspect it separately.',
+    'Look for distorted peaks or systematic residuals in the background regions.'
+  ],
+  'general-integrate': [
+    'Check the axis direction, units and number of points inside each interval.',
+    'Inspect the baseline at both ends of each band.',
+    'Check the sign and units of the area on one spectrum before processing the series.',
+    'Check that each area is paired with the right sample or experimental coordinate.'
+  ],
+  'general-preprocess': [
+    'Choose representative spectra, including any unusual samples.',
+    'Identify the variation you want to reduce and the signal you need to preserve.',
+    'Check whether the window is expressed in data points or physical units.',
+    'Overlay the results on the original scale and inspect weak bands as well as strong ones.'
+  ],
+  'general-save': [
+    'Choose a distinct name for each output and keep the original files intact.',
+    'Record the parameters and input files needed to reproduce the result.',
+    'Use a separate session so the check cannot reuse an object already in memory.',
+    'Compare the shape, axes, masks and a few representative values with the original result.'
+  ]
+};
 
 const assistantIcon = new LabIcon({
   name: 'scpy-assistant:studies',
@@ -228,14 +263,39 @@ export const assistantPlugin = {
       const study = selected();
       const index = study?.project;
       if (busy || !validProject(index) || !index?.trials?.length) return;
-      let requested;
+      let requested, journal;
       const body = new Widget({node:graphView(index,key => {
         requested = key;
-        historyDialog.resolve(0);
+        historyDialog.reject();
+      },{
+        language:study.language,
+        note:d => {journal=d; historyDialog.reject();},
+        save:async values=>{
+          if (selected() !== study || study.project !== index || !study.project_token) {
+            throw new Error('Refresh the study before saving a decision.');
+          }
+          const result = await request('POST',{...values,study:study.folder,study_id:study.study_id,
+            token:study.project_token},settings.baseUrl.replace(/\/$/,'') + '/scpy-assistant/decisions');
+          index.decisions = result.decisions;
+          study.project_token = result.project_token;
+        }
       })});
+      // The embedded decision form validates its own submit. History navigation
+      // must still close immediately after an incomplete form is discarded.
       const historyDialog = new Dialog({title:'Trial history · ' + study.title,body,
-        buttons:[Dialog.okButton({label:'Close'})]});
+        buttons:[Dialog.cancelButton({label:'Close'})]});
+      historyDialog.node.addEventListener('keydown',event=>{
+        if (event.key !== 'Enter') return;
+        // JupyterLab treats Enter on inputs and selects as the default dialog
+        // action. Leave native keyboard selection available inside the form.
+        if (event.target instanceof HTMLSelectElement) event.stopImmediatePropagation();
+        if (event.target instanceof HTMLInputElement) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+        }
+      },true);
       await historyDialog.launch();
+      if (journal && selected() === study) await run(() => addNote(study,journal,true));
       if (requested && selected() === study && study.project === index) {
         await transfer(study,requested);
       }
@@ -324,6 +384,23 @@ export const assistantPlugin = {
     };
     addMethod.onclick = () => showMethod();
 
+    const addNote = async (study,trial,decision=false) => {
+      const editor = await app.commands.execute('docmanager:open',{path:study.notes,factory:'Editor'});
+      await editor.context.ready;
+      const current = (await request()).studies.find(item => item.folder === study.folder);
+      const saved = validProject(current?.project) && (decision
+        ? current.project.decisions?.find(item => item.id === trial.id && item.revision === trial.revision)
+        : current.project.trials?.find(item => item.id === trial.id));
+      if (selected() !== study || current?.study_id !== study.study_id || current.notes !== study.notes ||
+          editor.isDisposed || editor.context.path !== study.notes || JSON.stringify(saved) !== JSON.stringify(trial)) {
+        throw new Error('Study or entry changed. Refresh before adding notes.');
+      }
+      const model = editor.context.model;
+      if (model.readOnly || !model.sharedModel?.updateSource) throw new Error('Open editable study notes first.');
+      const added = appendTrialNote(model.sharedModel,trial,study.language,decision);
+      if (!added) await showDialog({title:'Entry already in study notes',
+        body:'The existing entry was left unchanged.',buttons:[Dialog.okButton({label:'OK'})]});
+    };
     const trialButton = (study, trial, caption) => {
       const button = element('button','scpy-quiet scpy-trial-button',caption);
       button.disabled = busy;
@@ -341,6 +418,7 @@ export const assistantPlugin = {
           ['Declared inputs',Object.keys(trial.inputs).join(', ')],
           ['Declared parameters',trial.parameters],
           ['Saved outputs',Object.keys(trial.outputs).join(', ')],
+          ['Reported diagnostics',trial.diagnostics],
           ['Observation',trial.observation],
           ['Saved',new Date(trial.saved).toLocaleString()],
           ['Project revision',trial.path],
@@ -354,19 +432,7 @@ export const assistantPlugin = {
         const answer = await showDialog({title:trial.label, body,
           buttons:[Dialog.cancelButton({label:'Close'}),Dialog.okButton({label:'Add to study notes'})]});
         if (!answer.button.accept || selected() !== study) return;
-        const editor = await app.commands.execute('docmanager:open',{path:study.notes,factory:'Editor'});
-        await editor.context.ready;
-        const current = (await request()).studies.find(item => item.folder === study.folder);
-        const saved = validProject(current?.project) && current.project.trials?.find(item => item.id === trial.id);
-        if (selected() !== study || current?.study_id !== study.study_id || current.notes !== study.notes ||
-            editor.isDisposed || editor.context.path !== study.notes || JSON.stringify(saved) !== JSON.stringify(trial)) {
-          throw new Error('Study or trial changed. Refresh before adding notes.');
-        }
-        const model = editor.context.model;
-        if (model.readOnly || !model.sharedModel?.updateSource) throw new Error('Open editable study notes first.');
-        const added = appendTrialNote(model.sharedModel,trial,study.language);
-        if (!added) await showDialog({title:'Trial already in study notes',
-          body:'The existing entry was left unchanged.',buttons:[Dialog.okButton({label:'OK'})]});
+        await addNote(study,trial);
       });
       return button;
     };
@@ -393,55 +459,103 @@ export const assistantPlugin = {
         list.setAttribute('role','group');
         list.setAttribute('aria-label', methodName(block));
         const source = guideInventory.find(item => item.id === block.id);
-        const named = Object.entries(targets).filter(([,target]) => target.guide === block.id);
-        const original = source?.steps.length === block.steps.length &&
-          block.steps.every((step,i) => step.enabled && step.text === source.steps[i]);
-        const choices = original && named.length && !block.target?.startsWith('step-') ? named :
-          block.steps.flatMap((step,i) => step.enabled ? [[`step-${i}`, {label:step.text}]] : []);
-        if (targets[block.target] && !choices.some(([key]) => key === block.target)) {
-          choices.push([block.target, targets[block.target]]);
+        const {original,choices} = workflowChoices(block,source,targets);
+        const history = trials.filter(t => t.workflow?.id === block.id &&
+          (t.workflow.instance || null) === (block.instance || null)).reverse();
+        const choose = key => {
+          expanded.add(block);
+          if (key) activeGuides.focus(study.folder, block, key);
+          else activeGuides.clearTarget(study.folder);
+          renderWorkflow(study, state);
+          blocks.children[position].querySelector(key ? `button[value="${key}"]` : 'summary')?.focus();
+        };
+        const currentLabel = choices.find(([key]) => key === block.target)?.[1].label;
+        const linked = trial => !!currentLabel && trial.workflow.target === block.target &&
+          trial.workflow.step === currentLabel;
+        const marked = choices.filter(([key]) => block.progress?.[key] === 'done').length;
+        if (marked) heading.appendChild(element('span','scpy-step-count', ` · ${marked} done`));
+        if (choices.length && !block.target) {
+          list.appendChild(element('div','scpy-assistant-muted','Select a step for guidance. No cells will run.'));
         }
-        for (const [key, step] of choices) {
+        for (const [i, [key, step]] of choices.entries()) {
+          const active = block.target === key;
           const button = element('button', '', step.label);
           button.value = key;
           button.disabled = locked;
-          button.setAttribute('aria-pressed', String(block.target === key));
-          button.title = step.requires || 'Set the focus for this study without running cells.';
-          button.onclick = () => {
-            expanded.add(block);
-            if (block.target === key) activeGuides.clearTarget(study.folder);
-            else activeGuides.focus(study.folder, block, key);
-            renderWorkflow(study, state);
-            blocks.children[position].querySelector(`button[value="${key}"]`)?.focus();
-          };
+          button.setAttribute('aria-pressed', String(active));
+          button.title = active ? 'Deselect this step' : 'Set the current step without running cells.';
+          button.onclick = () => choose(active ? null : key);
+          const mark = block.progress?.[key];
+          if (mark && !active) button.appendChild(element('span','scpy-step-mark',mark === 'done' ? '✓ Done' : 'Skipped'));
           list.appendChild(button);
+          if (!active) continue;
+          const detail = element('div','scpy-step-detail');
+          const line = element('label','scpy-step-line', 'Current step');
+          const progress = element('select','');
+          progress.setAttribute('aria-label','Step status');
+          for (const [value,label] of [['','To do'],['done','Done'],['skipped','Skipped']]) {
+            progress.appendChild(new Option(label,value));
+          }
+          progress.value = mark || '';
+          progress.disabled = locked;
+          progress.onchange = () => {
+            block.progress ||= {};
+            if (progress.value) block.progress[key] = progress.value;
+            else delete block.progress[key];
+            activeGuides.changed(study.folder);
+            renderWorkflow(study,state);
+            blocks.children[position].querySelector('.scpy-step-line select')?.focus();
+          };
+          line.appendChild(progress);
+          detail.appendChild(line);
+          const tip = step.requires || (original && stepTips[block.id]?.[i]);
+          if (tip) detail.appendChild(element('div','scpy-step-tip',tip));
+          detail.appendChild(element('div','scpy-assistant-muted',
+            'New trials will link to this step. No cells run when you select it.'));
+          const links = element('div','scpy-method-actions');
+          if (source && block.id !== 'custom') {
+            const read = element('button','scpy-quiet','Open guide');
+            read.disabled = locked;
+            read.onclick = () => openReference(block.id);
+            links.appendChild(read);
+          }
+          if (choices[i+1]) {
+            const next = element('button','scpy-quiet','Next step →');
+            next.title = 'Move on without changing the status of this step.';
+            next.disabled = locked;
+            next.onclick = () => choose(choices[i+1][0]);
+            links.appendChild(next);
+          }
+          detail.appendChild(links);
+          for (const trial of history) {
+            if (linked(trial)) {
+              detail.appendChild(trialButton(study,trial,'Trial · ' + trial.label));
+            }
+          }
+          list.appendChild(detail);
         }
         method.append(heading, list);
         if (!choices.length) method.appendChild(element('p','scpy-assistant-muted','All steps disabled.'));
         const check = source?.prerequisites;
-        const note = [targets[block.target]?.requires, check && check.state !== 'detected' && check.reason].filter(Boolean).join(' ');
-        if (note) method.appendChild(element('p','scpy-assistant-muted', note));
+        if (check?.reason && check.state !== 'detected') method.appendChild(element('p','scpy-assistant-muted',check.reason));
         const actions = element('div','scpy-method-actions');
         const edit = element('button','scpy-quiet','Edit method…');
         edit.disabled = locked;
         edit.onclick = () => showMethod(block);
         actions.appendChild(edit);
         if (block.target) {
-          const clear = element('button','scpy-quiet','Clear focus');
+          const clear = element('button','scpy-quiet','Deselect step');
           clear.disabled = locked;
-          clear.onclick = () => {
-            expanded.add(block);
-            activeGuides.clearTarget(study.folder);
-            renderWorkflow(study,state);
-            blocks.children[position].querySelector('summary').focus();
-          };
+          clear.onclick = () => choose(null);
           actions.appendChild(clear);
         }
         method.appendChild(actions);
-        for (const trial of trials.slice().reverse()) {
-          if (trial.workflow?.id === block.id && (trial.workflow.instance || null) === (block.instance || null)) {
-            method.appendChild(trialButton(study,trial,'Trial · ' + trial.label));
-          }
+        const others = history.filter(t => !linked(t));
+        if (others.length) {
+          const previous = element('details','scpy-method-history');
+          previous.appendChild(element('summary','',block.target ? 'Other trials' : 'Method trials'));
+          for (const trial of others) previous.appendChild(trialButton(study,trial,'Trial · ' + trial.label));
+          method.appendChild(previous);
         }
         blocks.appendChild(method);
       }
@@ -639,12 +753,17 @@ export const assistantPlugin = {
         // Analysis shortcuts correspond one-to-one to catalogue steps. On the first
         // edit, follow that step through subsequent moves, removals and disabling.
         const changeSteps = edit => {
-          if (guide.id.startsWith('general-') && targets[guide.target]) {
+          if (guide.id.startsWith('general-') && (targets[guide.target] || guide.progress)) {
             const keys = Object.keys(targets).filter(key => targets[key].guide === guide.id);
             const source = guideInventory.find(item => item.id === guide.id);
             if (source && guide.steps.length === source.steps.length &&
                 guide.steps.every((step,i) => step.enabled && step.text === source.steps[i])) {
-              guide.target = `step-${keys.indexOf(guide.target)}`;
+              if (targets[guide.target]) guide.target = `step-${keys.indexOf(guide.target)}`;
+              keys.forEach((key,i) => {
+                if (!guide.progress?.[key]) return;
+                guide.progress[`step-${i}`] = guide.progress[key];
+                delete guide.progress[key];
+              });
             }
           }
           editSteps(guide,edit);
@@ -762,6 +881,7 @@ export const assistantPlugin = {
       const result = await projectAction(widget, kernelId, request);
       if (result.project) {
         study.project = result.project;
+        study.project_token = result.project_token;
         const count = result.keys?.length || 1;
         messages.set(study, count === 1 ? `Saved and verified ${result.key}.` : `Saved and verified ${count} datasets together.`);
       } else {
@@ -840,6 +960,8 @@ export const assistantPlugin = {
         return text;
       };
       const parameters = textField('Parameters (optional)');
+      const diagnostics = textField('Diagnostics (optional)');
+      diagnostics.placeholder = 'e.g. reconstruction error, stopping criterion or RMSEP';
       const observation = textField('Observation (optional)');
       form.appendChild(element('p','scpy-assistant-muted',
         'These declarations are stored in study.json. You can add them to the journal after review.'));
@@ -884,7 +1006,7 @@ export const assistantPlugin = {
         inputs:selectedInputs,
         ...(link.checked && paths ? {cell_paths:paths,
           restored_inputs:restoredInputs(paths, origins, study.project?.datasets, selectedInputs)} : {}),
-        parameters:parameters.value, observation:observation.value
+        parameters:parameters.value, diagnostics:diagnostics.value, observation:observation.value
       };
       return choice;
     };
@@ -1065,12 +1187,13 @@ export const assistantPlugin = {
       await navigation.go(item, {notebook:true});
     });
     create.addEventListener('click', () => createStudy());
-    const guideDetails = async () => {
+    const guideDetails = async (id = currentGuide().id) => {
       const study = selected();
-      return request('GET', undefined, guideEndpoint + '/' + currentGuide().id + (study ? '?study=' + encodeURIComponent(study.folder) : ''));
+      return request('GET', undefined, guideEndpoint + '/' + id + (study ? '?study=' + encodeURIComponent(study.folder) : ''));
     };
-    viewGuide.addEventListener('click', () => run(async () => {
-      const guide = await guideDetails();
+    viewGuide.addEventListener('click', () => openReference(currentGuide().id));
+    const openReference = guideId => run(async () => {
+      const guide = await guideDetails(guideId);
       const id = 'scpy-reference-guide-' + guide.id;
       const existing = [...app.shell.widgets('main')].find(widget => widget.id === id);
       if (existing) {app.shell.activateById(id); return;}
@@ -1081,7 +1204,7 @@ export const assistantPlugin = {
       viewer.id = id; viewer.title.label = guide.title; viewer.title.caption = 'Reference guide (read-only)';
       app.shell.add(viewer, 'main'); app.shell.activateById(id);
       status.textContent = 'Reference guide opened. Sources checked; workflow execution remains to be verified.';
-    }));
+    });
     copyRequest.addEventListener('click', () => run(async () => {
       const guide = await guideDetails();
       if (guide.study_copy) {

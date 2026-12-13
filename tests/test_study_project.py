@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from scpy_installer.study_decisions import save_decision
 from scpy_installer.study_files import create_study_files
 from scpy_installer.study_project import assignment_evidence
 from scpy_installer.study_project import project_action
@@ -278,7 +279,7 @@ class StudyProjectTests(unittest.TestCase):
         context = self.folder / "assistant-context.local.json"
         context.write_text(json.dumps({"study_id": self.request["study_id"], "revision": 1,
                                        "guides": [active]}))
-        trial = {"inputs": ["v001_X"], "parameters": "3 components",
+        trial = {"inputs": ["v001_X"], "parameters": "3 components", "diagnostics": "Stopped at 50",
                  "observation": "Épaule à vérifier.\nComparer avec 4."}
         second = self.capture(context_revision=1, revision=first["sha256"], label="Fit", trial=trial)
         context.unlink()
@@ -289,10 +290,29 @@ class StudyProjectTests(unittest.TestCase):
         self.assertEqual(saved["workflow"]["step"], "Fit")
         self.assertEqual(saved["workflow"]["instance"], active["instance"])
         self.assertEqual(saved["observation"], trial["observation"])
+        self.assertEqual(saved["diagnostics"], trial["diagnostics"])
         self.assertEqual(saved["inputs"], {"v001_X": first["datasets"]["v001_X"]["fingerprint"]})
         self.assertEqual(saved["outputs"], {"run_001/X": second["datasets"]["run_001/X"]["fingerprint"]})
         notes = self.folder / json.loads(self.original)["notes"]
         self.assertNotIn(saved["id"], notes.read_text())
+
+    def test_decision_survives_another_native_project_save(self):
+        first = self.capture(trial={"parameters": "3 components"})
+        second = project_action({"X": self.data}, dict(self.request, revision=first["sha256"],
+                                                       trial={"parameters": "4 components"}))
+        project = second["project"]
+        old_files = {p.name: p.read_bytes() for p in (self.folder / "results").glob("*.pscp")}
+        result = save_decision(self.folder.parent.parent, {
+            "study": self.request["study"], "study_id": self.request["study_id"],
+            "token": second["project_token"], "trials": [t["id"] for t in project["trials"]],
+            "label": "Number of components", "labels": {"option_1": "Three", "option_2": "Four"},
+            "status": "provisional", "option_id": "option_1", "author": "Test",
+            "scope": "Example", "justification": "Review profiles",
+        })
+        self.assertEqual(old_files, {p.name: p.read_bytes() for p in (self.folder / "results").glob("*.pscp")})
+        third = self.capture(revision=project["sha256"], trial={"parameters": "5 components"})
+        self.assertEqual(third["decisions"], result["decisions"])
+        self.assertEqual(third["trials"][:2], project["trials"])
 
     def test_trial_rejects_missing_inputs_without_saving(self):
         for trial in [{"inputs": ["unknown"]}, {"parameters": "x"*2001}, {"inputs": "v001_X"}]:

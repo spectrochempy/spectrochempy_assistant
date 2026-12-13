@@ -61,11 +61,40 @@ export async function inspectDatasets(widget, source = null, project = null) {
 
 export const blockKey = guide => guide.instance || guide.id;
 
+export function workflowChoices(block, source, targets) {
+  const named = Object.entries(targets).filter(([,target]) => target.guide === block.id);
+  const original = source?.steps.length === block.steps.length &&
+    block.steps.every((step,i) => step.enabled && step.text === source.steps[i]);
+  const numbered = block.target?.startsWith('step-') ||
+    Object.keys(block.progress || {}).some(key => key.startsWith('step-'));
+  if (original && named.length && !numbered) return {original, choices:named};
+
+  const choices = block.steps.flatMap((step,i) => step.enabled ? [[`step-${i}`, {label:step.text}]] : []);
+  // NMR shortcuts are independent of the editable instructions. Keep each
+  // marked shortcut reachable until the researcher clears its status.
+  for (const [key, target] of named) {
+    if (key === block.target || block.progress?.[key]) choices.push([key,target]);
+  }
+  return {original,choices};
+}
+
 // A numbered focus refers to an editable step. Follow the same object on reorder.
 export function editSteps(guide, edit) {
   const index = guide.target?.match(/^step-(\d+)$/)?.[1];
   const focused = index === undefined ? null : guide.steps[Number(index)];
+  // An edited instruction is a new task. Unchanged marks follow moves.
+  const before = guide.steps.map(step => ({step, text:step.text}));
   edit(guide.steps);
+  if (guide.progress) {
+    const updated = {};
+    for (const [key,mark] of Object.entries(guide.progress)) {
+      if (!key.startsWith('step-')) { updated[key] = mark; continue; }
+      const old = before[Number(key.slice(5))];
+      const next = guide.steps.indexOf(old?.step);
+      if (next >= 0 && old.step.text === old.text) updated[`step-${next}`] = mark;
+    }
+    guide.progress = updated;
+  }
   if (!focused) return;
   if (focused.enabled && guide.steps.includes(focused)) guide.target = `step-${guide.steps.indexOf(focused)}`;
   else delete guide.target;
@@ -115,7 +144,8 @@ export class ActiveGuides {
 
 // Persist the desired plan and source, never kernel objects, identities or outputs.
 export function contextSnapshot(state) {
-  return {guides:state.guides.map(({id,instance,steps,target})=>({id,...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
+  return {guides:state.guides.map(({id,instance,steps,target,progress})=>({id,
+    ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
     selected_dataset:state.selectedDataset || null};
 }
 

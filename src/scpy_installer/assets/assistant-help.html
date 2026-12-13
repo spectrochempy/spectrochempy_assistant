@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="952361a052493bd5ae644a0c633b9fab652b623838c0ba0a003e72acade528cc">
+<meta name="scpy-help-source-sha256" content="10e00b34462a08255d5c56d85c480670fb9f6b340b4e2b1b49be01947d83fc2f">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -74,8 +74,12 @@ their current preferences.</p>
 <strong>Add to workflow</strong>. For example, add <strong>PCA</strong>, then <strong>PLS</strong>. You can repeat a
 method with independent steps or choose <strong>Custom step…</strong> to describe your own
 operation. A study can contain up to eight methods. The workflow is optional.</p>
-<p>Expand a method and select a step to focus on it. Selecting a step runs no
-cells and leaves completion open. <strong>Clear focus</strong> keeps your edits.
+<p>Select a step to see guidance and its linked trials. New trials saved while
+the step is current refer to it. Selecting a step runs no cells. Set its
+status to <strong>Done</strong> or <strong>Skipped</strong> yourself, or choose <strong>To do</strong> to reset it.
+<strong>Next step</strong> moves within the method. <strong>Deselect step</strong> clears the current
+selection. Both keep your marks. Editing a step’s text resets its mark.
+These marks are reminders for the researcher, independent of scientific validation.
 <strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
 or add steps. <strong>Open guide</strong> displays the reference. <strong>Adapt in study</strong> opens
 a study copy shared by occurrences of that method. <strong>Change…</strong> under <strong>Active context</strong> selects a dataset already loaded in the kernel.</p>
@@ -143,6 +147,33 @@ Browsing the graph does not run code or save changes.</p>
 <p>Choose <strong>Load</strong> beside a result to restore a verified copy in the study
 notebook. Run a new calculation and record another trial to explore a different
 branch. The earlier trial stays intact.</p>
+<h2>Compare trials and record a decision</h2>
+<p>Open <strong>Project → Trial history…</strong>, select a trial and use <strong>Compare with…</strong>.
+The table highlights differences in the recorded workflow, inputs, parameters,
+results, diagnostics and observations. It uses saved metadata without loading
+datasets or running notebook cells. An input may be declared manually in one
+trial and linked to a restored dataset in the other. Check the original data,
+preprocessing and validation split before interpreting differences.</p>
+<p>For new trials, you can enter <strong>Diagnostics (optional)</strong> when saving. Record
+units and how you measured the error. For MCR-ALS, distinguish the stopping
+criterion from the reconstruction error. The comparison never infers a metric
+from a comment. Output fingerprints compare recorded content, including axes
+and masks. Equal shapes alone do not mean equal spectra.</p>
+<ol>
+<li>Choose <strong>Record decision…</strong>, describe the question and name both options.</li>
+<li>Select <strong>Retain</strong>, enter your name, scope and rationale, and note pending
+checks. Leave the choice provisional or mark it confirmed. The status
+reflects the author&#39;s assessment.</li>
+<li><strong>Save decision</strong> appends a revision to the study. <strong>Cancel</strong> discards the
+form. Closing the window also discards unsaved edits.</li>
+<li>Return to the graph and select either trial to reopen the decision. Use
+<strong>Revise…</strong> to change the selection or justification while preserving the
+original pair and previous revisions. A new revision starts provisional.</li>
+<li>Under <strong>Preview journal entry</strong>, choose <strong>Add to study notes</strong> to append
+that revision to the open notes. JupyterLab autosave applies.</li>
+</ol>
+<p><strong>ASTRA mapping</strong> previews only the option definitions and the selection for
+one decision. It does not publish an analysis or execute a recipe.</p>
 <h2>Use an external agent</h2>
 <p>In Desktop, open <strong>Settings → External agents</strong> to copy the local MCP
 configuration. Add it to the agent you use and ask that client to open a study.

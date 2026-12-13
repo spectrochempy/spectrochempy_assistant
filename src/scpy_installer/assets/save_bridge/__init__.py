@@ -374,6 +374,7 @@ def _jupyter_server_extension_points():
 def _load_jupyter_server_extension(serverapp):
     from .assistant_service import AssistantSelectedDataHandler
     from .assistant_service import AssistantDirectoriesHandler
+    from .assistant_service import AssistantDecisionHandler
     from .assistant_service import AssistantStudiesHandler
     from .assistant_service import StudyService
     from .guide_service import AssistantGuidesHandler
@@ -393,6 +394,8 @@ def _load_jupyter_server_extension(serverapp):
     application.add_handlers(".*$", [(prefix + r"/notebook", NotebookSaveHandler)])
     assistant_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "studies")
     application.add_handlers(".*$", [(assistant_prefix, AssistantStudiesHandler)])
+    decision_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "decisions")
+    application.add_handlers(".*$", [(decision_prefix, AssistantDecisionHandler)])
     directory_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "directories")
     application.add_handlers(".*$", [(directory_prefix, AssistantDirectoriesHandler)])
     application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "selected-data"), AssistantSelectedDataHandler)])

@@ -40,6 +40,7 @@ export function validProject(index) {
   return Array.isArray(trials) && trials.every(trial =>
     strings(trial, ['id','label','saved','parameters','observation','path','sha256','spectrochempy']) &&
     /^[a-f0-9]{32}$/.test(trial.id) &&
+    (trial.diagnostics == null || typeof trial.diagnostics === 'string') &&
     (trial.cell == null || validCell(trial.cell)) &&
     (trial.cell_paths == null || (record(trial.cell_paths) &&
       Object.values(trial.cell_paths).every(path => Array.isArray(path) && path.length > 0 && path.every(validCell)))) &&

@@ -12,6 +12,8 @@ from jupyter_server.base.handlers import APIHandler
 from tornado import web
 
 from .desktop_examples import add_demo_material
+from .study_decisions import project_token
+from .study_decisions import save_decision
 from .study_files import KIND
 from .study_files import create_study_files
 from .study_files import study_documents
@@ -56,7 +58,7 @@ class StudyService:
             json.dumps(project, allow_nan=False)
         except (ValueError, RecursionError):
             project = {}  # Invalid and read-only, distinct from an absent project.
-        return {"folder": prefix, "study_id": record.get("id"), "project": project,
+        return {"folder": prefix, "study_id": record.get("id"), "project": project, "project_token": project_token(project),
                 "title": record["title"], "language": record.get("language", "en"),
                 "notebook": prefix + "/" + documents["notebook"], "notes": prefix + "/" + documents["notes"],
                 "data": prefix + "/data" if mode != "external-path" else None,
@@ -258,4 +260,17 @@ class AssistantSelectedDataHandler(APIHandler):
             result = await asyncio.to_thread(self.settings["scpy_study_service"].selected_data, self.get_json_body())
         except (OSError, ValueError, TypeError) as exc:
             raise web.HTTPError(400, f"Cannot use selected data: {exc}") from exc
+        self.finish(result)
+
+class AssistantDecisionHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="write", resource="contents")
+    async def post(self):
+        service = self.settings["scpy_study_service"]
+        try:
+            result = await asyncio.to_thread(save_decision, service._root(), self.get_json_body())
+        except ValueError as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        except (OSError, KeyError, TypeError, AttributeError) as exc:
+            raise web.HTTPError(400, "Check the study record and write permissions.") from exc
         self.finish(result)
