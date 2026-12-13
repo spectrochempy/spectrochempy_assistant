@@ -79,12 +79,27 @@ class DiagnosticTests(unittest.TestCase):
         result = model.result
         ns = {"result": result, "C": model.C}
         proposal, = diagnostic_candidates(ns)
+        self.assertEqual(proposal["metrics"]["n_components"]["value"], 2)
         for key in ("n_iter", "reconstruction_error", "converged", "returned_iteration"):
             if key in result.diagnostics:
                 self.assertEqual(proposal["metrics"][key]["value"], result.diagnostics[key])
         result.diagnostics["n_iter"] = 100
         with self.assertRaisesRegex(ValueError, "changed"):
             confirmed_diagnostics(ns, {"C": ns["C"]}, [proposal["token"]])
+
+    def test_component_count_describes_fit_after_configuration_changes(self):
+        for model, output in [
+            (self.scp.PCA(n_components=2).fit(self.x), "scores"),
+            (self.scp.PLSRegression(n_components=2).fit(self.x, self.y), "coef"),
+        ]:
+            with self.subTest(output=output):
+                data = getattr(model, output)
+                model.n_components = 3
+                ns = {"fit": model, "output": data}
+                proposal, = diagnostic_candidates(ns)
+                record, = confirmed_diagnostics(ns, {"output": data}, [proposal["token"]])
+                for match in (proposal, record):
+                    self.assertEqual(match["metrics"]["n_components"]["value"], 2)
 
     def test_pls_fit_has_no_prediction_error(self):
         model = self.scp.PLSRegression(n_components=2).fit(self.x, self.y)

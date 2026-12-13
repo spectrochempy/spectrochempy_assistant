@@ -60,7 +60,12 @@ def _analysis(value, scp):
         method = result.estimator
         if method not in _FITS:
             return None
-        fields = {"n_components": _metric(result.parameters.get("n_components"))}
+        # Configuration can change after fitting. Count the fitted columns.
+        role = {"PCA": "scores", "PLSRegression": "x_scores", "MCRALS": "C"}[method]
+        scores = result.outputs.get(role)
+        fields = {}
+        if isinstance(scores, scp.NDDataset) and len(scores.shape) == 2:
+            fields["n_components"] = _metric(scores.shape[1])
         for key in _FITS[method]:
             if key in result.diagnostics:
                 fields[key] = _metric(result.diagnostics[key])
