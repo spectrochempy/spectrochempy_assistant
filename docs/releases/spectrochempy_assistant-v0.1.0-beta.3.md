@@ -32,7 +32,7 @@ Release candidate for Desktop and the independent JupyterLab extension.
 The candidate targets Linux x64, Windows x64, macOS Apple Silicon and macOS
 Intel. The independent JupyterLab wheel has Python version `0.1.0b3`.
 The release collector records the source revision, installation-test evidence
-and SHA-256 checksums for all five artifacts. macOS packages use an ad hoc seal.
+for the four Desktop installers, and SHA-256 checksums for all five artifacts. macOS packages use an ad hoc seal.
 See [Desktop installation](../desktop-installers.md) and
 [independent extension installation](../extension.md).
 
