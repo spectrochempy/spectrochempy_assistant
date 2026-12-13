@@ -66,7 +66,7 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
       (before.hash && after.hash ? before.hash === after.hash :
         typeof before.last_modified === 'string' && before.last_modified === after.last_modified);
     const path = panel.context.path;
-    const check = () => saves.metadata(path);
+    const check = () => lab.serviceManager.contents.get(path, {content: false, hash: true});
     return saves.run(async save => {
       try {
         const disk = await check();
@@ -78,15 +78,19 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
         if (!sameVersion(base, disk)) {
           return result('disk_conflict');
         }
-        // The native save keeps edits arriving during writing dirty. The extra
-        // check protects its write even when native conflict handling permits it.
-        const verify = latest => !panel.isDisposed && panel.context.path === path && sameVersion(base, latest);
-        const write = (target, model) => lab.commands.execute(command, {
-          path: target, model, expected: {hash: disk.hash, hash_algorithm: disk.hash_algorithm},
-          studyId: args.studyId,
-        });
         if (!disk.hash || !disk.hash_algorithm) return result('save_unavailable');
-        return await saves.protect(path, verify, write, async () => {
+        const write = model => {
+          if (panel.isDisposed || panel.context.path !== path || current.revision !== args.expected_revision) {
+            const error = new Error('The live notebook changed before saving.');
+            error.name = 'ModalCancelError';
+            error.scpySaveStatus = 'revision_conflict';
+            throw error;
+          }
+          return lab.commands.execute(command, {
+            path, model, expected: {hash: disk.hash, hash_algorithm: disk.hash_algorithm}, studyId: args.studyId,
+          });
+        };
+        return await saves.protect(write, async () => {
           await save();
           if (panel.isDisposed) return result('unknown');
           return result('ok', {includes_unsaved_edits: includesUnsaved, dirty: panel.context.model.dirty});

@@ -328,7 +328,7 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           if (!widget?.context) return false;
           await widget.context.ready;
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
-          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)}, ${coordinateNotebookSaves.toString()}, lab.serviceManager?.contents);
+          const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)}, ${coordinateNotebookSaves.toString()});
           if (${agent} && !verified) return 'unverified-notebook';
         }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;

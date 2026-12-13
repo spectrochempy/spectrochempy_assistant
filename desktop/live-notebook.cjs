@@ -1,4 +1,7 @@
-function coordinateNotebookSaves(context, contents, managers = new WeakMap()) {
+function coordinateNotebookSaves(context) {
+  // JupyterLab 4.6 creates the snapshot and handles dirty-state transitions
+  // in Context._save, then delegates the actual contents write to _maybeSave.
+  if (typeof context._maybeSave !== 'function') return null;
   const save = context.save.bind(context);
   let pending;
   const run = operation => {
@@ -9,86 +12,29 @@ function coordinateNotebookSaves(context, contents, managers = new WeakMap()) {
     return next;
   };
   context.save = () => run(nativeSave => nativeSave());
-  if (!managers.has(contents)) {
-    const read = contents.get.bind(contents);
-    const write = contents.save.bind(contents);
-    const checks = new Map();
-    const conflict = () => {
-      const error = new Error('The saved notebook changed before writing.');
-      error.name = 'ModalCancelError';
-      return error;
-    };
-    managers.set(contents, {read, checks});
-    contents.get = async (path, options) => {
-      const check = checks.get(path);
-      if (!check || options?.content !== false || options?.hash !== true) return read(path, options);
-      if (check.written) return check.written;
-      let disk;
-      try {disk = await read(path, options);}
-      catch (error) {
-        if (error?.response?.status === 404) throw conflict();
-        throw error;
-      }
-      // A guarded save reports a conflict without offering a native Revert
-      // dialog that would discard the live document.
-      if (!check.verify(disk)) throw conflict();
-      return disk;
-    };
-    contents.save = (path, options) => {
-      const check = checks.get(path);
-      if (!check) return write(path, options);
-      const guarded = async () => {
-        let disk;
-        try {disk = await read(path, {content: false, hash: true});}
-        catch (error) {
-          if (error?.response?.status === 404) throw conflict();
-          throw error;
-        }
-        if (!check.verify(disk)) throw conflict();
-        const saved = await check.write(path, options);
-        check.written = saved;
-        return saved;
-      };
-      const next = check.pending ? check.pending.catch(() => {}).then(guarded) : guarded();
-      check.pending = next;
-      return next;
-    };
-  }
-  const {read, checks} = managers.get(contents);
   return {
     run,
-    metadata: path => read(path, {content: false, hash: true}),
     busy: () => Boolean(pending),
-    async protect(path, verify, writeGuarded, operation) {
-      if (checks.has(path)) return {status: 'document_busy'};
-      const check = {verify, write: writeGuarded};
-      const guardedPaths = new Set([path]);
-      const renamed = (_sender, next) => {
-        if (checks.has(next)) return;
-        checks.set(next, check);
-        guardedPaths.add(next);
-      };
-      checks.set(path, check);
-      context.pathChanged?.connect(renamed);
+    async protect(write, operation) {
+      // Only this context uses the guarded writer. Other contexts' Save As
+      // and the shared ContentsManager continue to use their native paths.
+      const nativeWrite = context._maybeSave;
+      context._maybeSave = write;
       try {return await operation();}
-      finally {
-        context.pathChanged?.disconnect(renamed);
-        for (const guardedPath of guardedPaths) checks.delete(guardedPath);
-      }
+      finally {context._maybeSave = nativeWrite;}
     },
   };
 }
 
-function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null, coordinate = null, contents = null) {
+function bindNotebook(widget, studyId, alreadyOpen, initialStudyId = null, coordinate = null) {
   if (!studyId) return true;
   const bindings = window.scpyDesktopNotebookStudies ??= new WeakMap();
   const previous = bindings.get(widget);
   if (previous !== undefined ? previous !== studyId : alreadyOpen && initialStudyId !== studyId) return false;
   bindings.set(widget, studyId);
-  if (coordinate && typeof widget.context.save === 'function' && typeof contents?.save === 'function') {
+  if (coordinate && typeof widget.context.save === 'function') {
     const contexts = window.scpyDesktopNotebookSaves ??= new WeakMap();
-    const managers = window.scpyDesktopContentsChecks ??= new WeakMap();
-    if (!contexts.has(widget.context)) contexts.set(widget.context, coordinate(widget.context, contents, managers));
+    if (!contexts.has(widget.context)) contexts.set(widget.context, coordinate(widget.context));
   }
   return true;
 }

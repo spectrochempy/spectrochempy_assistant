@@ -52,20 +52,39 @@ class ConditionalNotebookSave:
             if self.request.get() and path in uploads:
                 raise web.HTTPError(409, "A notebook file upload is still in progress")
 
+        def clear_uploads(path):
+            target = Path(manager._get_os_path(path)).resolve()
+            uploads.difference_update({item for item in uploads if item == target or target in item.parents})
+
+        def move_uploads(old_path, new_path):
+            source = Path(manager._get_os_path(old_path)).resolve()
+            target = Path(manager._get_os_path(new_path)).resolve()
+            moved = {target / item.relative_to(source) for item in uploads
+                     if item == source or source in item.parents}
+            clear_uploads(old_path)
+            clear_uploads(new_path)
+            uploads.update(moved)
+
         if inspect.iscoroutinefunction(write):
             lock = asyncio.Lock()
             owner = None
 
-            def serialize(operation):
+            def serialize(operation, after=None):
+                async def execute(*args, **kwargs):
+                    result = await operation(*args, **kwargs)
+                    if after:
+                        after(*args, **kwargs)
+                    return result
+
                 async def run(*args, **kwargs):
                     nonlocal owner
                     caller = asyncio.current_task()
                     if owner is caller:
-                        return await operation(*args, **kwargs)
+                        return await execute(*args, **kwargs)
                     async with lock:
                         owner = caller
                         try:
-                            return await operation(*args, **kwargs)
+                            return await execute(*args, **kwargs)
                         finally:
                             owner = None
                 return run
@@ -86,10 +105,13 @@ class ConditionalNotebookSave:
         else:
             lock = threading.RLock()
 
-            def serialize(operation):
+            def serialize(operation, after=None):
                 def run(*args, **kwargs):
                     with lock:
-                        return operation(*args, **kwargs)
+                        result = operation(*args, **kwargs)
+                        if after:
+                            after(*args, **kwargs)
+                        return result
                 return run
 
             def guarded(os_path, *args, **kwargs):
@@ -110,10 +132,12 @@ class ConditionalNotebookSave:
         # uploads through save(). Keep filesystem renames and deletions in the
         # same ordering, including when a whole study directory is moved.
         manager.save = serialize(save_path)
+        manager.rename_file = serialize(manager.rename_file, move_uploads)
+        manager.delete_file = serialize(manager.delete_file, clear_uploads)
         # Reads may recover a notebook from its temporary backup, and native
         # directory copies and checkpoints access files directly. Keep each
         # native operation whole, including its nested contents calls.
-        operations = ("get", "copy", "new", "new_untitled", "rename_file", "delete_file", "rename",
+        operations = ("get", "copy", "new", "new_untitled", "rename",
                       "delete", "update", "trust_notebook", "create_checkpoint", "restore_checkpoint",
                       "delete_checkpoint", "list_checkpoints")
         for operation in operations:

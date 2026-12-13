@@ -22,7 +22,8 @@ def study(tmp_path):
     record.write_text(json.dumps({"id": "trial", "notebook": path.name}), encoding="utf-8")
     initial = json.dumps(new_notebook(cells=[new_code_cell("initial")]))
     path.write_text(initial, encoding="utf-8")
-    manager = AsyncLargeFileManager(root_dir=str(tmp_path), notary=NotebookNotary(db_file=":memory:", data_dir=str(tmp_path)))
+    manager = AsyncLargeFileManager(root_dir=str(tmp_path), delete_to_trash=False,
+                                    notary=NotebookNotary(db_file=":memory:", data_dir=str(tmp_path)))
     return ConditionalStudySave(path, record, manager, initial)
 
 
@@ -175,3 +176,23 @@ def test_checkpoints_and_study_copies_wait_for_a_guarded_write(study, monkeypatc
         assert final["content"]["cells"][0]["source"] == ("initial" if operation == "restore" else "guarded draft")
 
     asyncio.run(both())
+
+
+@pytest.mark.parametrize("retire", ["rename", "delete"])
+def test_replacement_does_not_inherit_interrupted_upload(study, retire):
+    async def replace():
+        relative = study.path.relative_to(study.manager.root_dir).as_posix()
+        original = study.path.read_text()
+        await study.manager.save({"type": "file", "format": "text", "content": original, "chunk": 1}, relative)
+        if retire == "rename":
+            await study.manager.rename(relative, relative + ".partial")
+        else:
+            await study.manager.delete(relative)
+        fresh = relative + ".fresh"
+        await study.manager.save({"type": "file", "format": "text", "content": original}, fresh)
+        await study.manager.rename(fresh, relative)
+        model = {"type": "notebook", "content": new_notebook(cells=[new_code_cell("fresh draft")])}
+        await study.guard.save(study.path, model, study.initial_hash, "sha256", "trial")
+        assert "fresh draft" in study.path.read_text()
+
+    asyncio.run(replace())

@@ -30,17 +30,22 @@ function fixture() {
   const panel = {
     content: {model: {cells, sharedModel}, widgets: [widget]},
     sessionContext: {session: {kernel}},
-    context: {path: 'study.ipynb', model: {dirty: true}, get contentsModel() {return {hash: 'original', hash_algorithm: 'sha256'};},
-      save: async () => {
-        await lab.serviceManager.contents.get(panel.context.path, {content: false, hash: true});
-        await lab.serviceManager.contents.save(panel.context.path);
-        await lab.serviceManager.contents.get(panel.context.path, {content: false, hash: true});
-        panel.context.model.dirty = false;
-      }},
+    context: {path: 'study.ipynb', model: {dirty: true}, get contentsModel() {return {hash: 'original'};},
+      async save() {await this._maybeSave({type: 'notebook'}); this.model.dirty = false;},
+      async _maybeSave(options) {return lab.serviceManager.contents.save(this.path, options);}},
   };
-  const disk = {get: async () => ({hash: 'original', hash_algorithm: 'sha256'}), save: async () => ({hash: 'original', hash_algorithm: 'sha256'})};
-  const lab = {commands: {hasCommand: () => true, execute: (...args) => disk.save(...args)}, serviceManager: {contents: {get: (...args) => disk.get(...args), save: (...args) => disk.save(...args)}}};
-  const saves = coordinateNotebookSaves(panel.context, lab.serviceManager.contents);
+  const disk = {
+    get: async () => ({hash: 'original', hash_algorithm: 'sha256'}),
+    save: async () => ({hash: 'original', hash_algorithm: 'sha256'}),
+    guard: async () => {
+      const current = await disk.get();
+      if (current.hash !== 'original') throw Object.assign(new Error('Conflict'), {scpySaveStatus: 'disk_conflict'});
+      return disk.save();
+    },
+  };
+  const lab = {commands: {hasCommand: () => true, execute: (...args) => disk.guard(...args)},
+    serviceManager: {contents: {get: (...args) => disk.get(...args), save: (...args) => disk.save(...args)}}};
+  const saves = coordinateNotebookSaves(panel.context);
   const call = (action, args) => notebookActions(lab, panel, action, args, current, text => ({text}), saves);
   return {call, current, rows, cell, kernel, panel, lab, disk, changed, reply, executions: () => executions};
 }
@@ -128,7 +133,7 @@ test('a removed file is never recreated by the native save fallback', async () =
   const {call, panel, disk} = fixture();
   let requests = 0;
   disk.get = async () => {
-    if (++requests <= 2) return {hash: 'original', hash_algorithm: 'sha256'};
+    if (++requests === 1) return {hash: 'original', hash_algorithm: 'sha256'};
     throw Object.assign(new Error('Missing notebook'), {response: {status: 404}});
   };
   assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'disk_conflict');
@@ -153,4 +158,19 @@ test('renaming during the initial disk check cannot save the new path', async ()
   disk.save = () => assert.fail('the renamed notebook must not be written');
   assert.equal((await call('save_notebook', {expected_revision: 'initial'})).status, 'revision_conflict');
   assert.equal(panel.context.model.dirty, true);
+});
+
+test('a different context can complete Save As while the MCP operation rejects the replacement', async () => {
+  const {call, panel, disk, lab} = fixture();
+  let resolveGuard;
+  disk.guard = () => new Promise(resolve => {resolveGuard = resolve;});
+  let written;
+  disk.save = (_path, model) => {written = model;};
+  const guarded = call('save_notebook', {expected_revision: 'initial'});
+  await new Promise(resolve => setImmediate(resolve));
+  await lab.serviceManager.contents.save('study.ipynb', {source: 'native replacement'});
+  resolveGuard(Promise.reject(Object.assign(new Error('Conflict'), {scpySaveStatus: 'disk_conflict'})));
+  assert.equal((await guarded).status, 'disk_conflict');
+  assert.equal(panel.context.model.dirty, true);
+  assert.deepEqual(written, {source: 'native replacement'});
 });
