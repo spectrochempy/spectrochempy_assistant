@@ -5,7 +5,7 @@ import { IMainMenu } from '@jupyterlab/mainmenu';
 import { graphView } from './trial-graph';
 import { appendTrialNote, pathSummary, restoredSummary, trialNote } from './trial-notes';
 import { assignmentCandidate, projectAction, restoredInputs, validProject } from './study-project';
-import { ActiveGuides, blockKey, editSteps, inspectDatasets, StudyContextPersistence } from './active-context';
+import { ActiveGuides, blockKey, editSteps, workflowChoices, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -453,16 +453,7 @@ export const assistantPlugin = {
         list.setAttribute('role','group');
         list.setAttribute('aria-label', methodName(block));
         const source = guideInventory.find(item => item.id === block.id);
-        const named = Object.entries(targets).filter(([,target]) => target.guide === block.id);
-        const original = source?.steps.length === block.steps.length &&
-          block.steps.every((step,i) => step.enabled && step.text === source.steps[i]);
-        const numbered = block.target?.startsWith('step-') ||
-          (!block.target && Object.keys(block.progress || {}).some(key => key.startsWith('step-')));
-        const choices = original && named.length && !numbered ? named :
-          block.steps.flatMap((step,i) => step.enabled ? [[`step-${i}`, {label:step.text}]] : []);
-        if (targets[block.target] && !choices.some(([key]) => key === block.target)) {
-          choices.push([block.target, targets[block.target]]);
-        }
+        const {original,choices} = workflowChoices(block,source,targets);
         const history = trials.filter(t => t.workflow?.id === block.id &&
           (t.workflow.instance || null) === (block.instance || null)).reverse();
         const choose = key => {

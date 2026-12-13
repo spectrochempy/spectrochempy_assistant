@@ -83,3 +83,14 @@ test('journal preserves each revision once and graph uses only the latest select
   index.trials[0].outputs={changed:'new'};
   assert.ok(!validDecisions(index));
 });
+
+test('the same position in two custom methods can describe different work',()=>{
+  const index=study();
+  for (const [i,t] of index.trials.entries()) {
+    t.workflow={id:'custom',title:'Custom',target:'step-0',step:['Plot baseline','Normalize'][i]};
+    t.restored_inputs={Y:{X:'data'}};
+  }
+  assert.ok(compareTrials(index,...index.trials).warnings.some(w=>w.includes('Different workflow steps')));
+  index.trials[1].workflow.step='Plot baseline';
+  assert.deepEqual(compareTrials(index,...index.trials).warnings,[]);
+});

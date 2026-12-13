@@ -12,7 +12,8 @@ export function compareTrials(index, left, right) {
   }
   if (pair.some(t => keys(t).some(key => !restored(t,key)))) warnings.push('Some inputs are manually declared.');
   if (pair.some(t => !t.workflow)) warnings.push('Workflow context is incomplete.');
-  else if (left.workflow.id !== right.workflow.id || left.workflow.target !== right.workflow.target) {
+  else if (left.workflow.id !== right.workflow.id || left.workflow.target !== right.workflow.target ||
+           left.workflow.step !== right.workflow.step) {
     warnings.push('Different workflow steps. Check that the results answer the same question.');
   }
   if (left.spectrochempy !== right.spectrochempy) warnings.push('SpectroChemPy versions differ.');

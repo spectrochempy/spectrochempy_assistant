@@ -61,6 +61,23 @@ export async function inspectDatasets(widget, source = null, project = null) {
 
 export const blockKey = guide => guide.instance || guide.id;
 
+export function workflowChoices(block, source, targets) {
+  const named = Object.entries(targets).filter(([,target]) => target.guide === block.id);
+  const original = source?.steps.length === block.steps.length &&
+    block.steps.every((step,i) => step.enabled && step.text === source.steps[i]);
+  const numbered = block.target?.startsWith('step-') ||
+    Object.keys(block.progress || {}).some(key => key.startsWith('step-'));
+  if (original && named.length && !numbered) return {original, choices:named};
+
+  const choices = block.steps.flatMap((step,i) => step.enabled ? [[`step-${i}`, {label:step.text}]] : []);
+  // NMR shortcuts are independent of the editable instructions. Keep each
+  // marked shortcut reachable until the researcher clears its status.
+  for (const [key, target] of named) {
+    if (key === block.target || block.progress?.[key]) choices.push([key,target]);
+  }
+  return {original,choices};
+}
+
 // A numbered focus refers to an editable step. Follow the same object on reorder.
 export function editSteps(guide, edit) {
   const index = guide.target?.match(/^step-(\d+)$/)?.[1];
