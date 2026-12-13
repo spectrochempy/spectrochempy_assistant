@@ -12,7 +12,7 @@ from jupyter_server.auth.decorator import ws_authenticated
 from jupyter_server.base.handlers import JupyterHandler
 from jupyter_server.base.websocket import WebSocketMixin
 from tornado import web
-from tornado.websocket import WebSocketHandler
+from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
 from .external_agent import StudyContext
 
@@ -78,12 +78,12 @@ class NotebookRelay:
         try:
             await peer.write_message({"id": identifier, "request": request})
             result = await asyncio.wait_for(future, timeout=100)
-            if (self.browsers.get(peer) != (binding.identity, notebook, grant["token"])
+            if (self.matching(binding, notebook, grant) != [peer]
                     or binding.notebook_target()["notebook"] != notebook
                     or self.read_grant().get("token") != grant["token"]):
                 return {"status": "unavailable"}
             return result
-        except (OSError, ValueError, TimeoutError):
+        except (OSError, ValueError, TimeoutError, WebSocketClosedError):
             return {"status": "unknown"}
         finally:
             self.pending.pop(identifier, None)

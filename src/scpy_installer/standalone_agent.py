@@ -114,8 +114,6 @@ class ProjectAgent:
             query = query.strip()
             if selector == "id":
                 matches = [item for item in studies if query == item["study_id"]]
-                if not matches:
-                    matches = [item for item in studies if query == item["name"]]
             else:
                 matches = [item for item in studies if
                            (selector == "auto" and query in (item["study_id"], item["name"]))
