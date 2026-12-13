@@ -41,13 +41,6 @@ sources, while private runtimes and launchers are platform-specific. CI does not
 provide code signing, notarization, release upload or RTD publication. Do not
 infer scientific correctness from a GUI smoke test.
 
-On Windows, npm agent commands also receive private Python console entry points
-so ACP can find native executables by name. These dispatch to the private
-Node/Python programs, retain literal arguments, and are refreshed or removed
-during connector maintenance. Existing batch entry points use an explicit
-command interpreter for local checks and sign-in. Native regressions exercise
-these production paths without contacting an AI provider.
-
 ## Bundled user help
 
 `docs/usage.md` is the shared source for the Sphinx user guide and the Help entry

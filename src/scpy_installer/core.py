@@ -305,7 +305,10 @@ class DesktopCompatibilityError(ValueError):
     """An actionable Desktop compatibility issue safe to display in Home."""
 
 
-LEGACY_CHAT_LAUNCHER = "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8"
+LEGACY_LAUNCHERS = {
+    "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8": "start.py.before-chat-removal",
+    "cdfed7604b395a1d27611f753710ddcb48f7c05793d9a02f7c4be922061e39ed": "start.py.before-desktop",
+}
 
 
 def ensure_desktop_launcher(root):
@@ -322,11 +325,7 @@ def ensure_desktop_launcher(root):
         return
     legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
-    previous = {
-        LEGACY_CHAT_LAUNCHER: "start.py.before-chat-removal",
-        "cdfed7604b395a1d27611f753710ddcb48f7c05793d9a02f7c4be922061e39ed": "start.py.before-desktop",
-    }
-    backup_name = previous.get(hashlib.sha256(normalized).hexdigest())
+    backup_name = LEGACY_LAUNCHERS.get(hashlib.sha256(normalized).hexdigest())
     if normalized == legacy:
         backup_name = "start.py.before-desktop"
     if not backup_name:
@@ -358,7 +357,7 @@ def launch(root, *, no_browser=False, port=None, desktop=False):
     if desktop or (
         not launcher.is_symlink()
         and launcher.is_file()
-        and hashlib.sha256(launcher.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == LEGACY_CHAT_LAUNCHER
+        and hashlib.sha256(launcher.read_bytes().replace(b"\r\n", b"\n")).hexdigest() in LEGACY_LAUNCHERS
     ):
         ensure_desktop_launcher(root)
     ensure_save_bridge(root)

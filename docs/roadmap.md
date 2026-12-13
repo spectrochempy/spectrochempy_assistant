@@ -17,13 +17,13 @@ x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
 publication status, exact assets, source revision and platform checks. The
 extension and scientific guides remain experimental.
 
-The preview embeds JupyterLab and provides studies, native study chats,
+The beta 1 preview embedded JupyterLab and provided studies, native study chats,
 workspace/software settings, optional AI connectors, scientific plugins,
 preferences and software restore points. The existing Assistant extension
 provides data access and editable workflow guides. Opening a study does not
 execute its notebook or send an AI message.
 
-This release brings together:
+That preview brought together:
 
 - Redesigned Desktop Home and integrated workspace settings, with System,
   Light and Dark themes, recent studies and software/connector management.

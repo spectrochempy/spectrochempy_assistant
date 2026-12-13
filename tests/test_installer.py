@@ -275,3 +275,25 @@ def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_pat
     assert page["disabledExtensions"]["jupyterlab-chat-extension"] is True
     assert "other-extension" not in page["disabledExtensions"]
     assert original.read_bytes() == b'{"disabledExtensions":{"other-extension":true}}'
+
+
+@pytest.mark.parametrize("backup_name", ["start.py.before-desktop", "start.py.before-chat-removal"])
+def test_cli_migrates_each_supported_launcher(tmp_path, monkeypatch, backup_name):
+    import hashlib
+
+    from scpy_installer import core
+
+    original = b"# known legacy launcher\n"
+    launcher = tmp_path / "start.py"
+    launcher.write_bytes(original)
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / "logs").mkdir()
+    monkeypatch.setitem(core.LEGACY_LAUNCHERS, hashlib.sha256(original).hexdigest(), backup_name)
+    monkeypatch.setattr(core, "ensure_save_bridge", lambda _root: None)
+
+    def start(args, **_kwargs):
+        assert Path(args[1]).read_bytes() == Path(core.__file__).with_name("launcher.py").read_bytes()
+        assert (tmp_path / backup_name).read_bytes() == original
+
+    monkeypatch.setattr(core.subprocess, "Popen", start)
+    core.launch(tmp_path, no_browser=True)

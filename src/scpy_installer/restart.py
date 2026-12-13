@@ -109,7 +109,7 @@ def save_before_restart(servers, *, emit=print, save=True):
                 raise RuntimeError("JupyterLab uses password authentication. Save your work and shut it down manually before changing configuration.")
             capabilities = _bridge_request(server, "capabilities")
             if capabilities.get("protocol", 0) < 7 or not capabilities.get("guarded_stop") or not capabilities.get("browser_detach") or not capabilities.get("dirty_only") or not capabilities.get("protect_study_data"):
-                raise RuntimeError("Save and reopen JupyterLab with the updated installer once to protect linked study data and reconnect chats safely")
+                raise RuntimeError("Save and reopen JupyterLab with the updated installer once to protect linked study data and reconnect notebooks safely")
             with urllib.request.urlopen(urllib.request.Request(  # noqa: S310
                 f"http://127.0.0.1:{server['port']}/api/kernels", headers={"Authorization": "token " + server["token"]}
             ), timeout=2) as response:  # noqa: S310
@@ -121,7 +121,7 @@ def save_before_restart(servers, *, emit=print, save=True):
                 raise RuntimeError("JupyterLab did not confirm that all documents were saved")
             receipts.append((server, result["ticket"], result.get("clients", 0), bool(capabilities.get("desktop"))))
         for server, ticket, _, _ in receipts:
-            emit("Preparing browser tabs to reconnect without reusing old chat state...")
+            emit("Preparing browser tabs to reconnect after restart...")
             _bridge_request(server, "commit", {"ticket": ticket})
         return {server["port"]: {"clients": count, "ticket": ticket, **({"desktop": True} if desktop else {})} for server, ticket, count, desktop in receipts}
     except Exception as exc:
