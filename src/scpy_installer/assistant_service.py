@@ -50,7 +50,8 @@ class StudyService:
         documents = study_documents(folder, record)
         prefix = folder.relative_to(self.workspace).as_posix()
         mode = record.get("data_mode")
-        return {"folder": prefix, "title": record["title"], "language": record.get("language", "en"),
+        return {"folder": prefix, "study_id": record.get("id"), "project": record.get("project"),
+                "title": record["title"], "language": record.get("language", "en"),
                 "notebook": prefix + "/" + documents["notebook"], "notes": prefix + "/" + documents["notes"],
                 "data": prefix + "/data" if mode != "external-path" else None,
                 "data_mode": mode, "data_available": (folder / "data").is_dir() if mode != "external-path" else None}

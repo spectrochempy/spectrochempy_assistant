@@ -89,8 +89,8 @@ and password-authenticated servers require their own checks.
 
 The current catalogue contains 24 editable General, NMR and IRIS guides. Source
 checks and availability do not make all of them scientifically qualified.
-Existing editable steps, active-guide context and study adaptations provide a
-basis for a smaller initial user experience; this simplification is planned.
+The sidebar combines ordered methods and custom steps in one workflow. The methods come
+from the experimental catalogue. Its scientific qualification remains open.
 
 - Keep free-form requests available without requiring a guide choice.
 - Offer a small set of tested workflows prominently and make other guides

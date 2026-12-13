@@ -2,10 +2,10 @@
 
 In JupyterLab, open **SpectroChemPy Assistant** from the left sidebar. Choose
 an existing study to reveal its notebook. **Study notes** opens its separate
-context and history; **Browse data** reveals the data folder. **Guides & examples**
-and **Change guide…** keep reference material and occasional actions available without
-crowding the notebook. The command palette offers **New SpectroChemPy study**
-in browser-only Lab; **Change guide… → More…** also retains study tools.
+context and history; **Browse data** reveals the data folder. Use **+ Add method…**
+under **Workflow** to combine methods and custom steps. Expand a method to
+select the step you want to focus on. **Study tools** groups occasional actions below the notes.
+The command palette offers **New SpectroChemPy study** in browser-only Lab.
 
 In Assistant Desktop, **Home** returns directly to the existing welcome screen,
 retaining the Lab view and its open documents. It does not open a second Home tab
@@ -26,7 +26,7 @@ Each study lives below `workspace/studies/<name>/`:
 | --- | --- |
 | `<name>.ipynb` | Minimal notebook with a title and SpectroChemPy import, e.g. `nmr2.ipynb` |
 | `<name>-study.md` | Context, choices, limitations and history, e.g. `nmr2-study.md` |
-| `study.json` | Study identity and language |
+| `study.json` | Study identity, language and optional native project index |
 | `config.local.json` | Machine-specific external data location; ignored by Git |
 | `assistant-context.local.json` | Automatically saved active guides, edited steps and selected source |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
@@ -45,10 +45,57 @@ The notebook stays concise while the study notes retain the detailed reasoning a
 history. Record important changes there; this is not an automatic transcript of
 all AI conversations. The starter is a scaffold, not an already completed analysis.
 
+## Reopen saved datasets
+
+The **Workflow** view organizes intended steps. The **Project** view lists
+snapshots explicitly saved from the study notebook. Select multiple datasets or
+enter a group name to store them in a native subproject. Groups have distinct
+keys even when their labels match. For example, access the first group's
+concentrations with `project["run_001/C"]` and its label with
+`project["run_001"].meta.label`. A single unnamed dataset keeps a flat key.
+If a selected variable has been replaced, the entire save is rejected.
+
+Each save adds independent copies to a new cumulative `results/project-<revision>.pscp` file. The previous
+file remains available. The project index in `study.json` identifies the latest
+revision, its SHA-256 digest and dataset keys. Repeated saves of the same
+variable get different keys. Keep the index and referenced file together.
+
+**Load** checks the archive and dataset fingerprints, then creates a new
+variable. It never replaces an existing variable. A missing or changed file
+blocks loading and appending. Recover the matching revision before retrying.
+Notes and notebooks remain accessible. The checks detect accidental changes
+and cannot authenticate a study supplied by someone else.
+
+To open a trusted revision independently, use `scp.Project.load(path)` with
+the file path shown in the panel. Retrieve a dataset by its displayed key,
+for example `project["v001_X"]`. The archive contains datasets. Fitted models,
+figures, the workflow and the journal stay outside it. Record the producing
+cells, source and processing decisions in the notebook and study notes.
+
+For timezone-aware acquisition labels, the snapshot stores the timestamp in
+UTC and the study index keeps its original numeric offset. **Load** restores
+the offset. When reading the native file alone, an affected SpectroChemPy
+version may display those UTC dates without a timezone marker.
+
+## Record a trial
+
+When saving, **Record a trial** links a snapshot to the selected workflow
+method and step, if any. Select only project inputs actually used. The declared
+inputs, parameters and observations are stored in `study.json`, along with the
+dataset fingerprints, original project path and revision, time of saving and
+SpectroChemPy version. Review this file before sharing it. These records
+describe a save and the researcher's declarations. They do not reconstruct
+which cells ran or verify the scientific interpretation.
+
+Open **View trial…** in **Project** to review the saved record even if the
+method has since been removed. The captured step text stays with the trial.
+**Add to study notes** appends to the current editor buffer without requesting
+a file save. The trial marker in Markdown prevents a second insertion while
+it remains in the notes. Later edits to the notes leave the snapshot intact.
+
 ## Share the study context
 
-Use **Copy study context** in the command palette or under **Change guide… →
-More…**. It copies links to the study notebook and notes, the study language,
+Use **Copy study context** in the command palette or under **Study tools**. It copies links to the study notebook and notes, the study language,
 the saved source, and the active guides and steps. For a selected Bruker
 acquisition with the NMR plugin available, it also identifies the acquisition
 target. Copying sends nothing to an agent. In Desktop an external MCP client
@@ -106,7 +153,7 @@ external folder without a study link, the assistant can inspect the internal
 mapping and use an explicit accessible path. The notebook does not need JSON
 parsing boilerplate. Run its kernel from the study folder.
 
-Use **Change…** next to the dataset in **Active context & steps** to choose an
+Use **Change…** next to the dataset under **Active context** to choose an
 object already loaded in the kernel. Existing notebooks and their cells remain
 available under their original names.
 

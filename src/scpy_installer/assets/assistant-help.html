@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="856857c5f2c374d3ab0b402696b880cdf4dd84542e2cfa7d2de4ec74980f9313">
+<meta name="scpy-help-source-sha256" content="00c1fcbaba05e695951287bea32343be4344f2cebf97eaa0549e2937878079a0">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -70,18 +70,36 @@ network location or link before asking for analysis.</p>
 new kernels. Existing studies retain their paths and running kernels retain
 their current preferences.</p>
 <h2>Use guides</h2>
-<p>Expand <strong>Guides &amp; examples</strong> to see the study&#39;s active guides and enabled steps.
-Choose <strong>Change guide…</strong> to open the catalogue and its workspace prerequisite
-checks. <strong>Use as context</strong> activates a guide in the study context.
-<strong>Open guide</strong> reads the reference; <strong>Adapt in study</strong> creates or reopens an
-editable study copy. Catalogue updates do not overwrite that adaptation.</p>
-<p>In this dialog, <strong>Active context &amp; steps</strong> lets you edit, reorder, disable or
-remove treatment steps. <strong>Change…</strong> selects a dataset already loaded in the
-notebook kernel when you need an explicit override. Normally matching datasets
-are identified automatically when context is collected.</p>
+<p>Under <strong>Workflow</strong>, choose <strong>+ Add method…</strong>, select a method and click
+<strong>Add to workflow</strong>. For example, add <strong>PCA</strong>, then <strong>PLS</strong>. You can repeat a
+method with independent steps or choose <strong>Custom step…</strong> to describe your own
+operation. A study can contain up to eight methods. The workflow is optional.</p>
+<p>Expand a method and select a step to focus on it. Selecting a step runs no
+cells and leaves completion open. <strong>Clear focus</strong> keeps your edits.
+<strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
+or add steps. <strong>Open guide</strong> displays the reference. <strong>Adapt in study</strong> opens
+a study copy shared by occurrences of that method. <strong>Change…</strong> under <strong>Active context</strong> selects a dataset already loaded in the kernel.</p>
 <p>Guide choices, edited steps and the selected source are saved with the study.
 A guide being available, or its sources having been checked, is not scientific
 validation. Review the method and results for your experiment.</p>
+<h2>Keep datasets between sessions</h2>
+<p>Open <strong>Project → + Save datasets…</strong> and select one or more live datasets.
+For example, select the concentrations and spectra together and name the group
+<strong>MCR-ALS · 3 components</strong>. <strong>Save copies</strong> writes one complete project revision
+under <code>results/</code>. Earlier revisions remain on disk. Large projects can consume
+substantial storage and memory. Saving a dataset leaves the notebook unchanged.</p>
+<p>After reopening the study, <strong>Load</strong> verifies the saved file and creates a fresh
+variable in the notebook kernel. The panel reports its name. Check the source
+and processing before using it. A saved focus records the selected step at save
+time. It does not establish which calculation produced the data.</p>
+<p>Use an idle kernel with SpectroChemPy and the Assistant bridge installed in the
+same environment. The project is optional. Only load studies you trust.</p>
+<p>Select <strong>Record a trial</strong> to keep a record of this save. You can identify
+previously saved inputs, describe the parameters and record an observation.
+These declarations are stored in the study&#39;s <code>study.json</code>. To review an entry,
+choose <strong>View trial…</strong> under <strong>Project</strong> or the trial name under its workflow
+method. <strong>Add to study notes</strong> appends the reviewed entry in the live editor.
+JupyterLab autosave applies.</p>
 <h2>Use an external agent</h2>
 <p>In Desktop, open <strong>Settings → External agents</strong> to copy the local MCP
 configuration. Add it to the agent you use and ask that client to open a study.
