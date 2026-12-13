@@ -13,7 +13,13 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
     if (checking) {await checking;return snapshot(root);}
     checking = Promise.allSettled([
       latestOnly ? undefined : application.check(preferences().prereleases),
-      root ? workspaceCheck(root,latestOnly).then(result=>{if (!latestOnly || result.components) workspaces.set(root,{...result,checked:new Date().toISOString()});}).catch(error=>{workspaces.set(root,{components:[],error:error.message,checked:new Date().toISOString()});}) : Promise.resolve(),
+      root ? workspaceCheck(root,latestOnly).then(result=>{
+        if (latestOnly && !result.components) {
+          workspaces.set(root,{...workspaces.get(root),deferred:true,message:result.message});
+        } else {
+          workspaces.set(root,{...result,checked:new Date().toISOString()});
+        }
+      }).catch(error=>{workspaces.set(root,{components:[],error:error.message,checked:new Date().toISOString()});}) : Promise.resolve(),
     ]);
     try {await checking;} finally {checking=undefined;}
     return snapshot(root);

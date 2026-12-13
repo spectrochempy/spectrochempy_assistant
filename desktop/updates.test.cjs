@@ -41,3 +41,21 @@ test('a separate Latest preference only schedules one workspace lookup when noti
  await f.tick(f.timers.at(-1));await f.tick(f.polls[0]);
  assert.deepEqual(f.calls.filter(Boolean),['latest']);
 });
+test('a running study defers Latest once and leaves the update page idle',async()=>{
+ const f=await fixture(false);
+ let probes=0;
+ const message='Latest updates deferred while JupyterLab is running.';
+ const service=require('./update-center.cjs').updateCenter({
+   application:{snapshot:()=>({})},preferences:()=>({automatic:false}),
+   workspaceCheck:async()=>{probes++;return {message};}
+ });
+ f.context.window.assistant.updateStatus=mode=>service.execute(mode || 'snapshot',{},'/sample');
+ f.context.window.setUpdateWorkspace('/sample',true);
+ await f.tick(f.timers.at(-1));
+ assert.equal(f.nodes.get('updates-checked').textContent,'Not checked yet');
+ await f.tick(f.polls[0]);
+ await f.tick(f.polls[0]);
+ assert.equal(probes,1);
+ assert.equal(f.nodes.get('workspace-update-status').textContent,message);
+ assert.equal(f.nodes.get('updates-check').disabled,false);
+});

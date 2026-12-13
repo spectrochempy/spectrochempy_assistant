@@ -34,7 +34,7 @@
     u('application-update-status').textContent = app.error || app.unsupported || (app.downloaded && app.appImage ? 'AppImage verified. Show the file to keep it in a permanent folder.' : app.downloaded ? 'Download verified. Ready to open the system installer on request.' : app.available ? 'A new application version is available.' : app.checked ? 'No newer published application version found for the selected channel.' : 'Check GitHub for a published release. Private releases require an existing GitHub CLI sign-in.');
     u('workspace-update-root').textContent = root || 'Choose a workspace to check its software. Application updates remain available without one.';
     const ws=state.workspace;
-    u('workspace-update-status').textContent = ws?.error || (ws?.checked ? 'Last check: '+new Date(ws.checked).toLocaleString() : root ? 'Not checked yet' : '');
+    u('workspace-update-status').textContent = ws?.message || ws?.error || (ws?.checked ? 'Last check: '+new Date(ws.checked).toLocaleString() : root ? 'Not checked yet' : '');
     const old = new Set(selected()); choices.clear(); u('workspace-update-list').replaceChildren();
     for (const row of ws?.components || []) {
       const label=document.createElement('label'); label.className='check';
@@ -81,9 +81,9 @@
         checking = true;
         try {
           const result = await window.assistant.updateStatus('latest');
-          if (result.root === selected && result.workspace?.checked) latestChecked.add(selected);
+          if (result.root === selected && (result.workspace?.checked || result.workspace?.deferred)) latestChecked.add(selected);
           render(result);
-        } finally {checking=false;controls();}
+        } finally {checking=false;if(state)render(state);else controls();}
         return;
       }
       if (Date.now()-(lastChecks.get(value.root)||0)<period) return;
