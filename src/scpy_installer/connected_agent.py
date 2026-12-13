@@ -158,15 +158,16 @@ def serve_connection(assistant, *, desktop=True, live=True):
         """
         return assistant.request("read_study_notes", handle=study_handle, offset=offset)
 
-    @desktop_tool()
+    @server.tool()
     def propose_study_note(
         study_handle: str, expected_notes_revision: str, text: str,
         reference_kind: Literal["step", "cell", "result"], reference: str,
     ) -> dict:
         """Show a dated agent suggestion linked to one study step, cell or result.
 
-        The researcher can copy the entry for editing in the notes. This tool
-        does not alter study files. Obtain expected_notes_revision from read_study_notes.
+        Desktop offers a local confirmation to copy the entry. The independent
+        extension returns a Markdown preview for the researcher to review.
+        This tool does not alter study files. Obtain expected_notes_revision from read_study_notes.
         """
         return assistant.request("propose_study_note", handle=study_handle, expected_notes_revision=expected_notes_revision,
                                  text=text, reference_kind=reference_kind, reference=reference)

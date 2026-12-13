@@ -116,7 +116,9 @@ and whether a notebook for a specific study handle is shared.
 For live notebooks, open the project's `workspace` directory in local
 JupyterLab. The agent can
 list studies, select one by ID, inspect the saved context and notes, or preview
-a revised workflow. To expose the live notebook, select it in JupyterLab and
+a revised workflow. `propose_study_note` returns a dated, attributed Markdown
+preview against the saved notes revision. The researcher can review and add
+it to the notes. To expose the live notebook, select it in JupyterLab and
 run **Share this study notebook with the local agent** from the command palette.
 The agent continues to target that document when you change tabs. Use **Stop
 sharing this notebook with the local agent** to detach the document. Closing

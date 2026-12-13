@@ -135,6 +135,10 @@ class ProjectAgent:
             return {**binding.snapshot(), "study_handle": handle}
         if action == "read_study_notes":
             return {**binding.read_notes(request.get("offset", 0)), "study_handle": handle}
+        if action == "propose_study_note":
+            proposal = binding.preview_note(request.get("expected_notes_revision"), request.get("text"),
+                                            request.get("reference_kind"), request.get("reference"))
+            return {**proposal, "study": binding.study, "study_handle": handle}
         if action == "preview_study_workflow":
             return {**binding.preview_workflow(request.get("expected_context_revision"), request.get("guides")),
                     "study_handle": handle}
@@ -164,7 +168,8 @@ class ProjectAgent:
             raise ValueError(f"This operation requires explicit {right} permission for the project.")
         if not self.notebook_relay:
             return {"status": "live_notebook_unavailable"}
-        return await self.notebook_relay.request(binding, notebook, request, grant)
+        result = await self.notebook_relay.request(binding, notebook, request, grant)
+        return {**result, "study": binding.study, "study_handle": request["handle"], "notebook": notebook}
 
 
 class LocalAgentHandler(web.RequestHandler):

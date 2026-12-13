@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .active_context import ActiveContextService, encode_saved_context
@@ -96,6 +97,19 @@ class StudyContext:
         return {**target, "text": text[offset:end], "offset": offset,
                 "next_offset": end if end < len(text) else None,
                 "notes_revision": hashlib.sha256(content).hexdigest()}
+
+    def preview_note(self, expected, text, kind, reference):
+        """Prepare an attributed note entry without copying or changing any file."""
+        if (not isinstance(text, str) or not text.strip() or len(text) > 2000
+                or kind not in ("step", "cell", "result") or not isinstance(reference, str)
+                or not reference.strip() or len(reference) > 255 or "\n" in reference or "\r" in reference):
+            raise ValueError("Provide a short note and one step, cell, or result reference.")
+        notes = self.read_notes(0)
+        if expected != notes["notes_revision"]:
+            return {"status": "revision_conflict"}
+        date = datetime.now(UTC).isoformat(timespec="seconds")
+        entry = f"### {date} · Agent suggestion\n\n- Reference ({kind}): {reference.strip()}\n\n{text.strip()}"
+        return {"status": "preview", "notes": notes["notes"], "notes_revision": expected, "entry": entry}
 
     def snapshot(self):
         target = self.notebook_target()

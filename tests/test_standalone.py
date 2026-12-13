@@ -249,3 +249,54 @@ def test_standalone_exact_id_wins_over_another_study_folder_alias(tmp_path):
     (workspace / first["folder"]).rename(tmp_path / "archived-first")
     with pytest.raises(ValueError, match="exact study ID"):
         relay.dispatch_saved({"action": "open_study", "study": identity, "selector": "id"}, {})
+
+
+def test_standalone_note_proposal_preserves_existing_notes(tmp_path):
+    from scpy_installer.external_agent import StudyContext
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "First"})
+    context = StudyContext(workspace, study["folder"])
+    relay = ProjectAgent(workspace.parent, workspace.parent / "config")
+    item = relay.dispatch_saved({"action": "open_study", "study": context.identity, "selector": "id"}, {})
+    notes = context.read_notes(0)
+    request = {"action": "propose_study_note", "handle": item["study_handle"],
+               "expected_notes_revision": notes["notes_revision"], "text": "Inspect the baseline.",
+               "reference_kind": "step", "reference": "PCA"}
+    proposal = relay.dispatch_saved(request, {})
+    assert proposal["study"] == study["folder"]
+    assert "Agent suggestion" in proposal["entry"] and "Reference (step): PCA" in proposal["entry"]
+    assert context.read_notes(0) == notes
+    assert relay.dispatch_saved({**request, "expected_notes_revision": "stale"}, {})["status"] == "revision_conflict"
+
+
+@pytest.mark.parametrize("action,right", [("insert_cell", "edit"), ("update_cell", "edit"), ("execute_cell", "execute")])
+def test_browser_precommit_checks_unchanged_grant_and_unique_share(tmp_path, action, right):
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay, NotebookRelaySocket
+
+    grant = {"token": "initial", right: True}
+    relay = NotebookRelay(tmp_path, lambda: grant)
+    notebook = "studies/first/first.ipynb"
+    binding = SimpleNamespace(identity="first", notebook_target=lambda: {"notebook": notebook})
+    answers = []
+
+    class Peer:
+        settings = {"scpy_notebook_relay": relay}
+        write_message = staticmethod(answers.append)
+
+    peer = Peer()
+    target = (binding.identity, notebook, "initial")
+    relay.browsers[peer] = target
+    future = SimpleNamespace(done=lambda: False)
+    relay.pending["call"] = (peer, future, "initial", action, binding, notebook)
+    authorize = json.dumps({"id": "call", "authorize": True})
+    NotebookRelaySocket.on_message(peer, authorize)
+    duplicate = object()
+    relay.browsers[duplicate] = target
+    NotebookRelaySocket.on_message(peer, authorize)
+    relay.browsers.pop(duplicate)
+    grant["token"] = "renewed"
+    NotebookRelaySocket.on_message(peer, authorize)
+    assert [item["allow"] for item in answers] == [True, False, False]

@@ -150,6 +150,9 @@ export function registerAgentNotebook(app, settings, palette) {
               if (!await authorize()) return send({status:'cancelled'});
               args.confirm = true;
             }
+            if (['insert_cell', 'update_cell', 'execute_cell'].includes(action) && !await authorize()) {
+              return send({status:'cancelled'});
+            }
             send(await run(0, null, operate));
           } catch {
             send({status:'invalid_operation'});

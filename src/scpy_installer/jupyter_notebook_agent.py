@@ -122,10 +122,13 @@ class NotebookRelaySocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
             request = relay.pending.get(response.get("id"))
             if not request or request[0] is not self or request[1].done():
                 return
-            if response.get("authorize") is True and request[3] in ("delete_cell", "save_notebook"):
+            if response.get("authorize") is True:
+                rights = {"insert_cell": "edit", "update_cell": "edit", "delete_cell": "edit",
+                          "save_notebook": "edit", "execute_cell": "execute"}
                 try:
                     grant = relay.read_grant()
-                    allowed = (grant.get("token") == request[2] and grant.get("edit") is True
+                    allowed = (request[3] in rights and grant.get("token") == request[2]
+                               and grant.get(rights[request[3]]) is True
                                and request[4].notebook_target()["notebook"] == request[5]
                                and relay.matching(request[4], request[5], grant) == [self])
                 except (OSError, ValueError):
