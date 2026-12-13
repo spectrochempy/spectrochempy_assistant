@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       release-candidate:
-        description: Build, test and collect all four installers for a release or prerelease
+        description: Build, test and collect all five installers for a release or prerelease
         type: boolean
         default: false
 permissions:
@@ -16,13 +16,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.release-candidate && '["ubuntu-24.04","windows-2022","macos-15","macos-15-intel"]' || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON(inputs.release-candidate && '["ubuntu-24.04","ubuntu-22.04","windows-2022","macos-15","macos-15-intel"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
     env:
+      IMAGE_FLAG: ${{ matrix.os == 'ubuntu-22.04' && '--appimage' || '' }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -41,17 +42,31 @@ jobs:
           PYTHON
       - name: Linux native prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2t64
+        run: |
+          sudo apt-get update
+          if [[ -n "$IMAGE_FLAG" ]]; then
+            sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2 libfuse2
+          else
+            sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2t64
+          fi
       - name: Install controller build dependencies
         run: python -m pip install -e '.[test,build]'
       - name: Prepare pinned LabView and Electron
         run: python scripts/desktop.py prepare --upstream "$RUNNER_TEMP/jld"
+      - name: Parse Windows Sandbox trial with Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          [xml]$trial = Get-Content -Raw scripts/AssistantTrial.wsb
+          $command = $trial.Configuration.LogonCommand.Command
+          if ($command -notmatch '(?s)-Command "(.+)"$') { throw 'Missing trial script' }
+          [void][scriptblock]::Create($Matches[1])
       - name: Node lifecycle and runtime tests
         run: node --test desktop/*.test.cjs
       - name: Build native Desktop installer
-        run: python scripts/build_desktop.py --upstream "$RUNNER_TEMP/jld" --work-dir "$RUNNER_TEMP/desktop-build" --output "$GITHUB_WORKSPACE/desktop-artifacts"
+        run: python scripts/build_desktop.py $IMAGE_FLAG --upstream "$RUNNER_TEMP/jld" --work-dir "$RUNNER_TEMP/desktop-build" --output "$GITHUB_WORKSPACE/desktop-artifacts"
       - name: Install native artifact on the disposable runner
-        run: python scripts/ci_install_desktop.py --artifacts desktop-artifacts --destination "$RUNNER_TEMP/scpy-desktop-installed"
+        run: python scripts/ci_install_desktop.py $IMAGE_FLAG --artifacts desktop-artifacts --destination "$RUNNER_TEMP/scpy desktop installed"
       - name: Installed application smoke (Linux, sandbox enabled)
         if: runner.os == 'Linux'
         env:
@@ -69,8 +84,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           overwrite: true
-          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}
+          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}${{ matrix.os == 'ubuntu-22.04' && '-AppImage' || '' }}
           path: |
+            desktop-artifacts/*.AppImage
             desktop-artifacts/*.deb
             desktop-artifacts/*.exe
             desktop-artifacts/*.dmg
@@ -79,9 +95,35 @@ jobs:
             desktop-results/result.json
             desktop-results/home.png
           if-no-files-found: warn
+  debian:
+    needs: desktop
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['12', '13']
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-preview-Linux-X64
+          path: ${{ runner.temp }}/preview
+      - name: Install the release deb and check native dependencies and controller
+        run: |
+          docker run --rm -i -v "$RUNNER_TEMP/preview/desktop-artifacts:/packages:ro" \
+            debian:${{ matrix.version }} bash -euo pipefail <<'CHECK'
+          cd /packages
+          sha256sum -c *.deb.sha256
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./*.deb
+          binary=$(dpkg -L spectrochempy-assistant-desktop | grep '^/opt/.*/spectrochempy-assistant-desktop$')
+          ldd "$binary" > /tmp/libraries
+          if grep 'not found' /tmp/libraries; then exit 1; fi
+          useradd --create-home trial
+          runuser -u trial -- "$(dirname "$binary")/resources/controller/SCPY-Desktop-Controller" --self-check
+          CHECK
   release-assets:
     if: inputs.release-candidate
-    needs: desktop
+    needs: [desktop, debian]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -63,3 +63,13 @@ test('notification identities accompany the request through the guarded installe
  await service.execute('check',{},'/one');await service.execute('install-workspace',{packages:['spectrochempy']},'/one');
  assert.deepEqual(received,{workspace_revision:'a'.repeat(64),components:{spectrochempy:{installed:'1.4.0',channel:'stable',available:'1.5.0',revision:null}}});
 });
+test('showing an AppImage leaves workspaces and Assistant open',async()=>{
+ const file='/verified/Assistant.AppImage';
+ const {service,calls}=fixture({
+   application:{snapshot:()=>({}),installer:async()=>file},
+   revealInstaller:value=>calls.push(value),
+   confirmInstall:async()=>assert.fail(),stopWorkspaces:async()=>assert.fail(),
+ });
+ await service.execute('install-application');
+ assert.deepEqual(calls,[file]);
+});

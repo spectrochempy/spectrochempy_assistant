@@ -19,8 +19,10 @@ The manual general workflow defaults to Linux. The manual full-profile option
 uses the Linux, Windows and macOS matrix and exercises the headless scientific
 installation. The retired configurator build/release workflow is no longer shipped.
 **Validate Desktop installers** is manual and defaults to Linux. Enable
-`release-candidate` to build and test each of the four native installers before
-distribution, or to check a change that affects Windows or macOS.
+`release-candidate` to build and test all five Desktop packages before
+distribution. The AppImage job uses Ubuntu 22.04 and the local build option
+`--appimage`. A separate Debian 12/13 container matrix checks the Ubuntu 24.04
+package. See [installer qualification](desktop-installers.md#qualification).
 No authenticated AI call is part of CI.
 
 For an equivalent Linux full-profile test after a native build:

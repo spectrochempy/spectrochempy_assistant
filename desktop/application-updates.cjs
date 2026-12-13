@@ -26,10 +26,11 @@ function compareVersions(left, right) {
   for (let i=0;i<a.length;i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
   return 0;
 }
-function installerSuffix(platform, arch) {
+function installerSuffix(platform, arch, appImage=false) {
+  if (appImage) return platform === 'linux' && arch === 'x64' ? 'linux_x64.AppImage' : undefined;
   return { 'linux:x64':'linux_amd64.deb', 'win32:x64':'win_x64.exe', 'darwin:x64':'mac_x64.dmg', 'darwin:arm64':'mac_arm64.dmg' }[`${platform}:${arch}`];
 }
-function chooseRelease(releases, current, platform, arch, prereleases) {
+function chooseRelease(releases, current, platform, arch, prereleases, appImage=false) {
   const candidates = [];
   for (const release of releases) {
     const version = /^spectrochempy_assistant-v(.+)$/.exec(release.tag_name || '')?.[1];
@@ -40,7 +41,7 @@ function chooseRelease(releases, current, platform, arch, prereleases) {
   candidates.sort((a,b)=>compareVersions(b.version,a.version));
   const selected = candidates[0];
   if (!selected || compareVersions(selected.version,current) <= 0) return null;
-  const suffix = installerSuffix(platform,arch);
+  const suffix = installerSuffix(platform,arch,appImage);
   const expected = `spectrochempy_assistant_${selected.version}_${suffix}`;
   const asset = selected.release.assets?.find(item=>suffix && item.name === expected);
   const sums = selected.release.assets?.find(item=>item.name === 'SHA256SUMS');
@@ -115,20 +116,20 @@ async function digest(file) {
   return hash.digest('hex');
 }
 
-function applicationUpdates({version,platform=process.platform,arch=process.arch,directory,transport=githubTransport()}) {
+function applicationUpdates({version,platform=process.platform,arch=process.arch,appImage=platform === 'linux' && Boolean(process.env.APPIMAGE),directory,transport=githubTransport()}) {
   let selected;
   let downloaded;
   let checked;
   let error;
   function snapshot() {
-    return {installed:version,available:selected?.version,checked,error,
+    return {installed:version,appImage,available:selected?.version,checked,error,
       canDownload:Boolean(selected?.asset),downloaded:Boolean(downloaded),
       unsupported:selected && !selected.asset ? 'No compatible installer and checksum are available for this platform.' : undefined};
   }
   async function check(prereleases) {
     error = undefined; checked = new Date().toISOString();
     try {
-      const next = chooseRelease(await transport.releases(),version,platform,arch,prereleases);
+      const next = chooseRelease(await transport.releases(),version,platform,arch,prereleases,appImage);
       if (next?.asset?.id !== selected?.asset?.id) downloaded = null;
       selected = next;
     } catch (failure) {selected=null;downloaded=null;error = failure.message;}
@@ -150,6 +151,7 @@ function applicationUpdates({version,platform=process.platform,arch=process.arch
       const file = path.join(folder,selected.asset.name);
       await transport.asset(selected.asset,file);
       if ((await fs.stat(file)).size !== selected.asset.size || await digest(file) !== expected) throw new Error('Installer verification failed. Nothing was installed.');
+      if (appImage) await fs.chmod(file,0o700);
       downloaded = {file,expected,version:selected.version};
       return snapshot();
     } catch (failure) {await fs.rm(folder,{recursive:true,force:true});throw failure;}

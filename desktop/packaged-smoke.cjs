@@ -26,17 +26,21 @@ let application;
   const env = {...process.env, SCPY_DESKTOP_PROFILE:profile};
   for (const key of ['SCPY_JLD_SOURCE','SCPY_DESKTOP_PYTHON','SCPY_DESKTOP_WORKSPACE','PYTHONPATH','PYTHONHOME','VIRTUAL_ENV','CONDA_PREFIX']) delete env[key];
   const args = process.env.SCPY_PACKAGED_TEST_NO_SANDBOX==='1' ? ['--no-sandbox'] : [];
-  application = await _electron.launch({executablePath:binary,args,env,timeout:60000});
+  application = await _electron.launch({executablePath:binary,chromiumSandbox:!args.length,args,env,timeout:60000});
   const page = await application.firstWindow();
   await page.waitForFunction(()=>window.assistant && !document.getElementById('choose').disabled);
   await page.getByRole('heading',{name:'SpectroChemPy Assistant',exact:true}).waitFor();
   assert.equal(await page.locator('#status').textContent(),'');
   assert.equal(await page.locator('header img').evaluate(img=>img.complete && img.naturalWidth>0),true);
   const details = await application.evaluate(({app, Menu})=>({
+    appImage: process.platform === 'linux' && Boolean(process.env.APPIMAGE),
+    noSandbox: app.commandLine.hasSwitch('no-sandbox'),
     packaged:app.isPackaged, resources:process.resourcesPath, app:app.getAppPath(),
     menuName: Menu.getApplicationMenu().items[0].label,
   }));
   assert.equal(details.packaged,true);
+  assert.equal(details.appImage,binary.endsWith('.AppImage'));
+  if (!args.length) assert.equal(details.noSandbox,false);
   if (process.platform === 'darwin') assert.equal(details.menuName, 'SpectroChemPy Assistant');
   const controller = path.join(details.resources,'controller','SCPY-Desktop-Controller'+(process.platform==='win32'?'.exe':''));
   const self = JSON.parse(execFileSync(controller,['--self-check'],{env,encoding:'utf8'}));
@@ -62,7 +66,7 @@ let application;
   await page.screenshot({path:path.join(output,'home.png')});
   await application.close(); application=null;
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({
-    platform:process.platform,packaged:true,controllerFrozen:true,logoLoaded:true,
+    platform:process.platform,appImage:details.appImage,packaged:true,controllerFrozen:true,logoLoaded:true,
     sourceEnvironmentRemoved:true,sandboxDisabledForTest:args.length>0,
     fixtureStudyCreated:true,notebookExecutions:0,modelMessages:0,
   },null,2));

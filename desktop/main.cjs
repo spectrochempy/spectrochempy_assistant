@@ -17,6 +17,11 @@ const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
 const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
+if (process.platform === 'linux' && process.env.APPIMAGE && app.commandLine.hasSwitch('no-sandbox')) {
+  dialog.showErrorBox('Cannot start SpectroChemPy Assistant',
+    'This AppImage requires the Chromium sandbox. Use the native package where available.');
+  app.exit(1);
+}
 app.setName('SpectroChemPy Assistant');
 app.setAppUserModelId('org.spectrochempy.assistant.desktop');
 app.setPath('userData', process.env.SCPY_DESKTOP_PROFILE || path.join(app.getPath('appData'), 'spectrochempy-assistant-prototype'));
@@ -72,6 +77,7 @@ const updates = updateCenter({
     const roots=[...new Set([...sessions.keys(),...(state.root ? [state.root] : [])])];
     return !roots.length || await stopRoots(roots);
   },
+  revealInstaller:file=>shell.showItemInFolder(file),
   openInstaller:file=>shell.openPath(file),
   quit:()=>{allowClose=true;app.quit();},
 });

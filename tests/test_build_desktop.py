@@ -32,9 +32,11 @@ def builder(tmp_path, monkeypatch):
     return module, upstream
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux", "win32"])
+@pytest.mark.parametrize("platform,appimage", [
+    ("darwin", False), ("linux", False), ("linux", True), ("win32", False),
+])
 def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
-    builder, tmp_path, monkeypatch, platform,
+    builder, tmp_path, monkeypatch, platform, appimage,
 ):
     module, upstream = builder
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform, executable=sys.executable))
@@ -50,7 +52,12 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
             assert config["mac"]["notarize"] is False
             if platform == "darwin":
                 (output / "mac-arm64/Assistant.app").mkdir(parents=True)
-            (output / ("preview.dmg" if platform == "darwin" else "preview.exe")).write_bytes(b"fixture")
+            if platform == "linux":
+                assert config["linux"]["target"] == ["AppImage" if appimage else "deb"]
+                if appimage:
+                    assert config["appImage"]["executableArgs"] == []
+                    assert config["appImage"]["artifactName"].endswith("_linux_x64.AppImage")
+            (output / filename).write_bytes(b"fixture")
 
     def verify(app):
         calls.append(app)
@@ -60,7 +67,10 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
 
     monkeypatch.setattr(module.subprocess, "run", run)
     monkeypatch.setattr(module, "verify_bundle", verify)
-    module.build(upstream, tmp_path / "work", output)
+    filename = {"darwin": "preview.dmg", "win32": "preview.exe",
+                "linux": "preview.AppImage" if appimage else "preview.deb"}[platform]
+    module.build(upstream, tmp_path / "work", output, appimage=appimage)
+    assert (output / (filename + ".sha256")).read_text().endswith(f"  {filename}\n")
     record = json.loads((output / "desktop-build.json").read_text())
     assert bool(calls) is (platform == "darwin")
     assert record["signed"] is (platform == "darwin")

@@ -10,6 +10,7 @@ workspace still downloads its separate environment through the existing manager.
 | System | Preview format | Opening the application |
 | --- | --- | --- |
 | Ubuntu/Debian Linux x64 | `.deb` | Install with the system package manager, then select **SpectroChemPy Assistant** in the application menu. |
+| Linux x64 portable preview (when listed in the release) | `.AppImage` | Save in a permanent folder, allow execution in file properties and open the file. |
 | Windows x64 | NSIS `.exe` | Run the installer; use its Start menu or desktop shortcut. The default installation is per user. |
 | macOS, Apple Silicon or Intel | `.dmg` | Open the image, drag **SpectroChemPy Assistant** to Applications, then open it there. |
 
@@ -142,13 +143,29 @@ automatically adds `--no-sandbox`. Do not run it as root or change global Ubuntu
 protections. Default-sandbox launch must be checked after actual installation
 from an ordinary user session, including on the intended Ubuntu machine.
 
+## Portable Linux preview
+
+Prefer the native package on Ubuntu and Debian. The AppImage requires FUSE 2,
+a desktop session and a working Chromium sandbox. If execution is blocked,
+keep system protections enabled. Report the distribution and error message.
+Compatibility with other distributions needs testing on each target.
+
+Updates checks for the same package format. After verification, choose
+**Show AppImage in folder**, move the new file to a permanent folder, quit
+Assistant and launch the new file. Keep the previous image until you have
+checked the new version. Removing an image leaves workspaces and studies intact.
+
 ## Qualification
 
-`Validate Desktop installers` defaults to Ubuntu 24.04 x64. With
-`release-candidate` enabled, it also builds natively on Windows 2022 x64 and
-macOS 15 on Apple Silicon and Intel. Each job installs the `.deb` or NSIS
-package, or copies the app from a mounted DMG, and launches the **installed
-binary** with a fresh profile. Linux runs with the default sandbox under Xvfb.
+`Validate Desktop installers` defaults to Ubuntu 24.04 x64. Debian 12 and 13
+containers install that same `.deb`, check linked libraries and run the frozen
+controller as an ordinary user. These containers do not exercise the GUI.
+
+With `release-candidate` enabled, native jobs also target Ubuntu 22.04 x64
+(AppImage), Windows Server 2022 x64 and macOS 15 on Apple Silicon and Intel.
+Each job launches its own installed package or portable image with a fresh profile.
+Consult the run and its manifest for actual results. Windows 11 requires a
+separate check. Linux runs with the default sandbox under Xvfb.
 The smoke test removes source-launch environment variables, loads the real Home
 page/logo, checks the frozen controller and bundled resources, and creates a
 study through the actual Desktop IPC boundary in a disposable inventory venv.
@@ -178,3 +195,25 @@ Only for this explicit test of trusted local content, setting
 The test records whether that switch was used. It is not used by the installer
 workflow. The source-development entry point remains documented in
 [Desktop](desktop.md).
+
+## Optional Windows 11 desktop check
+
+A tester with Windows 11 x64 (23H2 or newer) and Windows Sandbox enabled can
+run this offline check. The [Windows Sandbox configuration guide](https://learn.microsoft.com/en-us/windows/security/threat-protection/windows-sandbox/windows-sandbox-configure-using-wsb-file)
+describes the required folder mapping.
+
+1. In File Explorer, open `%USERPROFILE%` and create an empty `AssistantTrial`
+   folder. Put only the Windows x64 installer and `SHA256SUMS` from the same
+   trusted release in it. Keep the original file names.
+2. Open [AssistantTrial.wsb](https://github.com/spectrochempy/spectrochempy_assistant/blob/main/scripts/AssistantTrial.wsb)
+   from the source checkout or download the raw file. Double-click it on the host.
+   The folder is mapped read-only. Network and clipboard access are disabled.
+3. Wait for the result in PowerShell. The trial verifies the checksum, runs
+   silent setup inside the sandbox, checks the frozen controller and waits for
+   a responsive application window. Confirm that Home and its logo are visible.
+   Report the Windows version, installer name, result and any error text.
+   Close Windows Sandbox to discard the trial.
+
+This checks startup in a disposable Windows guest. Interactive setup, host
+download warnings, scientific downloads and in-place upgrades need separate
+trials. Never share credentials, notebooks or personal files with this test.

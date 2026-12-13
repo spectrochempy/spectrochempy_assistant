@@ -37,7 +37,7 @@ That preview brought together:
 - A compact JupyterLab sidebar enabled by default in Desktop, with native
   open-tab and running-session sections in the file browser. The full layout
   remains available through View → Compact Assistant sidebar.
-- Release-candidate CI configured for all four native installer targets.
+- Release-candidate CI configured for five packages across four OS/CPU targets.
 
 A release is a fixed snapshot; `main` can receive later changes. Source updates
 do not replace an installed application or its workspace extension. Consult the

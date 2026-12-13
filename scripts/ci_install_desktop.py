@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--appimage", action="store_true")
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("This installation trial is restricted to disposable GitHub runners.")
@@ -22,11 +23,20 @@ def main():
     if destination.exists():
         parser.error("Choose a new trial destination.")
     suffix = ".exe" if sys.platform == "win32" else ".dmg" if sys.platform == "darwin" else ".deb"
+    if args.appimage:
+        if sys.platform != "linux":
+            parser.error("AppImage requires Linux")
+        suffix = ".AppImage"
     artifacts = list(args.artifacts.glob(f"*{suffix}"))
     if len(artifacts) != 1:
         parser.error("Expected one native Desktop installer.")
     artifact = artifacts[0].resolve()
-    if sys.platform == "win32":
+    if args.appimage:
+        destination.mkdir(parents=True)
+        binary = destination / artifact.name
+        shutil.copyfile(artifact, binary)
+        binary.chmod(0o700)
+    elif sys.platform == "win32":
         subprocess.run([str(artifact), "/S", f"/D={destination}"], check=True)
         binary = destination / "spectrochempy-assistant-desktop.exe"
     elif sys.platform == "darwin":

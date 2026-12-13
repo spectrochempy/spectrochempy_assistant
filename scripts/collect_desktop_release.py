@@ -1,4 +1,4 @@
-"""Collect the four validated Desktop installers for a release or prerelease."""
+"""Collect the validated Desktop installers for a release or prerelease."""
 
 import argparse
 import json
@@ -12,6 +12,7 @@ from release_manifest import MANIFEST, SUMS, empty_directory, file_record
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     "desktop-preview-Linux-X64": ("linux_amd64.deb", "linux", {"x86_64"}),
+    "desktop-preview-Linux-X64-AppImage": ("linux_x64.AppImage", "linux", {"x86_64"}),
     "desktop-preview-Windows-X64": ("win_x64.exe", "win32", {"amd64", "x86_64"}),
     "desktop-preview-macOS-ARM64": ("mac_arm64.dmg", "darwin", {"arm64"}),
     "desktop-preview-macOS-X64": ("mac_x64.dmg", "darwin", {"x86_64"}),
@@ -46,7 +47,7 @@ def collect(input_dir, output, source_sha, *, include_lab_wheel=False):
         if lab_version != expected:
             raise ValueError("Desktop and extension release versions differ")
     if {path.name for path in input_dir.iterdir()} != TARGETS.keys():
-        raise ValueError("Expected exactly the four native Desktop build artifacts")
+        raise ValueError("Expected exactly the configured native Desktop build artifacts")
 
     installers, records = [], []
     provenance = None
@@ -79,6 +80,8 @@ def collect(input_dir, output, source_sha, *, include_lab_wheel=False):
             provenance = toolchain
         if toolchain != provenance:
             raise ValueError(f"{artifact}: Desktop build toolchain differs between targets")
+        if smoke.get("appImage") is not suffix.endswith(".AppImage"):
+            raise ValueError(f"{artifact}: unexpected application format in smoke test")
         if smoke["platform"] != platform or any(
             smoke[key] != value for key, value in SMOKE_EXPECTED.items()
         ):
