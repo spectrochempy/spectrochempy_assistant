@@ -417,9 +417,10 @@ async function dispatchAgent(request) {
     if (answer.response !== 0 || state.root !== root || state.agentConnectionEnabled !== true || busy) {
       return {status: 'dismissed'};
     }
+    const workspace = fs.realpathSync(root);
     const deadline = Date.now() + 20000;
     const opened = await withTimeout(win.webContents.executeJavaScript(
-      `window.openWorkspaceSettings(${JSON.stringify(section)}, ${JSON.stringify(root)}, ${deadline})`
+      `window.openWorkspaceSettings(${JSON.stringify(section)}, ${JSON.stringify(workspace)}, ${deadline})`
     ), 20000, 'Assistant settings did not open in time.');
     if (!opened || state.root !== root || state.agentConnectionEnabled !== true || busy) {
       return {status: 'settings_unavailable'};

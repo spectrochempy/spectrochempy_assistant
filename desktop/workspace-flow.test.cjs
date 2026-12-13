@@ -267,12 +267,13 @@ test('study note proposals reject stale notes and copy only after local acceptan
 test('workspace change suggestions only open allowed settings on confirmation', async () => {
   let response = 1, rendererReady = true;
   const opened = [];
-  const state = {root:'/fixture', agentConnectionEnabled:true};
+  const state = {root:'/alias', agentConnectionEnabled:true};
   const context = vm.createContext({
     win:{isDestroyed:()=>false, webContents:{executeJavaScript:async script=>{
       assert.match(script, /openWorkspaceSettings\("software", "\/fixture", \d+\)/);
       return rendererReady;
     }}}, state, busy:false, rootRequired:()=>state.root,
+    fs:{realpathSync:root=>{assert.equal(root,'/alias');return '/fixture';}},
     showHome:refresh=>opened.push(refresh),
     dialog:{showMessageBox:async()=>({response})}, withTimeout:async result=>result,
   });
