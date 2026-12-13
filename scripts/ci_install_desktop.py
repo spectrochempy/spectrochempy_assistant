@@ -11,6 +11,12 @@ from pathlib import Path
 from macos_signing import verify_bundle
 
 
+def nsis_command(artifact, destination):
+    # NSIS consumes the entire unquoted remainder after the final /D=.
+    prefix = subprocess.list2cmdline([str(artifact), "/S"])
+    return f"{prefix} /D={destination}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, required=True)
@@ -37,7 +43,7 @@ def main():
         shutil.copyfile(artifact, binary)
         binary.chmod(0o700)
     elif sys.platform == "win32":
-        subprocess.run([str(artifact), "/S", f"/D={destination}"], check=True)
+        subprocess.run(nsis_command(artifact, destination), shell=False, check=True)
         binary = destination / "spectrochempy-assistant-desktop.exe"
     elif sys.platform == "darwin":
         mounted = plistlib.loads(subprocess.check_output([
