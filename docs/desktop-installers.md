@@ -145,8 +145,13 @@ from an ordinary user session, including on the intended Ubuntu machine.
 
 ## Portable Linux preview
 
-Prefer the native package on Ubuntu and Debian. The AppImage requires FUSE 2,
-a desktop session and a working Chromium sandbox. If execution is blocked,
+Use the native package for Desktop MCP configuration. The AppImage controller
+path changes between launches, so copying client configuration is unavailable.
+The published beta 2 `.deb` needs glibc 2.38 or newer. The development build
+targets older systems including Debian 12 and Ubuntu 22.04.
+
+The AppImage requires FUSE 2, a desktop session and a working Chromium
+sandbox. If execution is blocked,
 keep system protections enabled. Report the distribution and error message.
 Compatibility with other distributions needs testing on each target.
 

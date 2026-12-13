@@ -17,7 +17,11 @@ const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
 const { runtime } = require('./runtime.cjs');
 const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
-if (process.platform === 'linux' && process.env.APPIMAGE && app.commandLine.hasSwitch('no-sandbox')) {
+const appImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE);
+const agentConfigLimit = appImage
+  ? 'The AppImage uses temporary paths. Install the .deb package to configure an external MCP client.'
+  : '';
+if (appImage && app.commandLine.hasSwitch('no-sandbox')) {
   dialog.showErrorBox('Cannot start SpectroChemPy Assistant',
     'This AppImage requires the Chromium sandbox. Use the native package where available.');
   app.exit(1);
@@ -733,6 +737,7 @@ app.whenReady().then(async () => {
   register('scpy:agent-permissions', () => ({
     available: Boolean(state.agentConnectionEnabled && state.root),
     ...agentGrants.get(state.root),
+    configLimit: agentConfigLimit,
   }), true);
   register('scpy:agent-permission', (permission, enabled) => {
     if (!['edit', 'execute'].includes(permission) || typeof enabled !== 'boolean') throw new Error('Invalid permission.');
@@ -740,6 +745,7 @@ app.whenReady().then(async () => {
     agentGrants.set(state.root, {...agentGrants.get(state.root), [permission]: enabled});
   }, true);
   register('scpy:agent-config', async client => {
+    if (agentConfigLimit) throw new Error(agentConfigLimit);
     const source = path.resolve(__dirname, '../src');
     const configController = app.isPackaged ? controller : {...controller, prefix: ['-c',
       `import sys; sys.path.insert(0, ${JSON.stringify(source)}); from scpy_installer.desktop_backend import main; raise SystemExit(main())`]};

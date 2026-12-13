@@ -55,7 +55,7 @@ Creating a scientific workspace requires an internet connection.
 
 | Platform | Direct installer download |
 | --- | --- |
-| Linux x64 — Ubuntu/Debian | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
+| Linux x64 — Ubuntu 24.04 | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
 | Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_win_x64.exe) |
 | macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_arm64.dmg) |
 | macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_x64.dmg) |
@@ -66,10 +66,11 @@ and the [beta 2 release notes and checksums](https://github.com/spectrochempy/sp
 
 ### Linux and Windows installer testing
 
-- **Linux x64.** For Ubuntu and Debian, use the `.deb` above. The development
-  version adds a [portable AppImage](docs/desktop-installers.md#portable-linux-preview)
+- **Linux x64.** The beta 2 `.deb` was tested on Ubuntu 24.04. Its bundled
+  Python requires glibc 2.38 or newer and will not start on stock Debian 12
+  or Ubuntu 22.04. The development build targets both systems and adds a [portable AppImage](docs/desktop-installers.md#portable-linux-preview)
   for testing on systems with FUSE 2 and a working Chromium sandbox. Beta 2
-  does not include an AppImage.
+  does not include an AppImage. Use the native package for Desktop MCP setup.
 - **Windows x64.** Use the `.exe` above. To try it without installing on your
   main system, follow the [Windows 11 Sandbox instructions](docs/desktop-installers.md#optional-windows-11-desktop-check).
   The offline trial checks setup, the bundled controller and window startup.

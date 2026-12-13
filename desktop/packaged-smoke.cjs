@@ -40,6 +40,11 @@ let application;
   }));
   assert.equal(details.packaged,true);
   assert.equal(details.appImage,binary.endsWith('.AppImage'));
+  if (details.appImage) {
+    await page.waitForFunction(() => document.getElementById('copy-external-mcp').hidden);
+    await assert.rejects(page.evaluate(() => window.assistant.copyAgentConfig('codex')), /temporary paths/);
+    assert.equal(await page.evaluate(() => window.assistant.agentStatus()),false);
+  }
   if (!args.length) assert.equal(details.noSandbox,false);
   if (process.platform === 'darwin') assert.equal(details.menuName, 'SpectroChemPy Assistant');
   const controller = path.join(details.resources,'controller','SCPY-Desktop-Controller'+(process.platform==='win32'?'.exe':''));
