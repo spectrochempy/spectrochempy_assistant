@@ -46,23 +46,18 @@ Configuration changes may require restarting JupyterLab. The dialog offers:
 
 The choice is made for each operation. JupyterLab's ordinary periodic autosave
 is independent. Browser tabs can stay open: they briefly display a restart page,
-then return to the same JupyterLab workspaces with their notebook and chat tabs.
-The configurator waits until every connected Lab page has unloaded its old
-collaborative documents before stopping the server. It does not merge or
-deduplicate chat history. Unsent drafts, attachments and connector choices are
-restored without sending a message. A running AI reply or an unfinished chat
-message edit must be finished or cancelled first. Kernels restart; their Python
-variables are lost and cells are not rerun automatically.
+then return to their JupyterLab workspaces. The configurator waits until every
+connected Lab page has unloaded its old collaborative documents before stopping
+the server. Kernels restart, so their Python variables are lost. JupyterLab
+does not rerun notebook cells automatically.
 The final stop request validates the committed browser state on the server and
 closes its listener atomically. A browser arriving after commitment cancels that
 ticket; a cancelled multi-server stop reopens servers already stopped.
 
-Draft recovery uses temporary files under the workspace's private
-`config/runtime/scpy-restart/` directory, scoped to the Jupyter user. They contain
-unsent inputs and picker choices, not chat histories, ACP session metadata or
-account credentials. Successfully restored receipts are removed. Interrupted
-recovery leaves its receipt available locally; keep runtime logs and recovery
-files private.
+Earlier Assistant versions stored unsent conversation inputs in the workspace's
+private `config/runtime/scpy-restart/` directory and conversation history in
+the original study's `.chat` files. Upgrading leaves these files, attachments
+and provider configuration in place. Keep runtime and recovery files private.
 
 Before upgrading the configurator's bundled panel on an older
 workspace, save your work, use JupyterLab **File > Shut Down**, close its browser
@@ -100,12 +95,12 @@ not an in-place core upgrade.
 - **Wrong scientific version**: check sys.executable in the notebook and select
   the workspace's SpectroChemPy kernel.
 - **Save and continue blocked**: reopen the browser, finish/cancel running cells,
-  finish/stop AI replies, resolve file conflicts, save explicitly, then retry
+  resolve file conflicts, save explicitly, then retry
   or cancel. An older cached Assistant extension requires reloading every Lab tab.
 - **External data missing**: check mount permissions and config.local.json;
   the installer does not copy external measurements.
-- **AI executable works but chat fails**: inspect provider authentication and
-  agent configuration separately; a local version check is not a model test.
+- **External client cannot connect**: check the MCP configuration in that client
+  and whether Desktop has enabled its local connection.
 
 Logs and diagnostic files may reveal machine paths; inspect them before sharing.
 Do not share server access tokens or account credentials.

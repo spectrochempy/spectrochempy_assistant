@@ -20,18 +20,14 @@
     $('restore-software').disabled = working || !$('restore-point').value || !selected;
     $('uninstall-workspace').disabled = working || !selected || overview?.status === 'uninstalled';
     $('apply-scientific').disabled = working || !available || ![...scientificRows.values()].some(row=>row.checked.checked);
-    $('install-connectors').disabled = working || !available || !document.querySelector('[data-agent]:checked');
     $('install-plugins').disabled = working || !available || !$('other-plugins').value.trim();
     $('copy-connection').disabled = working || !available;
     $('settings-back').disabled = working;
-    $('install-ai-interface').hidden = !!overview?.ai;
-    $('configure-jupyternaut').disabled = working || !available || !overview?.ai;
     $('installation-template').querySelector('[value="current"]').disabled = !available;
     $('install-workspace').disabled = working || ($('installation-template').value === 'current' && (!available || !template || template.errors.length > 0));
     if ($('installation-template').value === 'current') {
       for (const id of ['installation-channel','installation-version','installation-source','choose-installation-source','installation-ref']) $(id).disabled = true;
     }
-    $('jupyternaut-state').textContent = overview?.ai ? 'AI interface installed. Opening settings sends no model request.' : 'The optional AI interface is not installed in this workspace.';
     for (const button of document.querySelectorAll('#settings-nav button')) button.disabled = working || (!selected && !['workspace','updates'].includes(button.dataset.panel));
   };
   function screen(settings) {
@@ -122,28 +118,11 @@
     $('workspace-state').textContent='Workspace status: '+overview.status;
     scientificTable();
     $('installed-plugins').replaceChildren(...overview.inventory.plugins.map(item=>maintenanceRow(item,'plugins')));
-    $('agent-rows').replaceChildren();
-    const installed=new Map(overview.inventory.connectors.map(item=>[item.id,item]));
-    for(const [id,info] of Object.entries(overview.agents)) {
-      const row=element('div',undefined,'agent-row');const present=installed.get(id);
-      const label=element('label',undefined,'check');const input=element('input');input.type='checkbox';input.dataset.agent=id;input.onchange=updateControls;input.dataset.available=String(!present);input.title=present?'Already installed':'Select '+info.label+' to install';
-      label.append(input,document.createTextNode(info.label+(present?' — Installed':' — Not installed')));row.append(label,element('p',info.guidance,'muted'));
-      if(present) {
-        row.append(element('p',present.version,'muted'));
-        const fallback=element('p','Command in a workspace JupyterLab terminal: ','muted');fallback.append(element('code',info.login_command));row.append(fallback);
-        const actions=element('div',undefined,'actions');
-        actions.append(actionButton('Check executable',()=>perform('Checking local connector…',async()=>(await rpc('connector-check',{agent:id})).message)));
-        actions.append(actionButton('Sign in…',()=>perform('Opening sign-in terminal…',async()=>(await rpc('login',{agent:id})).message)));
-        actions.append(actionButton('Update…',()=>change('extension',{kind:'connectors',component:id,action:'update'})));
-        actions.append(actionButton('Remove…',()=>change('extension',{kind:'connectors',component:id,action:'uninstall'})));
-        row.append(actions);
-      }
-      $('agent-rows').append(row);
-    }
     const snapshots=$('restore-point');snapshots.replaceChildren();
     if(!overview.snapshots.length) {const option=element('option','No software restore points yet');option.value='';snapshots.append(option);}
     for(const item of overview.snapshots) {const option=element('option',item.created.slice(0,19)+' UTC · '+item.label);option.value=item.id;snapshots.append(option);}
     updateControls();
+
   }
   async function loadOverview() {overview=await rpc('overview');render();}
   async function applyChange(action,values) {
@@ -210,7 +189,6 @@
   $('plugin-folder').onclick=()=>perform('Choosing plugin sources…',async()=>{addPlugin(await window.assistant.pickFolder('plugin'));return '';});
   $('other-plugins').oninput=updateControls;
   $('install-plugins').onclick=()=>change('plugins',{external:$('other-plugins').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)});
-  $('install-connectors').onclick=()=>change('connectors',{agents:[...document.querySelectorAll('[data-agent]:checked')].map(node=>node.dataset.agent)});
   $('preferences-form').onsubmit=event=>{event.preventDefault();perform('Validating and saving preferences…',async()=>{
     if(!preferenceState) throw Error('Read this workspace’s preferences before saving.');
     preferenceState=await rpc('preferences-save',{values:{datadir:$('preference-datadir').value,csv_delimiter:$('preference-delimiter').value},revision:preferenceState.revision});
@@ -274,10 +252,8 @@
     const result=await rpc('install',{use_current_config:inherited,template_revision:inherited?template.revision:undefined,channel:$('installation-channel').value,version:$('installation-version').value.trim(),source:$('installation-source').value.trim(),ref:$('installation-ref').value.trim(),shortcut:$('installation-shortcut').checked});
     await refresh();
     if (await window.resumeGallerySetup?.()) {screen(false);return '';}
-    await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Add optional plugins and AI connectors here.';
+    await loadOverview();screen(true);showPanel('software');return 'Workspace installed at '+result.root+'. Manage optional scientific plugins here.';
   });};
-  $('install-ai-interface').onclick=()=>change('ai-interface',{});
-  $('configure-jupyternaut').onclick=()=>perform('Opening Jupyternaut settings in JupyterLab…',()=>window.assistant.configureJupyternaut());
   window.assistant.onSettings(panel=>window.openWorkspaceSettings(panel));
   window.assistant.onProgress(text=>{
     $('operation-log').hidden=false;

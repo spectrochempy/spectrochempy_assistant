@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   updateStatus: check => ipcRenderer.invoke('scpy:update-status', check),
   pickFolder: purpose => ipcRenderer.invoke('scpy:pick-folder', purpose),
   pickPlugin: () => ipcRenderer.invoke('scpy:pick-plugin'),
-  configureJupyternaut: () => ipcRenderer.invoke('scpy:configure-jupyternaut'),
   onSettings: callback => ipcRenderer.on('scpy:settings', (_, panel) => callback(panel)),
   onProgress: callback => ipcRenderer.on('scpy:progress', (_event, text) => callback(text)),
   onRefresh: callback => ipcRenderer.on('scpy:refresh', () => callback()),

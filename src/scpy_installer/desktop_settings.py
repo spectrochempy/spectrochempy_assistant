@@ -5,16 +5,14 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from scpy_installer import core, preferences, recovery, scientific_updates
-from scpy_installer.connection import GUIDANCE, check_connector, start_login
-from scpy_installer.connectors import AGENTS
-from scpy_installer.management import connector_state, inspect_extensions, manage_extension
+from scpy_installer.management import inspect_extensions, manage_extension
 from scpy_installer.plugins import OFFICIAL, install_plugins
 from scpy_installer.restart import apply_change
 from scpy_installer.desktop_backend import _session_servers
 
-READ_ACTIONS = {"overview", "preferences", "check-updates", "connector-check", "connection", "workspace-template"}
-CHANGE_ACTIONS = {"scientific", "extension", "plugins", "connectors", "ai-interface", "restore"}
-ACTIONS = READ_ACTIONS | CHANGE_ACTIONS | {"preferences-save", "automatic", "login", "install", "uninstall", "startup"}
+READ_ACTIONS = {"overview", "preferences", "check-updates", "connection", "workspace-template"}
+CHANGE_ACTIONS = {"scientific", "extension", "plugins", "restore"}
+ACTIONS = READ_ACTIONS | CHANGE_ACTIONS | {"preferences-save", "automatic", "install", "uninstall", "startup"}
 
 
 def _mapping(value):
@@ -25,21 +23,15 @@ def _mapping(value):
 
 def overview(root, emit):
     root, manifest = core.read_installation(root)
-    result = {"root": str(root), "status": manifest.get("status"), "ai": bool(manifest.get("ai")),
+    result = {"root": str(root), "status": manifest.get("status"),
               "sources": scientific_updates.SOURCES, "policies": scientific_updates.policies(manifest),
               "automatic": manifest.get("auto_update_latest", True), "official": OFFICIAL,
-              "agents": {key: {"label": value["label"], "guidance": GUIDANCE[key], "login_command": value["login"]} for key, value in AGENTS.items()},
-              "snapshots": recovery.list_snapshots(root), "inventory": {"packages": [], "plugins": [], "connectors": []}}
+              "snapshots": recovery.list_snapshots(root), "inventory": {"packages": [], "plugins": []}}
     if manifest.get("status") == "ready":
         try:
             result["inventory"] = inspect_extensions(root, emit=emit)
         except Exception:
             result["inventory_error"] = "Installed versions could not be read. You can still inspect software restore points."
-            try:
-                result["inventory"]["connectors"] = [{"id": name, "name": AGENTS[name]["label"], "version": "Installed version unavailable"}
-                                                       for name in connector_state(root)["agents"] if name in AGENTS]
-            except (ValueError, OSError):
-                pass
     return result
 
 
@@ -88,14 +80,6 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         if selections is not None:
             _mapping(selections)
         return scientific_updates.check_updates(root, selections, emit=emit)
-    if action in {"login", "connector-check"}:
-        agent = values.get("agent")
-        if agent not in AGENTS or agent not in connector_state(root)["agents"]:
-            raise ValueError("Choose an installed AI connector")
-        if action == "login":
-            start_login(root, agent)
-            return {"message": "Sign-in terminal opened. Credentials stay in the agent terminal; no model message was sent."}
-        return {"message": check_connector(root, agent)}
     if action == "startup":
         if not manifest.get("auto_update_latest", True) or manifest.get("status") != "ready":
             return {"message": ""}
@@ -133,13 +117,6 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
         if not isinstance(official, list) or not isinstance(external, list) or not all(isinstance(item, str) for item in official + external):
             raise ValueError("Choose plugin names or local plugin sources")
         operation = partial(install_plugins, root, official, external, emit=emit)
-    elif action == "ai-interface":
-        operation = partial(core.configure_existing, root, [], interface_only=True, emit=emit)
-    elif action == "connectors":
-        names = values.get("agents", [])
-        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name in AGENTS for name in names):
-            raise ValueError("Choose one or more AI connectors")
-        operation = partial(core.configure_existing, root, names, emit=emit)
     elif action == "restore":
         identifier = values.get("id")
         if not isinstance(identifier, str) or identifier not in {entry["id"] for entry in recovery.list_snapshots(root)}:

@@ -10,8 +10,8 @@ bridge names are retained to support existing prototype workspaces.
 
 The ci.yml workflow has read-only repository permissions and no publishing step.
 On pull requests, documentation is built on Linux. Documentation-only changes
-skip the Python, AI-contract and frontend jobs; other changes run Linux tests,
-wheel/sdist checks, frontend and Desktop lifecycle unit tests, and AI contracts
+skip the Python and frontend jobs; other changes run Linux tests,
+wheel/sdist checks, frontend, Desktop lifecycle and MCP contract tests
 without model calls. Unknown paths default to code validation. Main-branch pushes
 do not repeat the pull-request runs.
 

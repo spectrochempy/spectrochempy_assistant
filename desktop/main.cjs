@@ -28,11 +28,11 @@ const stateFile = path.join(profile, 'workspace.json');
 const homeURL = pathToFileURL(path.join(__dirname, 'home.html')).href;
 const controller = runtime(app, process.resourcesPath, __dirname);
 const upstream = controller.upstream;
-let state = { root: '', ports: {}, lastStudies: {}, recoveries: {}, chatDocuments: {} };
+let state = { root: '', ports: {}, lastStudies: {}, recoveries: {} };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch {}
 if (process.env.SCPY_DESKTOP_WORKSPACE) state.root = process.env.SCPY_DESKTOP_WORKSPACE;
 if (!state.ports || typeof state.ports !== 'object') state.ports = {};
-for (const name of ['lastStudies', 'recentStudies', 'recoveries', 'chatDocuments']) {
+for (const name of ['lastStudies', 'recentStudies', 'recoveries']) {
   if (!state[name] || typeof state[name] !== 'object' || Array.isArray(state[name])) state[name] = {};
 }
 const themes = new Set(['system', 'light', 'dark']);
@@ -175,13 +175,13 @@ function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
 }
 
 async function settingsAction(action, values = {}) {
-  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','connectors','ai-interface','connector-check','login','restore','install','uninstall','startup','workspace-template']);
+  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','restore','install','uninstall','startup','workspace-template']);
   if (!allowed.has(action) || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Choose a workspace action.');
   const root = action === 'install' ? installationDestination : rootRequired();
   if (!root) throw new Error('Choose a new or empty workspace folder first.');
   if (action === 'install' && values.use_current_config === true) values = {...values,template_source:rootRequired()};
   let saveMode;
-  if (['scientific','extension','plugins','connectors','ai-interface','restore'].includes(action)) {
+  if (['scientific','extension','plugins','restore'].includes(action)) {
     const running = (await backend('session-state', root)).running;
     const confirmation = await dialog.showMessageBox(win, {type:'question',title:'Apply workspace changes',
       message: action === 'restore' ? 'Restore the selected previous software?' : 'Apply these software changes?',
@@ -202,7 +202,7 @@ async function settingsAction(action, values = {}) {
   let result;
   try {result = await settingsBackend(root, action, values, saveMode);}
   catch (error) {if (action === 'startup') startupRoots.delete(root); throw error;}
-  if (['scientific','extension','plugins','connectors','ai-interface','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
+  if (['scientific','extension','plugins','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
     state.root = result.root; installationDestination = undefined; saveState();
@@ -222,8 +222,8 @@ function showSettings(panel) {
   win.webContents.send('scpy:settings', ['agents','updates'].includes(panel) ? panel : undefined);
 }
 
-async function openStudy(name, configureAI = false, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
-  if (!configureAI && (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..')) throw new Error('Choose a study from the list.');
+async function openStudy(name, {agent = false, requestedNavigation = navigation, expectedStudy} = {}) {
+  if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name === '..') throw new Error('Choose a study from the list.');
   const root = rootRequired();
   let recovery = state.recoveries[root];
   if (typeof recovery === 'string' && (!sessions.has(root) || failedLoads.has(root))) {
@@ -232,26 +232,25 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
       if (agent) throw new Error('Open the study in Assistant to confirm draft recovery, then retry from the agent.');
       const choice = await dialog.showMessageBox(win, {type:'warning', title:'Previous draft recovery unavailable',
         message:'The previous unsent-draft recovery file is no longer available.',
-        detail:'It may already have been consumed by an earlier application version. Saved chats and notebooks are kept. Continue without restoring that old draft? Its reference will be kept for diagnosis.',
+        detail:'It may already have been consumed by an earlier application version. Existing files are kept. Continue without restoring that old draft? Its reference will be kept for diagnosis.',
         buttons:['Continue to study','Cancel'],defaultId:1,cancelId:1});
       return choice.response === 0;
     });
     if (result.cancelled) return 'Study opening cancelled. Recovery reference kept.';
     recovery = result.key;
   }
-  const extra = configureAI ? [] : ['--study', name];
+  const extra = ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
-  const connection = await backend(configureAI ? 'open-lab' : 'open', root, extra);
+  const connection = await backend('open', root, extra);
   if (expectedStudy && (connection.study_id !== expectedStudy.study_id || connection.notebook !== expectedStudy.notebook)) {
     throw new Error('The study notebook changed. Reopen the study.');
   }
   const url = new URL(connection.url);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/lab' || url.username || url.password) throw new Error('Invalid local connection.');
   state.ports[root] = connection.port;
-  if (!configureAI) state.lastStudies[root] = name;
+  state.lastStudies[root] = name;
   saveState();
   let lab = sessions.get(root);
-  const restoreChats = !lab ? state.chatDocuments[root] : null;
   const navigationURL = new URL(connection.url);
   if (typeof recovery === 'string' && /^[A-Za-z0-9_-]{32}$/.test(recovery)) navigationURL.searchParams.set('scpy-restart', recovery);
   if (!lab) {
@@ -290,7 +289,7 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
   const initialStudyId = lab.studyIdentities?.get(connection.notebook) ?? null;
   const request = JSON.stringify(crypto.randomUUID());
   const deadline = Date.now() + 120000;
-  const readinessError = configureAI ? 'JupyterLab did not finish opening Jupyternaut settings. Check that the optional AI interface is installed, then retry. The workspace was left running.' : 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
+  const readinessError = 'JupyterLab did not finish opening the notebook. Retry the study or open Manage software; the workspace was left running.';
   if (navigation === requestedNavigation) showLab(lab);
   while (Date.now() < deadline) {
     let opened = false;
@@ -304,20 +303,6 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
         if (lab.commands.hasCommand?.('scpy-assistant:ready')) await lab.commands.execute('scpy-assistant:ready');
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.mode = 'multiple-document';
-        const savedChats = ${JSON.stringify(restoreChats || {})};
-        for (const path of savedChats.paths || []) {
-          if (typeof path !== 'string') continue;
-          const parts = path.split('/');
-          if (parts.length !== 3 || parts[0] !== 'studies' || parts.some(part=>!part || part==='.' || part==='..') || !path.endsWith('.chat')) continue;
-          const widget = await lab.commands.execute('docmanager:open', {path, activate:false});
-          if (widget?.context) await widget.context.ready;
-          if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
-          if (widget) { widget.addClass('scpy-study-chat'); lab.shell.add(widget, 'right', {rank:600}); widget.fit(); }
-        }
-        if (${configureAI}) {
-          if (!lab.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) return false;
-          await lab.commands.execute('@jupyter-ai/jupyternaut:open-settings');
-        } else {
           const previousWidgets = new Set(lab.shell.widgets('main'));
           const activate = ${!agent} || ![...previousWidgets].some(open => open.content?.model?.cells);
           const existing = !activate && [...previousWidgets].find(open =>
@@ -330,13 +315,8 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
           if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
           const verified = (${bindNotebook.toString()})(widget, ${JSON.stringify(connection.study_id ?? null)}, previousWidgets.has(widget), ${JSON.stringify(initialStudyId)}, ${coordinateNotebookSaves.toString()});
           if (${agent} && !verified) return 'unverified-notebook';
-        }
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
-        if (savedChats.rightPanel) {
-          const matching = [...lab.shell.widgets('right')].find(widget => savedChats.rightPanel.path ? widget.context?.path === savedChats.rightPanel.path : widget.id === savedChats.rightPanel.id);
-          if (matching) lab.shell.activateById(matching.id);
-        } else if (savedChats.collapsed === true) lab.shell.collapseRight();
         return true;
       }
       return false;
@@ -346,7 +326,6 @@ async function openStudy(name, configureAI = false, {agent = false, requestedNav
       throw new Error('The open tab could not be verified for this study. Save any changes, close the tab, then reopen the study from the agent.');
     }
     if (opened) {
-      if (configureAI) return '';
       const previous = Array.isArray(state.recentStudies[root]) ? state.recentStudies[root] : [];
       state.recentStudies[root] = [{ name, opened: Date.now() }, ...previous.filter(item => item?.name !== name)].slice(0, 20);
       saveState();
@@ -367,36 +346,16 @@ async function stopRoots(roots, refreshHome = true) {
   const choice = await dialog.showMessageBox(win, {
     type: 'question', title: 'Stop workspace',
     message: 'Save and safely stop these workspaces?',
-    detail: running.join('\n') + '\n\nAll connected Lab pages participate. Busy computations or replies block stopping. Original data are preserved.',
+    detail: running.join('\n') + '\n\nAll connected Lab pages participate. Busy computations block stopping. Original data are preserved.',
     buttons: ['Save and continue', 'I have saved - continue', 'Cancel'], defaultId: 2, cancelId: 2
   });
   if (choice.response === 2) return false;
   for (const root of running) {
     if (!(await backend('session-state', root)).running) continue;
     const lab = sessions.get(root);
-    let chatDocuments = state.chatDocuments[root];
-    if (lab && !failedLoads.has(root)) {
-      let saved;
-      try {
-        saved = await withTimeout(lab.view.webContents.executeJavaScript(`(() => {
-        const lab = window.jupyterapp || window.jupyterlab;
-        if (!lab) return null;
-        const visible = [...lab.shell.widgets('right')].find(widget => widget.isVisible);
-        return {rightPanel:visible ? {id:visible.id,path:visible.context?.path} : null,collapsed:lab.shell.rightCollapsed,paths:['main','right'].flatMap(area=>[...lab.shell.widgets(area)]).filter(widget=>widget.hasClass('scpy-study-chat')).map(widget=>widget.context?.path).filter(path=>typeof path==='string'),activeStudy:lab.shell.currentWidget?.context?.path?.split('/').slice(0,2)};
-      })()`), 15000, 'Chat tabs could not be recorded. Desktop remains open.');
-      } catch (error) {
-        if (!(await backend('session-state', root)).running) continue;
-        throw error;
-      }
-      if (saved) chatDocuments = saved;
-    }
     const stopped = await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
     forgetAgentStudies(root);
     if (lab) {
-      if (chatDocuments) {
-        state.chatDocuments[root] = chatDocuments;
-        if (chatDocuments.activeStudy?.[0] === 'studies' && /^[A-Za-z0-9_-]+$/.test(chatDocuments.activeStudy[1] || '')) state.lastStudies[root] = chatDocuments.activeStudy[1];
-      }
       if (stopped.had_server !== false) state.recoveries[root] = checkpointFromURL(lab.view.webContents.getURL(), state.ports[root]);
       saveState();
       await lab.view.webContents.session.cookies.flushStore();
@@ -449,7 +408,7 @@ async function dispatchAgent(request) {
       const item = matches[0];
       const folder = 'studies/' + item.name;
       const context = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', item.study_id]);
-      const message = await openStudy(item.name, false, {agent: true, requestedNavigation, expectedStudy: context});
+      const message = await openStudy(item.name, {agent: true, requestedNavigation, expectedStudy: context});
       const lab = sessions.get(root);
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
@@ -479,7 +438,7 @@ async function dispatchAgent(request) {
   if (acting && root !== state.root) throw new Error('Select this workspace in Assistant and open the study again.');
   if (permission && (!agentGrants.get(root)?.[permission] || busy)) {
     throw new Error(busy ? 'Wait for the current Assistant operation to finish.' :
-      'This action requires permission in Assistant Settings → AI connectors.');
+      'This action requires permission in Assistant Settings → External agents.');
   }
   const args = acting ? {...notebookRequest(action, request), studyId} : null;
   if (action === 'delete_cell' && args.confirm === true) {
@@ -654,7 +613,7 @@ app.whenReady().then(async () => {
     if (path.dirname(selected) !== studies || !status.studies.some(item => item.name === name)) {
       throw new Error('Choose a study folder from the selected workspace.');
     }
-    return openStudy(name, false, {requestedNavigation});
+    return openStudy(name, {requestedNavigation});
   });
   async function pickWorkspace() {
     const result = await dialog.showOpenDialog(win, { title: 'Choose an installed workspace', properties: ['openDirectory'] });
@@ -709,7 +668,6 @@ app.whenReady().then(async () => {
     agentConnection.stop();
     return 'External agent connection disabled.';
   });
-  register('scpy:configure-jupyternaut', () => openStudy(null, true));
   const resumeStudy = async () => {
     if (failedLoads.has(state.root)) throw new Error('The study did not finish loading. Select its study card to retry.');
     const lab = sessions.get(state.root);
@@ -743,7 +701,7 @@ app.whenReady().then(async () => {
     if (!openAfter) return { ...created, message: 'Open the new study from Recent studies when ready.' };
     try {
       if (root !== state.root) selectWorkspace(root);
-      return { ...created, message: await openStudy(created.study, false, {requestedNavigation}) };
+      return { ...created, message: await openStudy(created.study, {requestedNavigation}) };
     } catch (error) {
       return { ...created, openError: error.message };
     }

@@ -1,5 +1,6 @@
 """Install an isolated workspace; never replace an existing directory's contents."""
 
+import hashlib
 import json
 import os
 import shlex
@@ -12,8 +13,6 @@ from datetime import UTC
 from datetime import datetime
 from pathlib import Path
 
-from scpy_installer.connectors import install_connectors
-from scpy_installer.connectors import selected_agents
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
 from scpy_installer.private_git import remove_private_git
@@ -126,7 +125,7 @@ def write_launchers(root, installation_id, menu_shortcut):
                 handle.write(content)
 
 
-def welcome_notebook(ai):
+def welcome_notebook():
     notebook = json.loads((ASSETS / "Welcome.ipynb").read_text(encoding="utf-8"))
     notebook["metadata"] = {
         "kernelspec": {"name": "spectrochempy", "language": "python", "display_name": "SpectroChemPy"},
@@ -136,32 +135,20 @@ def welcome_notebook(ai):
         cell.setdefault("metadata", {}).pop("execution", None)
         if cell["cell_type"] == "code":
             cell.update({"execution_count": None, "outputs": []})
-    if not ai:
-        cell = notebook["cells"][-1]
-        text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
-        text = text.replace(
-            "Open **Jupyter Chat** in the left sidebar and select an available agent.",
-            "AI assistance is optional. Reopen the installer and choose **Install AI connectors...** "
-            "to add it to this workspace. Then open **Jupyter Chat** and select an installed agent.",
-        )
-        cell["source"] = text
     return notebook
 
 
-def write_workspace_templates(root, ai):
+def write_workspace_templates(root):
     workspace = root / "workspace"
-    targets = [workspace / name for name in ("AGENTS.md", "Welcome.ipynb", "skills", "AI-CONNECTIONS.md")]
+    targets = [workspace / name for name in ("AGENTS.md", "Welcome.ipynb", "skills")]
     if any(path.exists() or path.is_symlink() for path in targets):
         raise ValueError("Workspace templates already exist; existing guidance and notebooks will not be overwritten")
     (workspace / "data").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ASSETS / "AGENTS.md", workspace / "AGENTS.md")
     shutil.copytree(ASSETS / "skills", workspace / "skills")
     (workspace / "Welcome.ipynb").write_text(
-        json.dumps(welcome_notebook(ai), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(welcome_notebook(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    from scpy_installer.connectors import _connection_guide
-
-    _connection_guide(root, [])
 
 
 class CommandRunner:
@@ -194,10 +181,8 @@ class CommandRunner:
         return "".join(lines)
 
 class Installer(CommandRunner):
-    def __init__(self, root, *, ai=False, shortcut=True, emit=print, uv=None, connectors=(), scp_version=None, scp_source=None, scp_github=None, scp_channel=None):
+    def __init__(self, root, *, shortcut=True, emit=print, uv=None, scp_version=None, scp_source=None, scp_github=None, scp_channel=None):
         super().__init__(validate_destination(root), emit=emit)
-        self.connectors = selected_agents(connectors)
-        self.ai = ai or bool(self.connectors)
         self.shortcut = shortcut
         self.uv = Path(uv) if uv else uv_binary()
         self.scp_source = validate_selection(scp_version, scp_source, scp_github)
@@ -220,7 +205,7 @@ class Installer(CommandRunner):
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         manifest = {
             "kind": KIND, "id": self.identity, "root": str(self.root),
-            "ai": self.ai, "connectors": self.connectors, "menu_shortcut": self.shortcut, "status": "installing",
+            "menu_shortcut": self.shortcut, "status": "installing",
             "created_utc": datetime.now(UTC).isoformat(),
         }
         marker = self.root / MARKER
@@ -249,14 +234,14 @@ class Installer(CommandRunner):
         env["UV_PYTHON_INSTALL_DIR"] = str(self.root / "python")
         env["UV_PYTHON_BIN_DIR"] = str(self.root / "bin")
         env["UV_CACHE_DIR"] = str(self.root / "cache")
-        self.emit("1/6 - Preparing private Python (Internet download)...")
+        self.emit("1/5 - Preparing private Python (Internet download)...")
         self.run_command(
             [self.uv, "--no-config", "python", "install", profile["python"], "--no-bin", "--no-registry"], env
         )
         self.run_command(
             [self.uv, "--no-config", "venv", "--managed-python", "--python", profile["python"], self.root / "env"], env
         )
-        self.emit("2/6 - Installing SpectroChemPy and JupyterLab...")
+        self.emit("2/5 - Installing SpectroChemPy and JupyterLab...")
         base = list(profile["base"])
         github = None
         if self.scp_github:
@@ -285,15 +270,14 @@ class Installer(CommandRunner):
                 **({"revision": source["resolved_revision"]} if source.get("resolved_revision") else {}),
             }}
             manifest["auto_update_latest"] = True
-        requirements = base + (profile["ai"] if self.ai else [])
         self.run_command(
             [self.uv, "--no-config", "pip", "install", *RUNTIME_INSTALL_OPTIONS,
-             "--python", python_path(self.root), *requirements], env
+             "--python", python_path(self.root), *base], env
         )
         self.run_command([self.uv, "--no-config", "pip", "check", "--python", python_path(self.root)], env)
         ensure_save_bridge(self.root, uv=self.uv, runner=self, env=env)
-        self.emit("3/6 - Preparing the kernel and workspace...")
-        write_workspace_templates(self.root, self.ai)
+        self.emit("3/5 - Preparing the kernel and workspace...")
+        write_workspace_templates(self.root)
         for directory in ("jupyter", "spectrochempy", "matplotlib"):
             (self.root / "config" / directory).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ASSETS / "jupyter_server_config.py", self.root / "config" / "jupyter" / "jupyter_server_config.py")
@@ -306,18 +290,13 @@ class Installer(CommandRunner):
             [python_path(self.root), "-m", "ipykernel", "install", "--prefix", self.root / "env",
              "--name", "spectrochempy", "--display-name", "SpectroChemPy"], runtime_env
         )
-        self.emit("4/6 - Setting up the AI interface..." if self.ai else "4/6 - No-AI profile selected.")
-        if self.connectors:
-            manifest["connectors"] = install_connectors(
-                self.root, self.connectors, self.uv, self.run_command, env, self.emit
-            )
-        self.emit("5/6 - Checking a notebook in a fresh kernel...")
+        self.emit("4/5 - Checking a notebook in a fresh kernel...")
         self.run_command([python_path(self.root), self.root / "check.py"], runtime_env)
         frozen = self.run_command(
             [self.uv, "--no-config", "pip", "freeze", "--python", python_path(self.root)], env, capture=True
         )
         (self.root / "requirements-installed.txt").write_text(frozen, encoding="utf-8")
-        self.emit("6/6 - Creating launchers...")
+        self.emit("5/5 - Creating launchers...")
         write_launchers(self.root, self.identity, self.shortcut)
 
 
@@ -327,7 +306,7 @@ class DesktopCompatibilityError(ValueError):
 
 
 def ensure_desktop_launcher(root):
-    """Upgrade only the exact bundled pre-Desktop launcher, retaining its backup."""
+    """Upgrade known bundled launchers, retaining the original bytes."""
     root = Path(root)
     launcher = root / "start.py"
     if launcher.is_symlink() or not launcher.is_file():
@@ -340,12 +319,19 @@ def ensure_desktop_launcher(root):
         return
     legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
         b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
-    if normalized != legacy:
+    previous = {
+        "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8": "start.py.before-chat-removal",
+        "cdfed7604b395a1d27611f753710ddcb48f7c05793d9a02f7c4be922061e39ed": "start.py.before-desktop",
+    }
+    backup_name = previous.get(hashlib.sha256(normalized).hexdigest())
+    if normalized == legacy:
+        backup_name = "start.py.before-desktop"
+    if not backup_name:
         raise DesktopCompatibilityError("This workspace has a different or customized launcher. It was left unchanged. Open Manage software to update its Desktop compatibility.")
-    backup = root / "start.py.before-desktop"
+    backup = root / backup_name
     if backup.exists() or backup.is_symlink():
         if backup.is_symlink() or backup.read_bytes() != original:
-            raise DesktopCompatibilityError("A different launcher backup already exists. Both files were left unchanged; check start.py.before-desktop before retrying.")
+            raise DesktopCompatibilityError("A different launcher backup already exists. Both files were left unchanged; check the launcher backup before retrying.")
     else:
         with backup.open("xb") as handle:
             handle.write(original)
@@ -368,18 +354,6 @@ def launch(root, *, no_browser=False, port=None, desktop=False):
     if desktop:
         ensure_desktop_launcher(root)
     ensure_save_bridge(root)
-    from scpy_installer.mcp_connection import ensure_workspace_config
-
-    ensure_workspace_config(root)
-    launcher = root / "start.py"
-    if launcher.is_file() and not launcher.is_symlink():
-        previous = launcher.read_text(encoding="utf-8")
-        retired_default = "--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona"
-        if previous.startswith('"""Installed launcher, executed with the workspace\'s private Python.') and retired_default in previous:
-            backup = root / "start.py.before-local-model-removal"
-            if not backup.exists() and not backup.is_symlink():
-                shutil.copyfile(launcher, backup)
-            launcher.write_text(previous.replace(retired_default, "--PersonaManager.default_persona_id="), encoding="utf-8")
     with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
         return subprocess.Popen(
             [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else []), *(["--desktop"] if desktop else [])],
@@ -437,43 +411,3 @@ def uninstall(root):
     manifest["status"] = "uninstalled"
     (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return root / "workspace"
-
-
-def configure_existing(root, names, *, uv=None, emit=print, interface_only=False):
-    root, manifest = read_installation(root)
-    if manifest.get("status") != "ready":
-        raise ValueError("Complete the workspace installation before adding connectors")
-    names = selected_agents(names)
-    if not names and not interface_only:
-        raise ValueError("Select at least one connector")
-    lock = root / ".connectors-install.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another connector installation is already running") from None
-    try:
-        executable = Path(uv) if uv else uv_binary()
-        env = clean_environment()
-        env.update({"UV_PYTHON_INSTALL_DIR": str(root / "python"), "UV_CACHE_DIR": str(root / "cache")})
-        with (root / "logs" / "connectors.log").open("a", encoding="utf-8") as log:
-            runner = CommandRunner(root, emit=emit, log=log)
-            if not manifest.get("ai"):
-                profile = json.loads((ASSETS / "profile.json").read_text())
-                runner.run_command([executable, "--no-config", "pip", "install", *RUNTIME_INSTALL_OPTIONS,
-                                    "--python", python_path(root), *profile["ai"]], env)
-                runner.run_command([executable, "--no-config", "pip", "check", "--python", python_path(root)], env)
-            installed = manifest.get("connectors", [])
-            if names:
-                installed = install_connectors(root, names, executable, runner.run_command, env, emit)
-                backup = root / "connectors" / "start.py.before-connectors"
-                if not backup.exists():
-                    shutil.copyfile(root / "start.py", backup)
-            if interface_only and not (root / "start.py.before-ai").exists():
-                shutil.copyfile(root / "start.py", root / "start.py.before-ai")
-            shutil.copyfile(Path(__file__).parent / "launcher.py", root / "start.py")
-            manifest.update({"ai": True, "connectors": installed})
-            (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        emit("AI interface installed. Reopen JupyterLab to configure Jupyternaut." if interface_only else "Connectors installed. Restart JupyterLab and open AI-CONNECTIONS.md.")
-    finally:
-        lock.rmdir()
-    return root

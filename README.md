@@ -47,12 +47,12 @@ See the release notes for platform checks and known limitations, and
 
 - Create and reopen studies containing notebooks, notes and results.
 - Access existing data folders without copying the measurements.
-- Configure SpectroChemPy, optional scientific plugins and AI connectors.
+- Configure SpectroChemPy and optional scientific plugins.
 - Work in embedded JupyterLab with a conversation associated with each study.
 - Read and adapt workflow guides as context for your AI assistant.
 - Manage software updates and restore a previous software configuration.
 
-AI assistance is optional. Available connectors include Codex, Claude Code,
+AI assistance is optional. Desktop can connect external clients including Codex, Claude Code,
 Mistral Vibe and OpenCode; provider authentication and usage conditions apply.
 Scientific results require inspection and reproducibility checks. Software
 restore points do not replace backups of research data or notebooks.

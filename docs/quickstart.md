@@ -22,8 +22,8 @@ or macOS `.app` bundle.
 2. Select a new or empty local folder and the desired scientific source/version.
 3. Choose **Install workspace** and wait for completion. Workspace installation
    downloads the scientific software; it does not install a second graphical app.
-4. Open **Settings…** to manage scientific versions, plugins, preferences, AI
-   connectors or software restore points. Changes to a running workspace retain
+4. Open **Settings…** to manage scientific versions, plugins, preferences and software
+   restore points. Changes to a running workspace retain
    the explicit save/continue/cancel choices.
 
 ## Start a study
@@ -34,8 +34,8 @@ For a blank new study, **Study options** selects English or French notebook/note
 an optional external measurements folder and data link, and whether to open
 JupyterLab immediately. A link accesses the original folder without making it
 read-only; clearing the folder choice returns to the workspace data folder.
-The optional AI connectors are configured separately, and signing into a
-provider does not validate scientific processing.
+To connect an optional external agent, open **Settings → External agents**
+and copy the MCP configuration for your client.
 
 See the [application guide](usage.md), [studies and external data](studies.md),
 [guides and AI](guides-ai.md) and [maintenance and recovery](management.md).

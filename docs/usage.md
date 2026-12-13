@@ -2,8 +2,7 @@
 
 SpectroChemPy Assistant prepares a scientific workspace and helps you organize
 studies in JupyterLab. The application manages software and configuration;
-the JupyterLab extension keeps the current study, data, guides and conversation
-together. This is an experimental interface under active development.
+the JupyterLab extension keeps the current study, data and guides together. This is an experimental interface under active development.
 
 ## Start in Assistant Home
 
@@ -14,25 +13,23 @@ AI are optional. Creating or opening a study does not require an AI account.
 **Workspaces…** offers **New workspace…**, **Open existing workspace…** and
 **Create from current configuration…**. Creation remains available when a
 workspace is selected; you do not have to stop it first. The configuration
-preview lists software channels, plugins, AI connectors and supported preferences
+preview lists software channels, plugins and scientific preferences
 before you choose a separate new/empty destination and install. Channels are
 resolved again; this reinstalls software rather than copying the environment.
 
-The new workspace reuses the data-folder reference and CSV preference, known
-model/provider settings and the preferred persona. Original measurements,
-studies, notebooks, chats, kernel/server state, API keys and account files are
-not copied. Existing account access may be shared by an agent's own global
-configuration; otherwise reconnect it. Missing local plugin sources or an
-unrecognized source block configuration reuse with a diagnostic. You can still
-create with defaults. Refresh the preview if the source settings have changed.
+The new workspace reuses the data-folder reference and CSV preference. Original
+measurements, studies, notebooks, conversations, server state and agent
+credentials stay in their original workspace. Missing local plugin sources
+or an unrecognized source block configuration reuse. You can still create with
+defaults. Refresh the preview if the source settings have changed.
 
 **Stop JupyterLab…** stops the selected workspace's server using the save choice;
 it does not deselect or remove the workspace. An already stopped server is
 reported explicitly, and the final action message remains visible after refresh.
 
-Use **Settings** to manage software, scientific preferences, AI connectors and
+Use **Settings** to manage software, scientific preferences, external agents and
 software recovery. **Home** in the JupyterLab panel returns directly to this
-welcome screen in Assistant Desktop; open notebooks and chats remain available.
+welcome screen in Assistant Desktop; open notebooks remain available.
 In a browser-only JupyterLab session there is no Desktop Home button.
 
 The **Help & resources** card on Home provides **Assistant user guide** for this
@@ -70,8 +67,7 @@ commands are also available there.
 ## Select data
 
 **Browse data…** opens the study's folder in the native file browser. Select a
-file or an acquisition folder there to include it as context for the next managed
-chat request. The panel shows the selected name; hover over it for the full path.
+file or an acquisition folder there to include it in the study context. The panel shows the selected name; hover over it for the full path.
 Selecting data does not load it, append notebook cells, or run a computation.
 
 Original measurements can remain outside the workspace. A data link is access
@@ -87,7 +83,7 @@ their current preferences.
 
 Expand **Guides & examples** to see the study's active guides and enabled steps.
 Choose **Change guide…** to open the catalogue and its workspace prerequisite
-checks. **Use as context** activates a guide for subsequent managed chat requests.
+checks. **Use as context** activates a guide in the study context.
 **Open guide** reads the reference; **Adapt in study** creates or reopens an
 editable study copy. Catalogue updates do not overwrite that adaptation.
 
@@ -100,43 +96,18 @@ Guide choices, edited steps and the selected source are saved with the study.
 A guide being available, or its sources having been checked, is not scientific
 validation. Review the method and results for your experiment.
 
-## Configure AI
+## Use an external agent
 
-Without AI configuration, the panel footer offers **Configure AI…**. In Desktop
-this opens **Home → Settings → AI connectors**. In browser-only Lab it opens the
-native Jupyternaut settings when the optional interface is installed.
+In Desktop, open **Settings → External agents** to copy the local MCP
+configuration. Add it to the agent you use and ask that client to open a study.
+The connection offers read-only access by default. Editing, saving and
+execution can be allowed separately in the workspace.
+[Configure an external agent](guides-ai.md#use-an-external-agent-through-mcp)
 
-You have two independent options:
-
-- **Jupyternaut:** install the optional AI interface from the AI settings, then
-  choose **Configure Jupyternaut…**. Set up your provider, models and any required
-  credentials in its native settings. An external agent connector is not required.
-- **External agent:** install a supported connector and sign in through its own
-  account flow. Then choose its persona and model in the native study chat.
-
-An installed connector is not proof of account access. Check the selected agent
-and model before sending. The interface remembers an explicit persona selection;
-provider credentials and subscriptions remain managed by that provider. Opening
-settings or a chat sends no model request.
-
-If you need to open a first chat to choose a built-in Jupyternaut model, use the
-command palette action **Set up study chat**. The language of your messages and
-notebook explanations can be French, English or another language supported by
-the selected model; the application interface is English.
-
-## Work with the study chat
-
-The footer's **Study chat** menu groups **Open study chat**, **Hide side panel**
-and **Configure AI…**. The native chat opens on the right, with the notebook in
-the middle. Hiding it keeps its conversation and unsent draft.
-
-Each study has its own saved conversation. Managed requests receive the study,
-active guides and selected data context without filling the input with a long
-pasted prompt. Opening a conversation does not submit a message or execute cells.
-
-Use the notebook for the method, figures and reproducible code. Keep detailed
-context and construction decisions in study notes. Do not copy credentials into
-notebooks, notes or shared feedback.
+The panel works with or without an external agent. Use **Copy study context**
+to share the selected source, guide steps and notebook location explicitly.
+Existing conversation files, unsent draft recovery records and provider
+configuration from earlier versions stay in their original locations.
 
 ## Update and restart safely
 
@@ -170,11 +141,10 @@ For **Workspace software**, check and select the available components, then use
 Latest policy and the existing transactional update and restore-point behavior.
 Pinned versions, source switches and downgrades remain explicit choices under
 Software; they are not advertised as newer updates. Other installed plugins
-and AI connectors retain individual **Update…** controls under Software and
-AI connectors. The separate automatic Latest startup option in Software retains
+retain individual **Update…** controls under Software. The separate automatic Latest startup option in Software retains
 its behavior; disabling notifications does not disable that existing option.
 
-Software changes that need a restart offer **Save and continue**, **I have saved - continue**, or **Cancel**. Busy computations or replies can block restarting.
+Software changes that need a restart offer **Save and continue**, **I have saved - continue**, or **Cancel**. Busy computations can block restarting.
 Cancellation leaves the change unapplied. Keep the explicit choice rather than
 closing browser tabs or killing processes to get around a blocked restart.
 
@@ -195,9 +165,8 @@ scientific documentation and examples:
 Scientific readers, processing methods and parameters belong to the scientific
 package documentation. This guide describes the application and extension.
 
-If the chat has no model or tools, check the selected persona, provider setup
-and the installed optional AI interface. If the panel reports a context save
-failure or a newer edit in another window, resolve it before replacing that
+If an external agent cannot connect, check the MCP configuration in that client.
+If the panel reports a context save failure or a newer edit in another window, resolve it before replacing that
 context. No guide or model response alone proves that a notebook was executed.
 
 ## File browser height and JupyterLab layout

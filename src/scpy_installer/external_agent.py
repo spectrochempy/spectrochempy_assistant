@@ -34,13 +34,14 @@ class StudyContext:
 
     def snapshot(self):
         target = self.notebook_target()
-        saved = self.context.read_saved(self.study)
+        saved = self.context.describe_saved_context(self.study)
         if self.notebook_target() != target:
             raise ValueError("This study changed while reading its context.")
         return {
             "schema_version": 1,
             **target,
             "selected_source": saved["selected_dataset"],
+            "nmr_target": saved["nmr_target"],
             "kernel_state": "not_inspected",
             "context_revision": saved["revision"],
             "guides": [

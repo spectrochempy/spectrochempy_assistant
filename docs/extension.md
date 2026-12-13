@@ -87,46 +87,15 @@ If the panel is absent, check `jupyter labextension list` and
 `jupyter server extension list` using the server environment, then create a new
 Desktop session. A kernel restart alone cannot load a newly installed frontend.
 
-## Optional AI and study context
+## Study context and external agents
 
-Install the AI dependencies in the same server environment:
+Select the study source and activate guide steps in the Assistant panel. Use
+**Copy study context** to paste those choices into an external agent, or keep
+working directly in JupyterLab. The local MCP connection is configured through
+Assistant Desktop and requires that application.
 
-```sh
-python -m pip install --only-binary=:all: '/path/to/spectrochempy_assistant_lab-VERSION-py3-none-any.whl[ai]'
-```
-
-To enable the existing study-context router and MCP tool, add this hook to the
-`jupyter_server_config.py` actually loaded by that server, preserving its other
-settings:
-
-```python
-c = get_config()
-from scpy_installer_save_bridge.mcp_connection import configure_mcp
-configure_mcp(c)
-c.MCPExtensionApp.mcp_port = 0
-```
-
-JupyterLab Desktop uses its own configuration directory. Find the active
-directory in Desktop's server settings; do not assume it loads the application's
-private `config/jupyter` folder. This hook configures the PersonaManager used by
-that server, so a dedicated environment/configuration is recommended. If another
-custom PersonaManager is already configured, the hook preserves it; automatic
-study-context attachment then needs separate integration and is not guaranteed.
-Keep the server local and authenticated as configured by Desktop.
-
-Create a new session, use Configure AI in the panel, and explicitly choose and
-authenticate a Jupyternaut provider. Installed packages are not authenticated
-accounts. Opening chat does not submit a request. The project's `config/` stores
-the Assistant's remembered persona choice; provider credentials remain managed
-by the provider's own tools.
-
-External agents in the integrated study chat additionally require their ACP
-adapter, provider authentication and executable paths visible to the server.
-The independent installer does not install or detect private connectors managed
-by the application. Configure these using Jupyter AI's supported personas; test
-command discovery from Desktop, whose PATH can differ from a terminal.
-Connecting an external Codex/Claude client directly to MCP remains a separate
-integration, not a feature delivered by this packaging change.
+Existing projects keep their notebook, data links, study notes, conversations
+and configuration files when the extension is upgraded.
 
 ## Build and validation scope
 
@@ -142,6 +111,6 @@ bridge, and does not change application update/rollback behavior.
 
 Before distribution, qualify installation and the visible panel in actual
 JupyterLab Desktop on each target OS, then study creation/reopening, external
-data, guide editing, notebook/kernel selection, chat and MCP context. Automated
+data, guide editing, notebook/kernel selection and study context. Automated
 backend/packaging checks alone do not qualify Electron integration, authenticated
 agents or scientific correctness.

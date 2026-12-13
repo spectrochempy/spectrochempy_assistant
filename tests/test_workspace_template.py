@@ -20,7 +20,6 @@ def source(tmp_path, monkeypatch):
         "packages": [{"name": "spectrochempy", "version": "1.4.0"}, {"name": "spectrochempy-nmr", "version": "0.2.0"}],
         "plugins": [{"id": "spectrochempy-nmr", "version": "0.2.0", "source": "PyPI", "path": ""}],
     })
-    monkeypatch.setattr(templates, "connector_state", lambda root: {"agents": ["codex"]})
     monkeypatch.setattr(templates.preferences, "read_preferences", lambda root: {"datadir": str(data), "csv_delimiter": ";", "revision": "pref-state"})
     return root
 
@@ -32,21 +31,20 @@ def write_config(root, relative, value):
 
 
 def test_preview_does_not_expose_credentials_or_modify_source(source):
-    write_config(source, templates.AI_FILE, {"api_keys": {"openai": "secret-key"}, "model_provider_id": "provider:model", "custom_models": [{"id": "custom", "name": "Example", "model_id": "openai/example", "params": {"temperature": 0.1, "api_key": "secret", "headers": {"Authorization": "secret"}, "api_base": "https://user:secret@example.com"}}]})
+    write_config(source, "config/jupyter-data/jupyter_ai/config.json", {"api_keys": {"openai": "secret-key"}, "model_provider_id": "provider:model", "custom_models": [{"id": "custom", "name": "Example", "model_id": "openai/example", "params": {"temperature": 0.1, "api_key": "secret", "headers": {"Authorization": "secret"}, "api_base": "https://user:secret@example.com"}}]})
     before = {str(p): p.read_bytes() for p in source.rglob('*') if p.is_file()}
     preview = templates.preview(source)
     plan = templates.inspect_configuration(source)
     assert not preview["errors"]
     assert "secret" not in json.dumps(preview)
-    assert "secret" not in json.dumps(plan["ai_settings"])
-    assert plan["ai_settings"]["api_keys"] == {}
-    assert plan["ai_settings"]["custom_models"][0]["params"] == {"temperature": 0.1}
+    assert "secret" not in json.dumps(plan, default=str)
     assert before == {str(p): p.read_bytes() for p in source.rglob('*') if p.is_file()}
 
 
 def test_source_change_after_preview_rejected_before_target_creation(source, tmp_path):
     revision = templates.preview(source)["revision"]
-    write_config(source, templates.AI_FILE, {"model_provider_id": "changed"})
+    marker = json.loads((source / core.MARKER).read_text())
+    (source / core.MARKER).write_text(json.dumps({**marker, "auto_update_latest": True}))
     target = tmp_path / "target"
     with pytest.raises(ValueError, match="changed"):
         templates.install(target, source, revision)
@@ -59,8 +57,8 @@ def test_target_cannot_overlap_original_workspace(source):
 
 
 def test_template_reinstalls_settings_without_copying_studies_data_or_auth(source, tmp_path, monkeypatch):
-    write_config(source, templates.AI_FILE, {"api_keys": {"provider": "secret"}, "model_provider_id": "model"})
-    write_config(source, templates.PERSONA_FILE, {"persona_id": "jupyter-ai-personas::codex::CodexPersona", "name": "Codex"})
+    write_config(source, "config/jupyter-data/jupyter_ai/config.json", {"api_keys": {"provider": "secret"}, "model_provider_id": "model"})
+    write_config(source, "config/assistant-ai.json", {"persona_id": "jupyter-ai-personas::codex::CodexPersona", "name": "Codex"})
     revision = templates.preview(source)["revision"]
     target = tmp_path / "target"
     calls = []
@@ -68,7 +66,7 @@ def test_template_reinstalls_settings_without_copying_studies_data_or_auth(sourc
     class Installer:
         def __init__(self, path, **kwargs):
             assert path == target
-            assert kwargs["ai"] and kwargs["connectors"] == ["codex"]
+            assert "ai" not in kwargs and "connectors" not in kwargs
         def run(self):
             target.mkdir()
             (target / core.MARKER).write_text(json.dumps({"kind": core.KIND, "id": "b" * 32, "root": str(target), "status": "ready"}))
@@ -81,7 +79,8 @@ def test_template_reinstalls_settings_without_copying_studies_data_or_auth(sourc
     result = templates.install(target, source, revision)
     assert result == target
     assert calls[0] == (target, {"spectrochempy": {"channel": "stable"}, "spectrochempy-nmr": {"channel": "stable"}}, False)
-    assert json.loads((target / templates.AI_FILE).read_text())["api_keys"] == {}
+    assert not (target / "config/jupyter-data/jupyter_ai/config.json").exists()
+    assert not (target / "config/assistant-ai.json").exists()
     assert not (target / "workspace/unique.ipynb").exists()
     assert (source / "workspace/unique.ipynb").read_text() == "unique study"
     assert not (target / "connectors/state.json").exists()  # No copied connection/session state.
@@ -104,19 +103,16 @@ def test_original_exact_core_selection_remains_pinned(source):
 def test_linked_configuration_file_is_not_followed(source, tmp_path):
     outside = tmp_path / "private.json"
     outside.write_text('{"api_keys":{"provider":"secret"}}')
-    p = source / templates.AI_FILE
+    p = source / "config/jupyter-data/jupyter_ai/config.json"
     p.parent.mkdir(parents=True)
     try:
         p.symlink_to(outside)
     except OSError:
         pytest.skip("Symlinks unavailable")
-    with pytest.raises(ValueError, match="regular files"):
-        templates.preview(source)
+    assert "secret" not in json.dumps(templates.preview(source))
+    assert p.is_symlink()
 
 
-def test_url_credentials_and_auth_queries_are_never_transferred():
-    for url in ("https://name:secret@example.com", "https://example.com?token=secret"):
-        assert templates._model_fields({"api_base": url, "api_key": "secret", "headers": {"token": "secret"}}) == {}
 
 
 @pytest.mark.parametrize("metadata", [

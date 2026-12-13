@@ -205,24 +205,3 @@ for (const fails of [false, true]) test(`menu startup blocks overlapping operati
   await vm.runInContext('invoke(()=>Promise.resolve())', context);
   assert.equal(context.busy, false);
 });
-
-test('Jupyternaut settings reuse the retained Lab without creating or changing the study', async () => {
-  const commands=[];
-  const renderer=vm.createContext({window:{jupyterapp:{restored:Promise.resolve(),shell:{activateById(){}},commands:{
-    hasCommand:()=>true,execute:async id=>{commands.push(id);}
-  }}}});
-  const lab={view:{webContents:{executeJavaScript:code=>Promise.resolve(vm.runInContext(code,renderer))}}};
-  let backendAction;
-  const context=vm.createContext({navigation:0,bindNotebook,coordinateNotebookSaves,crypto:require('node:crypto'),URL,
-    rootRequired:()=>'/fixture',backend:async action=>{backendAction=action;return {url:'http://127.0.0.1:9123/lab',port:9123};},
-    state:{ports:{},lastStudies:{'/fixture':'existing'},recentStudies:{},recoveries:{},chatDocuments:{}},saveState(){},
-    sessions:new Map([['/fixture',lab]]),failedLoads:new Set(),withTimeout,setTimeout,showHome(){},showLab(){}
-  });
-  const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
-  vm.runInContext(main.slice(main.indexOf('async function openStudy('),main.indexOf('async function stopRoots(')),context);
-  assert.equal(await vm.runInContext('openStudy(null,true)',context),'');
-  assert.equal(backendAction,'open-lab');
-  assert.deepEqual(commands,['scpy-assistant:ready','@jupyter-ai/jupyternaut:open-settings']);
-  assert.equal(context.state.lastStudies['/fixture'],'existing');
-  assert.deepEqual(Object.keys(context.state.recentStudies),[]);
-});

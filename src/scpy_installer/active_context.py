@@ -1,4 +1,4 @@
-"""Live, originating-browser study context shared by chat routing and MCP."""
+"""Persist source and guide selections for the study panel and external agents."""
 
 import asyncio
 import json
@@ -30,8 +30,7 @@ required input cannot be determined safely. Never pick an arbitrary match.
 Inspect the current notebook and live kernel before computing. Reuse or update
 existing reading cells instead of appending duplicate imports. Prefer paths
 relative to the notebook (including data/ links). Configuration JSON is internal
-mapping: do not add JSON parsing boilerplate to the notebook. Saved outputs and
-chat history do not establish that an object is still loaded. Reuse an existing
+mapping: do not add JSON parsing boilerplate to the notebook. Saved outputs do not establish that an object is still loaded. Reuse an existing
 raw FID only after checking its source, domain, coordinates and import options.
 Retain its variable and identity; do not reread it merely because another guide
 includes an import step. If the kernel restarted, verify prerequisites again.
@@ -99,6 +98,21 @@ class ActiveContextService:
             raise ValueError("Saved study context is not recognized; it was not overwritten")
         return {**record, **self._persistent(study, record)}
 
+    def describe_saved_context(self, study):
+        saved = self.read_saved(study)
+        source = saved["selected_dataset"]
+        target = None
+        if source:
+            acquisition = Path(source["path"]).name
+            if acquisition in {"fid", "ser"}:
+                try:
+                    selection = self.guides.studies.selected_data({"study": study, "path": source["path"]})
+                except (OSError, ValueError):
+                    selection = {}
+                if any(option["id"] == acquisition for option in selection.get("options", [])):
+                    target = {"path": source["path"], "acquisition": acquisition}
+        return {**saved, "nmr_target": target}
+
     def save_context(self, study, value):
         if not isinstance(value, dict):
             raise ValueError("Invalid study context")
@@ -147,7 +161,7 @@ class ActiveContextService:
     def assemble(self, study, snapshot):
         if not isinstance(snapshot, dict) or snapshot.get("study") != study:
             raise ValueError(
-                "The originating chat and selected study differ. Select its study first."
+                "The requested context and selected study differ. Select its study first."
             )
         item = self.guides.studies._item(self.guides._study(study))
         if snapshot.get("notebook") != item["notebook"]:
@@ -269,73 +283,13 @@ class ActiveContextService:
             raise ValueError("Active context is too large; remove guides or shorten edited steps")
         return result
 
-    async def from_browser(self, study, browser_id):
-        from jupyterlab_commands_toolkit.tools import emit_and_wait_for_result, target_client_id
-
-        if not isinstance(browser_id, str) or not browser_id:
-            raise ValueError("No originating browser: reopen this study chat in JupyterLab")
-        token = target_client_id.set(browser_id)
-        try:
-            response = await asyncio.wait_for(
-                emit_and_wait_for_result(
-                    {"name": "scpy-assistant:active-context", "args": {"study": study}},
-                    timeout=15,
-                ),
-                20,
-            )
-        finally:
-            target_client_id.reset(token)
-        if not response.get("success"):
-            raise ValueError(response.get("error") or "Unable to read active study context")
-        return self.assemble(study, response.get("result"))
-
-
-def study_for_manager(manager):
-    root = Path(manager.root_dir).resolve()
-    folder = Path(manager.get_chat_dir()).resolve()
-    try:
-        relative = folder.relative_to(root)
-    except ValueError:
-        return None
-    if len(relative.parts) != 2 or relative.parts[0] != "studies":
-        return None
-    return relative.as_posix()
-
-
-async def get_active_study_context() -> dict:
-    """Read active guides, edited steps, selected data and live kernel datasets.
-
-    Call before continuing a study and again after kernel or selection changes.
-    No notebook cells are added, executed as analysis, or saved by this tool.
-    Only a read-only kernel expression inspects existing NDDataset objects.
-    """
-    from fastmcp.server.dependencies import get_http_headers
-    from jupyter_server.serverapp import ServerApp
-
-    settings = ServerApp.instance().web_app.settings
-    headers = get_http_headers()
-    manager = (
-        settings.get("jupyter-ai", {})
-        .get("persona-managers", {})
-        .get(headers.get("x-jupyter-chat-id"))
-    )
-    if manager is None:
-        raise ValueError("Use this tool from a managed study chat")
-    persona = manager.personas.get(headers.get("x-jupyterai-persona-id"))
-    metadata = getattr(getattr(persona, "processing_message", None), "metadata", None) or {}
-    study = study_for_manager(manager)
-    if not study:
-        raise ValueError("Choose a study chat first")
-    return await settings["scpy_active_context"].from_browser(study, metadata.get("web_client_id"))
-
-
 class AssistantContextHandler(APIHandler):
     @web.authenticated
     @authorized(action="read", resource="contents")
     def get(self):
         self.set_header("Cache-Control", "no-store")
         try:
-            result = self.settings["scpy_active_context"].read_saved(
+            result = self.settings["scpy_active_context"].describe_saved_context(
                 self.get_query_argument("study")
             )
         except (OSError, ValueError, TypeError, KeyError) as exc:

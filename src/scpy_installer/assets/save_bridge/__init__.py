@@ -372,11 +372,9 @@ def _jupyter_server_extension_points():
 
 
 def _load_jupyter_server_extension(serverapp):
-    from .assistant_service import AssistantAIPreferenceHandler
     from .assistant_service import AssistantSelectedDataHandler
     from .assistant_service import AssistantDirectoriesHandler
     from .assistant_service import AssistantStudiesHandler
-    from .assistant_service import AssistantStudyChatHandler
     from .assistant_service import StudyService
     from .guide_service import AssistantGuidesHandler
     from .guide_service import GuideService
@@ -395,8 +393,6 @@ def _load_jupyter_server_extension(serverapp):
     application.add_handlers(".*$", [(prefix + r"/notebook", NotebookSaveHandler)])
     assistant_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "studies")
     application.add_handlers(".*$", [(assistant_prefix, AssistantStudiesHandler)])
-    chat_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "study-chat")
-    application.add_handlers(".*$", [(chat_prefix, AssistantStudyChatHandler)])
     directory_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "directories")
     application.add_handlers(".*$", [(directory_prefix, AssistantDirectoriesHandler)])
     application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "selected-data"), AssistantSelectedDataHandler)])
@@ -405,5 +401,3 @@ def _load_jupyter_server_extension(serverapp):
     application.add_handlers(".*$", [(url_path_join(application.settings["base_url"], "scpy-assistant", "active-context"), AssistantContextHandler)])
     guide_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "guides")
     application.add_handlers(".*$", [(guide_prefix + r"(?:/([a-z][a-z0-9-]*))?", AssistantGuidesHandler)])
-    preference_prefix = url_path_join(application.settings["base_url"], "scpy-assistant", "ai-preference")
-    application.add_handlers(".*$", [(preference_prefix, AssistantAIPreferenceHandler)])

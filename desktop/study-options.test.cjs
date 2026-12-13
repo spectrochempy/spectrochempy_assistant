@@ -11,7 +11,7 @@ function studyHandlers() {
   const context = vm.createContext({state, navigation:0, galleryDraft:undefined,
     register:(name, handler)=>handlers.set(name, handler), rootRequired:()=>state.root,
     backend:async(action, root, args)=>{calls.push({action, root, args:[...args]});context.navigation++;return {study:'new-study'};},
-    openStudy:async(name,_configureAI,{requestedNavigation})=>{assert.equal(requestedNavigation,0);opened.push(name);return 'Study opened';}, settingsAction(){}, win:{},
+    openStudy:async(name,{requestedNavigation})=>{assert.equal(requestedNavigation,0);opened.push(name);return 'Study opened';}, settingsAction(){}, win:{},
     dialog:{showOpenDialog:async()=>({canceled:false,filePaths:['/original measurements/échantillon']})}
   });
   vm.runInContext(source.slice(source.indexOf('  let studyDataSelection;'), source.indexOf("  register('scpy:pick-plugin'")), context);

@@ -21,12 +21,11 @@ from scpy_installer.core import write_launchers
 from scpy_installer.launcher import workspace_environment
 
 
-@pytest.mark.parametrize("ai", [False, True])
-def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkeypatch, ai):
+def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkeypatch):
     from scpy_installer import core
 
     calls = []
-    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv", ai=ai, shortcut=False, emit=lambda _: None)
+    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv", shortcut=False, emit=lambda _: None)
 
     def run(command, env, *, capture=False):
         calls.append([str(part) for part in command])
@@ -37,7 +36,7 @@ def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkey
     installer.run()
     runtime = next(command for command in calls if command[2:4] == ["pip", "install"])
     assert runtime[runtime.index("--only-binary") + 1] == ":all:"
-    assert ("jupyter-ai[jupyternaut,rtc]==3.2.0" in runtime) is ai
+    assert not any("jupyter-ai" in requirement for requirement in runtime)
     assert json.loads((installer.root / MARKER).read_text())["status"] == "ready"
 
 
@@ -231,33 +230,3 @@ def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name)
     command += ' ""%SCP_TEST_LAUNCHER%""'
     subprocess.run(command, env=env, check=True, timeout=30, capture_output=True)
     assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"
-
-
-def test_launch_retires_managed_local_model_default_with_backup(tmp_path, monkeypatch):
-    from scpy_installer import core
-    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
-    previous = '\"\"\"Installed launcher, executed with the workspace\'s private Python.\"\"\"\n' + '--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona\n'
-    (tmp_path/'start.py').write_text(previous)
-    monkeypatch.setattr(core, 'ensure_save_bridge', lambda root: None)
-    monkeypatch.setattr(core.subprocess, 'Popen', lambda *args, **kwargs: None)
-    core.launch(tmp_path)
-    assert (tmp_path/'start.py.before-local-model-removal').read_text() == previous
-    assert 'LocalStudyPersona' not in (tmp_path/'start.py').read_text()
-
-
-def test_local_model_retirement_preserves_custom_launcher_environment_and_options(tmp_path,monkeypatch):
-    from scpy_installer import core
-    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
-    previous='"""Installed launcher, executed with the workspace\'s private Python."""\nimport os\nos.environ["MY_SCIENCE_PROFILE"]="custom"\narguments=["--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona", "--custom-option"]\n'
-    (tmp_path/'start.py').write_text(previous)
-    monkeypatch.setattr(core,'ensure_save_bridge',lambda root:None)
-    monkeypatch.setattr(core.subprocess,'Popen',lambda *args,**kwargs:None)
-    monkeypatch.delenv('MY_SCIENCE_PROFILE',raising=False)
-    core.launch(tmp_path)
-    changed=(tmp_path/'start.py').read_text()
-    assert changed==previous.replace('jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona','')
-    namespace={}
-    exec(compile(changed,str(tmp_path/'start.py'),'exec'),namespace)
-    assert os.environ['MY_SCIENCE_PROFILE']=='custom'
-    assert namespace['arguments']==['--PersonaManager.default_persona_id=','--custom-option']
-    assert (tmp_path/'start.py.before-local-model-removal').read_text()==previous

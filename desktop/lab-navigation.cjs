@@ -4,7 +4,7 @@ function desktopDestination(source, destination, origin) {
     const from = new URL(source), to = new URL(destination);
     if (from.origin !== origin || to.origin !== origin || to.username || to.password || to.search || to.hash) return null;
     if (!/^\/lab(?:\/|$)/.test(from.pathname)) return null;
-    return ({'/scpy-assistant/desktop/home':'home', '/scpy-assistant/desktop/ai-settings':'agents'})[to.pathname] || null;
+    return ({'/scpy-assistant/desktop/home':'home', '/scpy-assistant/desktop/ai-settings':'agents', '/scpy-assistant/desktop/external-agents':'agents'})[to.pathname] || null;
   } catch { return null; }
 }
 function installDesktopNavigation(contents, origin, visit) {
