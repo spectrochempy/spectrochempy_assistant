@@ -1,6 +1,7 @@
 import { Dialog, showDialog } from '@jupyterlab/apputils';
 import { bindNotebook, coordinateNotebookSaves, readNotebook } from '../editor-adapters/jupyterlab/live-notebook.cjs';
 import { notebookActions, notebookRequest, operations } from '../editor-adapters/jupyterlab/notebook-actions.cjs';
+import { notebookRelayUrl } from './notebook-relay-url.js';
 
 export function registerAgentNotebook(app, settings, palette) {
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
@@ -60,9 +61,7 @@ export function registerAgentNotebook(app, settings, palette) {
       if (panel.isDisposed || app.shell.currentWidget !== panel || shared.has(panel)) return;
       const path = panel.context.path;
       if (!initialId) throw new Error('The original study could not be verified. Save your work and reopen the notebook to share it.');
-      const url = new URL(settings.wsUrl.replace(/\/$/, '') + '/scpy-assistant/agent-notebook', window.location.href);
-      url.searchParams.set('notebook', path);
-      const socket = new WebSocket(url);
+      const socket = new WebSocket(notebookRelayUrl(window.location, settings.baseUrl, path));
       const confirmations = new Map();
       let identity;
       shared.set(panel, socket);
