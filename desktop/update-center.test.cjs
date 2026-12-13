@@ -73,3 +73,12 @@ test('showing an AppImage leaves workspaces and Assistant open',async()=>{
  await service.execute('install-application');
  assert.deepEqual(calls,[file]);
 });
+
+test('Latest startup checks only notify for the selected workspace',async()=>{
+ const {service,calls}=fixture({workspaceCheck:async(root,latest)=>{
+   assert.equal(root,'/trial');assert.equal(latest,true);
+   return {components:[{package:'spectrochempy',channel:'latest',installed:'1',needs_update:true,newer_available:true}]};
+ }});
+ assert.equal((await service.execute('latest',{},'/trial')).workspace.components[0].channel,'latest');
+ assert.deepEqual(calls,[]);
+});

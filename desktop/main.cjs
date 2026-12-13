@@ -64,14 +64,13 @@ let active;
 let busy = false;
 let allowClose = false;
 let installationDestination;
-const startupRoots = new Set();
 let completeHomeStartup;
 const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
   application:applicationUpdates({version:app.getVersion(),linuxPackage,directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
   savePreferences:value=>{state.updatePreferences=value;saveState();},
-  workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),
+  workspaceCheck:(root,latestOnly)=>settingsBackend(root,latestOnly?'startup':'check-updates',{},undefined,true),
   workspaceInstall:async (selections,expected)=>settingsAction('scientific',{selections,expected,automatic:(await settingsBackend(rootRequired(),'overview',{},undefined,true)).automatic}),
   confirmInstall:async()=>{
     const result=await dialog.showMessageBox(win,{type:'question',title:'Install Assistant update',message:'Open the system installer and quit Assistant?',
@@ -188,7 +187,7 @@ function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
 }
 
 async function settingsAction(action, values = {}) {
-  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','restore','install','uninstall','startup','workspace-template']);
+  const allowed = new Set(['overview','preferences','preferences-save','check-updates','automatic','scientific','extension','plugins','restore','install','uninstall','workspace-template']);
   if (!allowed.has(action) || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Choose a workspace action.');
   const root = action === 'install' ? installationDestination : rootRequired();
   if (!root) throw new Error('Choose a new or empty workspace folder first.');
@@ -210,11 +209,7 @@ async function settingsAction(action, values = {}) {
     if (answer.response !== 1) return {cancelled:true,message:'Software removal cancelled.'};
     if (!await stopRoots([root])) return {cancelled:true,message:'Software removal cancelled.'};
   }
-  if (action === 'startup' && startupRoots.has(root)) return {message:''};
-  if (action === 'startup') startupRoots.add(root);
-  let result;
-  try {result = await settingsBackend(root, action, values, saveMode);}
-  catch (error) {if (action === 'startup') startupRoots.delete(root); throw error;}
+  const result = await settingsBackend(root, action, values, saveMode);
   if (['scientific','extension','plugins','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
@@ -286,9 +281,11 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
     config.url = navigationURL;
     config.token = url.searchParams.get('token');
     try {
-      const inventory = await metadataBackend('agent-studies', root).catch(() => ({studies: []}));
+      const [inventory] = await Promise.all([
+        metadataBackend('agent-studies', root).catch(() => ({studies: []})),
+        loadLab(lab)
+      ]);
       lab.studyIdentities = new Map(inventory.studies.map(item => [item.notebook, item.study_id]));
-      await loadLab(lab);
       failedLoads.delete(root);
     } catch (error) {
       if (navigation === requestedNavigation) showHome();
@@ -459,7 +456,7 @@ async function dispatchAgent(request) {
     const requestedNavigation = navigation;
     const queueTimeout = 600000;
     const deadline = Date.now() + queueTimeout;
-    await withTimeout(homeStartup, queueTimeout, 'Assistant is still checking workspace startup updates. Try again when it is ready.');
+    await withTimeout(homeStartup, queueTimeout, 'Assistant is still reading the workspace. Try again when it is ready.');
     while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
     if (busy) throw new Error('Assistant is busy. Wait for the current operation to finish and retry.');
     if (state.agentConnectionEnabled !== true || win.isDestroyed() || root !== state.root) {
@@ -633,7 +630,7 @@ app.whenReady().then(async () => {
   });
   register('scpy:status', async () => {
     const root = state.root;
-    const status = root ? await backend('status', root) : {};
+    const status = root ? await backend('home', root) : {};
     const lastStudy = state.lastStudies[root];
     const recent = state.recentStudies[root];
     const opened = new Map(Array.isArray(recent) ? recent.filter(item => typeof item?.opened === 'number')
@@ -643,6 +640,11 @@ app.whenReady().then(async () => {
       Number(b.name === lastStudy) - Number(a.name === lastStudy));
     return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
   }, true);
+  register('scpy:inventory', async expected => {
+    if (!expected || expected !== state.root) return;
+    const result = await backend('status', expected);
+    if (expected === state.root) return {versions:result.versions,inventory_error:result.inventory_error};
+  }, true);
   register('scpy:theme', theme => {
     if (!themes.has(theme)) throw new Error('Choose a supported theme.');
     state.theme = theme;
@@ -650,7 +652,7 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = theme;
   });
   register('scpy:examples', () => backend('examples', '.'));
-  register('scpy:update-status', check => updates.execute(check === true && !busy ? 'check' : 'snapshot',{},state.root || ''),true);
+  register('scpy:update-status', check => updates.execute(busy ? 'snapshot' : check === true ? 'check' : check === 'latest' ? 'latest' : 'snapshot',{},state.root || ''),true);
   register('scpy:updates', (action,values) => updates.execute(action,values,state.root || ''));
   register('scpy:resource', key => {
     if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
@@ -742,10 +744,21 @@ app.whenReady().then(async () => {
     const workspace = await pickWorkspace();
     if (!workspace) return;
     selectWorkspace(workspace.root);
-    return settingsAction('startup');
+    return {message:''};
   });
   register('scpy:open-study', name => openStudy(name));
-  register('scpy:home-ready', () => completeHomeStartup(), true);
+  register('scpy:home-ready', () => {
+    completeHomeStartup();
+    // Load the Desktop side of JupyterLab after Home is interactive. The
+    // normal open path reuses these modules and owns all server lifecycle.
+    setImmediate(() => {
+      if (!state.root || busy || !win || win.isDestroyed()) return;
+      try {
+        require(path.join(upstream, 'build/out/main/labview/labview.js'));
+        require(path.join(upstream, 'build/out/main/config/sessionconfig.js'));
+      } catch { /* Retry and report errors on explicit open. */ }
+    });
+  }, true);
   register('scpy:agent-status', () => state.agentConnectionEnabled === true, true);
   register('scpy:agent-permissions', () => ({
     available: Boolean(state.agentConnectionEnabled && state.root),

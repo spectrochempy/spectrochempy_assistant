@@ -1,5 +1,5 @@
 import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
-import {linkCell, locateCell, observeCells, suggestSteps, unlinkCell} from './workflow-cells';
+import {linkCell, locateCell, observeCells, scanNotebook, currentSuggestion, unlinkCell} from './workflow-cells';
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
@@ -62,7 +62,7 @@ const assistantIcon = new LabIcon({
 });
 
 class StudyForm extends Widget {
-  constructor(platform, browseDirectories, defaultDataDir, demo) {
+  constructor(platform, browseDirectories, readDefault, demo) {
     super({node: element('div', 'scpy-study-form')});
     const field = (label, input) => {
       const container = element('label', 'scpy-study-field', label);
@@ -90,12 +90,23 @@ class StudyForm extends Widget {
     }
     this.data = document.createElement('input');
     this.data.name = 'data_dir';
-    this.data.value = defaultDataDir || '';
+    this.data.value = '';
     this.data.placeholder = platform === 'nt' ? 'D:\\Measurements (optional)' : '/path/to/measurements (optional)';
     field('Existing data folder on the Jupyter server (optional)', this.data);
     const browse = element('button', '', 'Browse...'); browse.type = 'button';
     this.node.appendChild(browse);
-    if (defaultDataDir) this.node.appendChild(element('p', 'scpy-assistant-muted', 'Prefilled from SpectroChemPy preferences.datadir. Choose another folder below if needed.'));
+    const info = element('p','scpy-assistant-muted','Reading the default data folder…');
+    this.node.appendChild(info);
+    // A slow first scientific import must never block study navigation
+    // or overwrite a path that the researcher edited or cleared.
+    let edited = false;
+    this.data.addEventListener('input',()=>{edited=true;info.hidden=true;});
+    readDefault().then(value=>{
+      if (this.isDisposed || edited || this.data.value) return;
+      this.data.value = value || '';
+      this.link.disabled = !this.data.value.trim();
+      info.textContent = value ? 'Prefilled from SpectroChemPy preferences.datadir. Choose another folder below if needed.' : '';
+    }).catch(()=>{if (!this.isDisposed) info.textContent='Default data folder unavailable. Choose a folder if needed.';});
     const browser = element('div', 'scpy-directory-browser'); browser.hidden = true;
     this.node.appendChild(browser);
     browser.appendChild(element('p', 'scpy-assistant-muted', 'Browse folders on the machine running JupyterLab. Nothing is uploaded or copied.'));
@@ -311,7 +322,11 @@ export const assistantPlugin = {
     const addMethod = element('button', 'scpy-quiet', '+ Add method…');
     const hint = element('p', 'scpy-assistant-muted');
     const cellContext = element('div','scpy-cell-context');
-    targetCard.append(cellContext,hint,addMethod,blocks);
+    const suggestions = element('div','');
+    const analyze = element('button','scpy-quiet','Analyze notebook');
+    const tools = element('div','scpy-method-actions');
+    tools.append(addMethod,analyze);
+    targetCard.append(cellContext,suggestions,hint,tools,blocks);
     guideSection.append(views, targetCard, projectCard);
     guideSection.appendChild(element('p','scpy-assistant-muted scpy-experimental','Experimental'));
     panel.node.append(studyBody, guideSection);
@@ -497,27 +512,93 @@ export const assistantPlugin = {
       });
       if (cellContext.childElementCount) {
         heading.textContent += ' · Linked';
-      } else {
-        for (const {guide,target} of suggestSteps(cell)) {
-          const source = guideInventory.find(g=>g.id===guide);
-          if (!source) continue;
-          const matches = state.guides.filter(block=>block.id===guide);
-          if (matches.length > 1 || (!matches.length && state.guides.length >= 8)) continue;
-          const block = matches[0];
-          const plan = block ? steps[state.guides.indexOf(block)] :
-            workflowChoices({id:guide,steps:source.steps.map(text=>({text,enabled:true}))},source,targets);
-          const step = plan.choices.find(([key])=>key===target)?.[1];
-          if (!plan.original || !step || block?.cell_links?.[target]?.length >= 32 || block?.target===target) continue;
-          entry(`${block ? 'Link' : 'Add & link'} · ${methodName(source)} · ${step.label}`,()=>{
-            const linked = block || activeGuides.append(study.folder,source);
-            linkCell(linked,target,cell.id);
-            expanded.add(linked);
-            activeGuides.focus(study.folder,linked,target);
-          });
-        }
-        heading.textContent += ' · Suggested from code';
+        cellContext.prepend(heading);
       }
-      if (cellContext.childElementCount) cellContext.prepend(heading);
+    };
+    let scanGeneration = 0;
+    const review = new WeakMap();
+    const renderSuggestions = async (study,state,notebook,locked,rescan=false) => {
+      const generation = ++scanGeneration;
+      suggestions.hidden = true;
+      analyze.disabled = locked || !notebook;
+      analyze.title = notebook ? 'Review code locally without running it.' : 'Open the study notebook first.';
+      if (!notebook) return;
+      const view = review.get(notebook) || {limit:5,open:true};
+      review.set(notebook,view);
+      analyze.onclick = () => {
+        view.open = true;
+        view.limit = 5;
+        void renderSuggestions(study,state,notebook,false,true);
+      };
+      const valid = () => generation === scanGeneration && selected() === study && activeNotebook(study) === notebook;
+      let rows;
+      try {
+        rows = await scanNotebook(notebook,state.ignored,rescan);
+      } catch {
+        if (valid()) {
+          suggestions.hidden = false;
+          suggestions.textContent = 'Code suggestions unavailable. Link cells manually.';
+        }
+        return;
+      }
+      if (!valid()) return;
+      const matches = [];
+      for (const row of rows) {
+        const {guide,target,id} = row;
+        const source = guideInventory.find(g=>g.id===guide);
+        const instances = state.guides.filter(block=>block.id===guide);
+        if (!source || instances.length>1 || (!instances.length && state.guides.length>=8)) continue;
+        const block = instances[0];
+        const ids = block?.cell_links?.[target] || [];
+        if (ids.includes(id) || ids.length>=32) continue;
+        const plan = workflowChoices(block || {id:guide,steps:source.steps.map(text=>({text,enabled:true}))},source,targets);
+        const step = plan.choices.find(([key])=>key===target)?.[1];
+        if (plan.original && step) matches.push({row,block,source,step});
+      }
+      suggestions.replaceChildren();
+      suggestions.hidden = !matches.length && !rescan;
+      if (suggestions.hidden) return;
+      const details = element('details','scpy-suggestions');
+      details.open = view.open;
+      details.ontoggle = () => {if (details.isConnected) view.open = details.open;};
+      details.append(element('summary','', 'Suggested steps ('+matches.length+')'),
+        element('div','scpy-assistant-muted',matches.length ? 'Detected in code · Execution not checked' :
+          'No new links detected. You can still link cells manually.'));
+      for (const {row,block,source,step} of matches.slice(0,view.limit)) {
+        const card = element('div','scpy-suggestion');
+        const go = element('button','scpy-quiet','Cell '+(row.index+1));
+        go.onclick = () => showCell(study,row.id);
+        const actions = element('div','scpy-method-actions');
+        const accept = element('button','scpy-quiet',block ? 'Link' : 'Add & link');
+        const ignore = element('button','scpy-quiet','Ignore');
+        go.disabled = accept.disabled = ignore.disabled = locked;
+        const apply = callback => {
+          if (!valid() || busy || locked) return;
+          if (currentSuggestion(notebook,row)) callback();
+          renderWorkflow(study,state);
+        };
+        accept.onclick = () => apply(()=>{
+          const linked = block || activeGuides.append(study.folder,source);
+          if (!linkCell(linked,row.target,row.id)) return;
+          expanded.add(linked);
+          if (linked.target === row.target) activeGuides.changed(study.folder);
+          else activeGuides.focus(study.folder,linked,row.target);
+        });
+        ignore.onclick = () => apply(()=>{
+          state.ignored = [...(state.ignored || []),row.key].slice(-256);
+          activeGuides.changed(study.folder);
+        });
+        actions.append(go,accept,ignore);
+        card.append(element('strong','',methodName(source)),element('div','',step.label),element('code','',row.call),actions);
+        details.append(card);
+      }
+      if (matches.length>view.limit) {
+        const more = element('button','scpy-quiet','Show more');
+        more.onclick = () => {view.limit+=10; void renderSuggestions(study,state,notebook,locked);};
+        details.append(more);
+      }
+      suggestions.append(details);
+      if (rescan) details.scrollIntoView({block:'nearest'});
     };
     const renderWorkflow = (study, state) => {
       const locked = busy || !persistence.entries.get(study.folder)?.loaded;
@@ -525,6 +606,7 @@ export const assistantPlugin = {
       const notebook = activeNotebook(study);
       observeNotebook(notebook);
       renderCell(study,state,notebook,locked);
+      void renderSuggestions(study,state,notebook,locked);
       const full = state.guides.length >= 8;
       addMethod.disabled = locked || full;
       hint.hidden = !!state.guides.length && !full;
@@ -728,7 +810,6 @@ export const assistantPlugin = {
     let mainWasInert = false;
     let lastStudyMain = null;
     let platform = 'posix';
-    let defaultDataDir = '';
     let nmr = false;
     let workspacePath = '';
     let busy = false;
@@ -766,7 +847,7 @@ export const assistantPlugin = {
     );
     window.addEventListener('pagehide',()=>{persistence.flushAll();});
     const load = async preferred => {
-      const result = await request();
+      const result = await request('GET',undefined,endpoint+'?data_dir=0');
       const currentContext = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget);
       const visibleContext = [...app.shell.widgets('main')].filter(widget => widget.isVisible)
         .map(widget => manager.contextForWidget(widget)).find(context => context);
@@ -775,7 +856,6 @@ export const assistantPlugin = {
       const previous = preferred || activeStudy?.folder || select.value;
       inventory = result.studies; platform = result.platform;
       await Promise.all(inventory.map(item=>persistence.load(item.folder,activeGuides.forStudy(item.folder))));
-      defaultDataDir = result.default_data_dir || '';
       workspacePath = result.workspace_path || '';
       if (nmr !== !!result.nmr) {
         nmr = !!result.nmr;
@@ -1322,7 +1402,7 @@ export const assistantPlugin = {
     const createStudy = (demo = false) => run(async () => {
       const directoryEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/directories';
       const result = await showDialog({title: demo ? 'Create FTIR example study' : 'New SpectroChemPy study',
-        body: new StudyForm(platform, path => request('POST', {path}, directoryEndpoint), defaultDataDir, demo),
+        body: new StudyForm(platform, path => request('POST', {path}, directoryEndpoint), async () => (await request()).default_data_dir, demo),
         buttons: [Dialog.cancelButton(), Dialog.okButton({label: 'Create study'})], focusNodeSelector: 'input[name="title"]'});
       if (!result.button.accept) {status.textContent = summary; return;}
       status.textContent = 'Creating your study...';

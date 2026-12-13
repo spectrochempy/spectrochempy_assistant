@@ -8,12 +8,18 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
     return {preferences:preferences(),application:app,workspace,root:root||'',checking:Boolean(checking),
       count:Number(Boolean(app.available))+Number((workspace?.components||[]).filter(row=>row.installed && row.needs_update && row.newer_available && !row.source_change && !row.error && row.channel !== 'pinned').length)};
   }
-  async function check(root) {
+  async function check(root,latestOnly=false) {
     if (activeOperation) throw new Error('Wait for the requested update operation to finish.');
     if (checking) {await checking;return snapshot(root);}
     checking = Promise.allSettled([
-      application.check(preferences().prereleases),
-      root ? workspaceCheck(root).then(result=>workspaces.set(root,{...result,checked:new Date().toISOString()})).catch(error=>{workspaces.set(root,{components:[],error:error.message,checked:new Date().toISOString()});}) : Promise.resolve(),
+      latestOnly ? undefined : application.check(preferences().prereleases),
+      root ? workspaceCheck(root,latestOnly).then(result=>{
+        if (latestOnly && !result.components) {
+          workspaces.set(root,{...workspaces.get(root),deferred:true,message:result.message});
+        } else {
+          workspaces.set(root,{...result,checked:new Date().toISOString()});
+        }
+      }).catch(error=>{workspaces.set(root,{components:[],error:error.message,checked:new Date().toISOString()});}) : Promise.resolve(),
     ]);
     try {await checking;} finally {checking=undefined;}
     return snapshot(root);
@@ -29,6 +35,7 @@ function updateCenter({application,preferences,savePreferences,workspaceCheck,wo
       return snapshot(root);
     }
     if (action === 'check') return check(root);
+    if (action === 'latest') return check(root,true);
     if (checking || activeOperation) throw new Error('Wait for the update operation to finish.');
     activeOperation=true;
     try {

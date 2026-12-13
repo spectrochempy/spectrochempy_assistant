@@ -32,13 +32,16 @@ export function suggestSteps(cell) {
   const text = cell.sharedModel.getSource();
   if (text.length > 50000 || /"""|'''|^\s*%%/m.test(text)) return [];
   const suggestions = new Map();
-  const add = (guide,target) => suggestions.set(guide + '/' + target,{guide,target});
+
   for (const line of text.split('\n')) {
     const call = line.match(/^\s*(?:[A-Za-z_]\w*\s*=\s*)?([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*\(/);
     if (!call) continue;
     const [,owner,method] = call;
+    const add = (guide,target) => suggestions.set(guide + '/' + target,{guide,target,call:owner+'.'+method+'(…)' });
     if (owner === 'scp' && /^read(?:_\w+)?$/.test(method)) add('general-import','step-0');
     if (/^plot(?:_\w+)?$/.test(method)) add('general-import','step-2');
+    if (method === 'basc') add('general-baseline','step-2');
+    if (owner === 'scp' && method === 'Baseline') add('general-baseline','step-1');
     if (method === 'pk' || method === 'pk_exp') add('nmr-fid1d','phase');
     if (method === 'fft') add('nmr-fid1d','transform');
     if (owner === 'scp' && method === 'PCA') add('general-pca','pca-prepare');
@@ -69,6 +72,7 @@ export function observeCells(notebook, refresh) {
     cell?.contentChanged?.connect(changed);
     refresh();
   };
+  notebook.model.contentChanged?.connect(changed);
   notebook.activeCellChanged.connect(select);
   notebook.model.cells.changed.connect(changed);
   cell = notebook.activeCell?.model;
@@ -76,7 +80,50 @@ export function observeCells(notebook, refresh) {
   return () => {
     clearTimeout(timer);
     cell?.contentChanged?.disconnect(changed);
+    notebook.model?.contentChanged?.disconnect(changed);
     notebook.activeCellChanged.disconnect(select);
     notebook.model?.cells?.changed.disconnect(changed);
   };
+}
+
+// Cache only while the notebook model is alive. Never send source or previews
+// to the context service. A dismissal applies to one call and source revision.
+const detections = new WeakMap();
+async function suggestionKey(id,guide,target,source) {
+  const bytes = new TextEncoder().encode(JSON.stringify([id,guide,target,source]));
+  const hash = await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+}
+
+export async function scanNotebook(notebook, ignored=[], rescan=false) {
+  const cells = notebook.model.cells;
+  const seen = new Set(), duplicate = new Set(), pending = [];
+  for (let i=0; i<cells.length; i++) {
+    const cell = cells.get(i);
+    const id = cell.id;
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id || '')) continue;
+    if (seen.has(id)) duplicate.add(id);
+    seen.add(id);
+    if (cell.type !== 'code') continue;
+    const source = cell.sharedModel.getSource();
+    if (source.length > 50000) continue;
+    let cached = detections.get(cell);
+    if (rescan || cached?.source !== source || cached.id !== id) {
+      const rows = suggestSteps(cell).map(async ({guide,target,call})=>({
+        guide,target,call,id,source,key:await suggestionKey(id,guide,target,source)
+      }));
+      cached = {id,source,rows:Promise.all(rows)};
+      detections.set(cell,cached);
+    }
+    if (cached.rows) pending.push(cached.rows.then(rows=>rows.map(row=>({...row,index:i}))));
+  }
+  const hidden = new Set(ignored);
+  return (await Promise.all(pending)).flat().filter(row=>!duplicate.has(row.id) && !hidden.has(row.key));
+}
+
+export function currentSuggestion(notebook,row) {
+  const index = locateCell(notebook,row.id);
+  if (index < 0) return false;
+  const cell = notebook.model.cells.get(index);
+  return cell.type === 'code' && cell.sharedModel.getSource() === row.source;
 }

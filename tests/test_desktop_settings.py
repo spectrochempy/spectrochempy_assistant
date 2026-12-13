@@ -145,7 +145,7 @@ def test_workspace_creation_reuses_installer_source_selection(workspace, monkeyp
     assert calls == [(workspace, expected)]
 
 
-def test_startup_updates_only_saved_latest_components_when_stopped(workspace, monkeypatch):
+def test_startup_only_reports_available_latest_components_when_stopped(workspace, monkeypatch):
     marker = workspace / core.MARKER
     manifest = json.loads(marker.read_text())
     manifest["scientific_channels"] = {"spectrochempy-nmr": {"channel": "latest"}, "spectrochempy": {"channel": "pinned", "version": "1.4.0"}}
@@ -154,8 +154,9 @@ def test_startup_updates_only_saved_latest_components_when_stopped(workspace, mo
     monkeypatch.setattr(settings.scientific_updates, "check_updates", lambda root, selected, **kw: {"components": [{"package": key, "channel": value["channel"], "needs_update": True} for key, value in selected.items()]})
     updated = []
     monkeypatch.setattr(settings.scientific_updates, "update_scientific", lambda root, selected, **kw: updated.append(selected))
-    assert settings.execute(workspace, "startup")["changed"] is True
-    assert updated == [{"spectrochempy-nmr": {"channel": "latest"}}]
+    result = settings.execute(workspace, "startup")
+    assert result["components"] == [{"package": "spectrochempy-nmr", "channel": "latest", "needs_update": True}]
+    assert not updated
 
 
 

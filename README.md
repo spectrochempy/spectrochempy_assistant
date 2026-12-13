@@ -30,7 +30,8 @@ or add a custom step.
    Add MCR-ALS and select a step to focus on. Run the analysis in your notebook
    with three components. Choose **Link current cell** to bookmark the code
    or a Markdown note. **Go to cell** and **Show step** take you between them
-   without executing code or using AI.
+   without executing code or using AI. **Analyze notebook** finds suggested
+   steps in existing code. You can review each suggestion after Shift+Enter.
 2. **Keep related results together.** Choose **Project → + Save datasets…**
    in the study panel. Select the concentration
    profiles and spectra together and name the group “MCR-ALS · 3 components”.

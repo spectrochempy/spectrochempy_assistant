@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 let busy = false;
 let ready = false;
 let selectedWorkspace = false;
+let refreshId = 0;
 let refreshRequested = false;
 let resourceImporting = false;
 let resourceBackAvailable = false;
@@ -55,17 +56,28 @@ async function perform(label, operation) {
 }
 
 async function refresh() {
+  const id = ++refreshId;
   const state = await window.assistant.status();
+  if (id !== refreshId) return;
   ready = state.status === 'ready';
   selectedWorkspace = Boolean(state.root);
-  window.setUpdateWorkspace?.(state.root || '');
+  window.setUpdateWorkspace?.(state.root || '', state.check_latest);
   $('workspace').textContent = state.workspaceName || state.root || 'Choose an installed workspace to begin.';
   $('workspace').title = state.root || '';
   $('theme').value = state.theme || 'system';
   applyTheme();
   $('choose').textContent = 'Workspaces…';
   $('new-workspace').hidden = false;
-  $('versions').textContent = selectedWorkspace && !ready ? `Workspace status: ${state.status}. Open Manage software for recovery.` : state.inventory_error || (state.versions || []).map(x => `${x.name} ${x.version}`).join(' · ');
+  const describe = value => value.inventory_error || (value.versions || []).map(x => `${x.name} ${x.version}`).join(' · ');
+  $('versions').textContent = selectedWorkspace && !ready ? `Workspace status: ${state.status}. Open Manage software for recovery.` : describe(state);
+  if (ready && window.assistant.inventory) {
+    $('versions').textContent = 'Reading installed versions…';
+    window.assistant.inventory(state.root).then(value => {
+      if (value && id === refreshId) $('versions').textContent = describe(value);
+    }).catch(() => {
+      if (id === refreshId) $('versions').textContent = 'Versions unavailable. Open Manage software to retry.';
+    });
+  }
   $('resume').hidden = !state.hasStudy;
   $('studies').replaceChildren();
   for (const item of state.studies || []) {
@@ -76,7 +88,7 @@ async function refresh() {
     const detail = document.createElement('small');
     detail.textContent = item.opened ? new Date(item.opened).toLocaleDateString() : item.name;
     button.append(detail);
-    button.onclick = () => perform('Opening study…', () => window.assistant.openStudy(item.name));
+    button.onclick = () => perform('Opening JupyterLab and the study notebook…', () => window.assistant.openStudy(item.name));
     const row = document.createElement('div');
     row.className = 'study-row';
     row.append(button);
@@ -345,11 +357,5 @@ function requestRefresh(preserveMessage = false) {
 }
 window.assistant.onHome(() => {window.showWorkspaceHome?.(); requestRefresh();});
 window.assistant.onRefresh?.(requestRefresh);
-async function checkStartupUpdates() {
-  if (!selectedWorkspace || !window.assistant.settings) return '';
-  const result = await window.assistant.settings('startup');
-  if (result.changed) await refresh();
-  return result.message;
-}
-void perform('Reading workspace…', async () => {await refresh(); return checkStartupUpdates();})
+void perform('Reading workspace…', refresh)
   .finally(() => window.assistant.homeReady?.());

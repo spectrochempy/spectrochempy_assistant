@@ -327,3 +327,14 @@ def test_cell_bookmarks_persist_without_focus_or_progress(context):
         guide["cell_links"] = invalid
         with pytest.raises(ValueError, match="cell links"):
             service.assemble("studies/nmr", snapshot)
+
+
+def test_suggestions_store_only_bounded_dismissal_keys(context):
+    service, snapshot = context
+    value = saved_request(snapshot)
+    value["ignored_suggestions"] = ["f" * 64]
+    service.save_context("studies/nmr", value)
+    assert service.read_saved("studies/nmr")["ignored_suggestions"] == ["f" * 64]
+    for invalid in [None, "x", ["pca.fit(X)"], ["f" * 64] * 257]:
+        with pytest.raises(ValueError, match="ignored suggestions"):
+            service._persistent("studies/nmr", {"ignored_suggestions": invalid})

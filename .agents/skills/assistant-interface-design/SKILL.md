@@ -68,9 +68,10 @@ making them prerequisites for ordinary use.
 Scientific update channels are per component: Stable and RC are published
 versions, Latest follows the official master commit, and Pinned is exact. Show
 installed plugin versions and tracked commits in the initial workspace summary.
-Latest tracking authorizes automatic startup updates by default when JupyterLab
-is closed; a running session still requires its save/manual/cancel choice. Keep
-an opt-out, verified restore points and recovery after failed validation. Never
+Desktop startup checks run in the background. Offer Latest updates for explicit
+installation in Updates and keep Home usable during checks. Running sessions
+retain the save/manual/cancel choice. Keep an opt-out for checks, verified
+restore points and recovery after failed validation. Never
 silently upgrade the core to satisfy a plugin-only selection.
 
 SpectroChemPy preferences are scoped to the selected installed workspace.

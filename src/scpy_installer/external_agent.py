@@ -57,7 +57,7 @@ class StudyContext:
                 key: guide[key] for key in ("id", "instance", "title", "steps", "target", "target_details", "progress", "cell_links")
                 if key in guide
             })
-        fields = self.context._persistent(self.study, {"guides": guides, "selected_dataset": saved["selected_dataset"]})
+        fields = self.context._persistent(self.study, {**saved, "guides": guides})
         encode_saved_context({
             "schema_version": 1, "study_id": target["study_id"], "revision": expected + 1,
             "writer": "0" * 36, "sequence": 2**53 - 1,

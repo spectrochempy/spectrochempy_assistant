@@ -72,7 +72,7 @@ class StudyService:
         except (ImportError, AttributeError, OSError):
             return None
 
-    def list(self):
+    def list(self, *, include_data_dir=True):
         self._root()
         studies = []
         skipped = 0
@@ -93,7 +93,7 @@ class StudyService:
         except metadata.PackageNotFoundError:
             nmr = False
         return {"studies": studies, "skipped": skipped, "spectrochempy": version, "platform": os.name,
-                "default_data_dir": self.default_data_dir(), "workspace_path": str(self.workspace), "nmr": nmr}
+                "default_data_dir": self.default_data_dir() if include_data_dir else None, "workspace_path": str(self.workspace), "nmr": nmr}
 
     def create(self, values):
         self._root()
@@ -227,7 +227,10 @@ class AssistantStudiesHandler(APIHandler):
     @authorized(action="read", resource="contents")
     async def get(self):
         try:
-            result = await asyncio.to_thread(self.settings["scpy_study_service"].list)
+            # Panel startup only needs the inventory. Older clients still
+            # receive the data folder unless they opt out explicitly.
+            include_data_dir = self.get_query_argument("data_dir", "1") != "0"
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].list, include_data_dir=include_data_dir)
         except ValueError as exc:
             raise web.HTTPError(400, str(exc)) from exc
         self.finish(result)

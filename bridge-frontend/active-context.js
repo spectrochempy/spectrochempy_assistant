@@ -152,6 +152,7 @@ export function contextSnapshot(state) {
   return {guides:state.guides.map(({id,instance,steps,target,progress,cell_links})=>({id,
     ...(cell_links && Object.keys(cell_links).length ? {cell_links:structuredClone(cell_links)} : {}),
     ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
+    ...(state.ignored?.length ? {ignored_suggestions:[...state.ignored]} : {}),
     selected_dataset:state.selectedDataset || null};
 }
 
@@ -166,6 +167,7 @@ export class StudyContextPersistence {
     this.entries.set(study,entry);
     try {
       const saved=await this.read(study);
+      state.ignored=saved.ignored_suggestions || [];
       state.guides=saved.guides;
       state.selectedDataset=saved.selected_dataset;
       state.datasetVariable=null; state.datasetChoice=null; state.datasetCandidates=[];
