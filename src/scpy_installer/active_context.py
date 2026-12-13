@@ -103,10 +103,14 @@ class ActiveContextService:
         source = saved["selected_dataset"]
         target = None
         if source:
-            acquisition = Path(source["path"]).name
+            path = Path(source["path"])
+            acquisition = path.name
             if acquisition in {"fid", "ser"}:
                 try:
-                    selection = self.guides.studies.selected_data({"study": study, "path": source["path"]})
+                    selection = self.guides.studies.selected_data({
+                        "study": study, "path": source["path"],
+                        "source": "server" if path.is_absolute() else "browser",
+                    })
                 except (OSError, ValueError):
                     selection = {}
                 if any(option["id"] == acquisition for option in selection.get("options", [])):

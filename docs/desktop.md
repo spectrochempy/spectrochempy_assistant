@@ -154,7 +154,11 @@ Assistant-managed server launch disables those chat extensions for that process.
 Installed packages, provider configuration, conversations and draft files stay
 in the workspace. Desktop keeps existing draft receipt references under
 `archivedRecoveries` in its workspace profile. Save your work and close a
-server from an earlier version before reopening the study in Desktop.
+server from an earlier version before reopening the study in Desktop. To update
+a workspace that you usually open with its existing operating-system shortcut,
+open it once from the updated Desktop Home or with
+`spectrochempy-assistant --launch WORKSPACE`. This replaces the original generated
+launcher with a backed-up migration, which the shortcut then uses.
 
 ## Local validation
 

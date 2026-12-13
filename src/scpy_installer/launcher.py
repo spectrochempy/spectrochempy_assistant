@@ -48,19 +48,30 @@ def retire_managed_chat(root, configuration, env):
         "@jupyter-ai/jupyternaut", "@jupyter-ai/persona-manager", "@jupyter-ai/router",
         "jupyter-ai", "jupyterlab-chat-extension",
     )
-    settings = {
-        "jupyter_server_config.d": ("assistant-retired-chat.json", {
-            "ServerApp": {"jpserver_extensions": dict.fromkeys(server_modules, False)},
-        }),
-        "labconfig": ("page_config.json", {"disabledExtensions": dict.fromkeys(lab_packages, True)}),
-    }
-    for folder, (name, value) in settings.items():
-        directory = configuration / folder
-        directory.mkdir()
-        (directory / name).write_text(json.dumps(value), encoding="utf-8")
-    env["SCPY_MANAGED_CHAT_RETIRED"] = "1"
+    page = configuration / "labconfig"
+    page.mkdir()
+    (page / "page_config.json").write_text(
+        json.dumps({"disabledExtensions": dict.fromkeys(lab_packages, True)}), encoding="utf-8"
+    )
+    existing = root / "config" / "jupyter" / "jupyter_server_config.py"
+    wrapper = configuration / "assistant_server_config.py"
+    # Apply the retired extension overrides after the existing explicit config.
+    wrapper.write_text(
+        "import os\n"
+        "from traitlets.config.loader import ConfigFileNotFound, JSONFileConfigLoader\n"
+        f"load_subconfig({existing.name!r}, {str(existing.parent)!r})\n"
+        "try:\n"
+        f"    c.merge(JSONFileConfigLoader({existing.with_suffix('.json').name!r}, {str(existing.parent)!r}).load_config())\n"
+        "except ConfigFileNotFound:\n"
+        "    pass\n"
+        f"c.ServerApp.jpserver_extensions.update({dict.fromkeys(server_modules, False)!r})\n"
+        "os.environ['SCPY_MANAGED_CHAT_RETIRED'] = '1'\n",
+        encoding="utf-8",
+    )
     extra_config = env.get("JUPYTER_CONFIG_PATH")
     env["JUPYTER_CONFIG_PATH"] = os.pathsep.join(filter(None, (str(configuration), extra_config)))
+    return wrapper
+
 
 
 def python_path(root):
@@ -96,7 +107,9 @@ def main():
     env.pop("SCPY_MANAGED_CHAT_RETIRED", None)
     with TemporaryDirectory(prefix="assistant-jupyter-", dir=env["JUPYTER_RUNTIME_DIR"]) as configuration:
         if not args.check:
-            retire_managed_chat(root, Path(configuration), env)
+            override = retire_managed_chat(root, Path(configuration), env)
+            if override is not None:
+                command[command.index("--config") + 1] = str(override)
         result = subprocess.run(command, env=env, cwd=root / "workspace", check=False)
     return result.returncode
 

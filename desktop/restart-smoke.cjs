@@ -40,7 +40,7 @@ async function labInspect(source) {
 const notebook = "[...(window.jupyterapp || window.jupyterlab).shell.widgets('main')].find(widget => widget.context?.path === 'studies/desktop-trial/desktop-trial.ipynb')";
 
 async function openCard(page) {
-  await page.evaluate(() => [...document.querySelectorAll('button.study')].find(button => button.textContent.includes('Desktop trial')).click());
+  assert.equal(await page.evaluate(() => window.assistant.openStudy('desktop-trial')), '');
   await poll(() => labInspect(`Boolean((${notebook})?.content?.model?.cells)`), 'notebook open');
 }
 
@@ -58,7 +58,14 @@ async function quit() {
   const exited = new Promise(resolve => process.once('exit', resolve));
   await application.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
   let timer;
-  try { await Promise.race([exited, new Promise((_resolve, reject) => {timer = setTimeout(() => reject(new Error('Desktop did not finish its guarded quit.')), 90000);})]); }
+  try {
+    await Promise.race([exited, new Promise((_resolve, reject) => {
+      timer = setTimeout(async () => {
+        const error = await application.evaluate(() => global.scpySmokeError).catch(() => null);
+        reject(new Error(error || 'Desktop did not finish its guarded quit.'));
+      }, 90000);
+    })]);
+  }
   finally {clearTimeout(timer);}
 }
 
@@ -80,7 +87,7 @@ async function quit() {
   await quit();
 
   page = await launch();
-  await page.evaluate(() => document.getElementById('resume').click());
+  assert.equal(await page.evaluate(() => window.assistant.resumeStudy()), '');
   await poll(() => labInspect(`(${notebook})?.content?.model?.cells.get(0)?.sharedModel.getSource()===${JSON.stringify(marker)}`), 'saved notebook visible after restart');
   await waitForKernels();
   const {execFile} = require('node:child_process');

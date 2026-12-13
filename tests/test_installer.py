@@ -232,9 +232,10 @@ def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name)
     assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"
 
 
-def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_path):
+def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_path, monkeypatch):
 
     from scpy_installer.launcher import retire_managed_chat
+    from traitlets.config.loader import PyFileConfigLoader
 
     marker = tmp_path / MARKER
     settings = tmp_path / "custom-settings"
@@ -249,11 +250,27 @@ def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_pat
 
     overlay.mkdir()
     marker.write_text('{"ai":true}')
-    retire_managed_chat(tmp_path, overlay, env)
+    config = tmp_path / "config/jupyter"
+    config.mkdir(parents=True)
+    python_settings = config / "jupyter_server_config.py"
+    python_settings.write_text(
+        "c.ServerApp.jpserver_extensions = {'jupyterlab_chat': True, 'third_party': True}\n"
+        "c.ServerApp.port_retries = 4\n"
+    )
+    json_settings = config / "jupyter_server_config.json"
+    json_settings.write_text('{"ServerApp":{"port_retries":8}}')
+    saved = [file.read_bytes() for file in (python_settings, json_settings)]
+    wrapper = retire_managed_chat(tmp_path, overlay, env)
     assert env["JUPYTER_CONFIG_PATH"].split(os.pathsep) == [str(overlay), str(settings)]
-    assert env["SCPY_MANAGED_CHAT_RETIRED"] == "1"
-    server = json.loads((overlay / "jupyter_server_config.d/assistant-retired-chat.json").read_text())
-    assert server["ServerApp"]["jpserver_extensions"]["jupyter_ai_jupyternaut"] is False
+    monkeypatch.delenv("SCPY_MANAGED_CHAT_RETIRED", raising=False)
+    server = PyFileConfigLoader(wrapper.name, path=str(wrapper.parent)).load_config().ServerApp
+    assert os.environ["SCPY_MANAGED_CHAT_RETIRED"] == "1"
+    monkeypatch.delenv("SCPY_MANAGED_CHAT_RETIRED")
+    assert server.port_retries == 8
+    assert not server.jpserver_extensions["jupyter_ai_jupyternaut"]
+    assert not server.jpserver_extensions["jupyterlab_chat"]
+    assert server.jpserver_extensions["third_party"]
+    assert [file.read_bytes() for file in (python_settings, json_settings)] == saved
     page = json.loads((overlay / "labconfig/page_config.json").read_text())
     assert page["disabledExtensions"]["jupyterlab-chat-extension"] is True
     assert "other-extension" not in page["disabledExtensions"]

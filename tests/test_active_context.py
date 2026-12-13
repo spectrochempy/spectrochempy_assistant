@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scpy_installer import assistant_service
 from scpy_installer.active_context import ActiveContextService
 from scpy_installer.assistant_service import StudyService
 from scpy_installer.guide_service import GuideService
@@ -181,20 +182,26 @@ def test_multiple_adaptations_keep_their_distinct_shared_guidance(context):
     assert result["guides"][2]["guide"] == bundled_path.read_text(encoding="utf-8")
 
 
-def test_saved_context_exposes_the_explicit_verified_nmr_target(context, monkeypatch):
+@pytest.mark.parametrize("absolute", [False, True])
+def test_saved_context_exposes_the_explicit_verified_nmr_target(context, monkeypatch, absolute):
     service, snapshot = context
     study = snapshot["study"]
     selected = snapshot["selected_dataset"]["path"]
+    acquisition = service.guides.studies.workspace / selected
+    acquisition.touch()
+
+    def version(name):
+        assert name == "spectrochempy-nmr"
+        return "0.1.0"
+
+    monkeypatch.setattr(assistant_service.metadata, "version", version)
+    if absolute:
+        selected = str(acquisition)
+        snapshot["selected_dataset"]["path"] = selected
     service.save_context(study, saved_request(snapshot))
-    calls = []
-
-    def data(selection):
-        calls.append(selection)
-        return {"options": [{"id": "path"}, {"id": "fid"}]}
-
-    monkeypatch.setattr(service.guides.studies, "selected_data", data)
+    assert service.describe_saved_context(study)["nmr_target"] is None
+    (acquisition.parent / "acqus").touch()
     result = service.describe_saved_context(study)
     assert result["nmr_target"] == {"path": selected, "acquisition": "fid"}
-    assert calls == [{"study": study, "path": selected}]
     assert "nmr_target" not in service.read_saved(study)
     assert "kernel" not in result
