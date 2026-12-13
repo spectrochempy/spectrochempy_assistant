@@ -208,3 +208,27 @@ def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
     relay.browsers.clear()
     assert relay.shared_status(binding, notebook, grant) == "unshared"
     assert asyncio.run(relay.request(binding, notebook, {}, grant))["status"] == "notebook_unbound"
+
+
+def test_contents_attestation_keeps_study_identity_outside_notebook(tmp_path):
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import attest_notebook_loads
+
+    workspace = initialize_project(tmp_path / "project")
+    item = StudyService(workspace).create({"title": "Original"})
+    record = workspace / item["folder"] / "study.json"
+    initial = json.loads(record.read_text())
+    notebook = {"metadata": {}}
+    replace = False
+
+    def get(path):
+        if replace:
+            record.write_text(json.dumps({**initial, "id": "different-study"}))
+        return {"type": "notebook", "content": notebook, "path": path.strip("/")}
+
+    manager = SimpleNamespace(get=get)
+    attest_notebook_loads(manager, workspace)
+    assert manager.get("/" + item["notebook"])["scpy_study_id"] == initial["id"]
+    assert notebook == {"metadata": {}}
+    replace = True
+    assert "scpy_study_id" not in manager.get(item["notebook"])

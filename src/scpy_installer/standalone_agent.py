@@ -198,7 +198,7 @@ def start_project_agent(serverapp):
         return
     if workspace != config.parent / "workspace":
         return
-    from .jupyter_notebook_agent import NotebookRelay, NotebookRelaySocket
+    from .jupyter_notebook_agent import NotebookRelay, NotebookRelaySocket, attest_notebook_loads
 
     notebook_relay = NotebookRelay(workspace, lambda: private_record(config / "mcp-access.json"))
     relay = ProjectAgent(workspace.parent, config, notebook_relay)
@@ -219,6 +219,7 @@ def start_project_agent(serverapp):
             sock.close()
         serverapp.log.warning("Assistant could not initialize local MCP. Studies remain available in JupyterLab.")
         return
+    attest_notebook_loads(serverapp.contents_manager, workspace)
     application.settings["scpy_notebook_relay"] = notebook_relay
     application.add_handlers(".*$", [(socket_path, NotebookRelaySocket)])
 

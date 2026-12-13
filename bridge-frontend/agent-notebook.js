@@ -5,6 +5,24 @@ import { notebookActions, notebookRequest, operations } from '../editor-adapters
 export function registerAgentNotebook(app, settings, palette) {
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
   if (!local || navigator.userAgent.includes('SpectroChemPyAssistantDesktop/')) return;
+  // Lab's Context retains its contents version but strips additional response keys.
+  const loads = new Map();
+  const issued = model => model?.last_modified && JSON.stringify([model.path, model.last_modified, model.hash ?? null]);
+  const contents = app.serviceManager.contents;
+  const get = contents.get.bind(contents);
+  contents.get = async (...args) => {
+    const model = await get(...args);
+    const key = issued(model);
+    if (model.scpy_study_id && key) {
+      if (loads.has(key)) {
+        if (loads.get(key) !== model.scpy_study_id) loads.set(key, null);
+      } else if (loads.size < 4096) {
+        loads.set(key, model.scpy_study_id);
+      }
+    }
+    return model;
+  };
+  const initialIds = new WeakMap();
   const shared = new WeakMap();
   const isNotebook = panel => !!panel?.content?.model?.cells && /^studies\/[^/]+\/[^/]+\.ipynb$/.test(panel.context?.path);
   const close = panel => {
@@ -25,6 +43,9 @@ export function registerAgentNotebook(app, settings, palette) {
       await panel.context.ready;
       if (panel.isDisposed || app.shell.currentWidget !== panel || shared.has(panel)) return;
       const path = panel.context.path;
+      const initialId = initialIds.get(panel) ?? loads.get(issued(panel.context.contentsModel));
+      if (!initialId) throw new Error('The original study could not be verified. Save your work and reopen the notebook to share it.');
+      initialIds.set(panel, initialId);
       const url = new URL(settings.wsUrl.replace(/\/$/, '') + '/scpy-assistant/agent-notebook', window.location.href);
       url.searchParams.set('notebook', path);
       const socket = new WebSocket(url);
@@ -55,7 +76,7 @@ export function registerAgentNotebook(app, settings, palette) {
           const message = JSON.parse(event.data);
           if (!identity) {
             if (panel.isDisposed || panel.context.path !== path || app.shell.currentWidget !== panel ||
-                !message.study_id || !bindNotebook(panel, message.study_id, true, message.study_id, coordinateNotebookSaves)) {
+                message.study_id !== initialId || !bindNotebook(panel, message.study_id, true, initialId, coordinateNotebookSaves)) {
               socket.close();
               return;
             }
@@ -72,6 +93,16 @@ export function registerAgentNotebook(app, settings, palette) {
             if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({id, result}));
           };
           const run = (offset, detail, operation) => readNotebook(window.location.origin, path, offset, detail, identity, operation, app, panel);
+          const authorize = async () => {
+            if (shared.get(panel) !== socket || socket.readyState !== WebSocket.OPEN) return false;
+            const allowed = await new Promise(resolve => {
+              const timer = setTimeout(() => resolve(false), 5000);
+              confirmations.set(id, allow => {clearTimeout(timer); resolve(allow);});
+              socket.send(JSON.stringify({id, authorize:true}));
+            });
+            confirmations.delete(id);
+            return allowed && shared.get(panel) === socket && socket.readyState === WebSocket.OPEN;
+          };
           try {
             if (panel.isDisposed || panel.context.path !== path) return send({status:'notebook_closed'});
             const {action} = request;
@@ -87,6 +118,7 @@ export function registerAgentNotebook(app, settings, palette) {
             }
             if (!Object.hasOwn(operations, action)) throw new Error('Unsupported notebook operation.');
             const args = {...notebookRequest(action, request), studyId:identity};
+            if (action === 'save_notebook') args.authorizeSave = authorize;
             const operate = (_app, widget, current, clip, saves) => {
               if (widget !== panel) return {status:'notebook_unbound'};
               return notebookActions(app, widget, action, args, current, clip, saves);
@@ -101,13 +133,7 @@ export function registerAgentNotebook(app, settings, palette) {
                 buttons: [Dialog.cancelButton(), Dialog.warnButton({label:'Delete cell'})],
               });
               if (!choice.button.accept || socket.readyState !== WebSocket.OPEN) return send({status:'cancelled'});
-              const allowed = await new Promise(resolve => {
-                const timer = setTimeout(() => resolve(false), 5000);
-                confirmations.set(id, allow => {clearTimeout(timer); resolve(allow);});
-                socket.send(JSON.stringify({id, confirmation:true}));
-              });
-              confirmations.delete(id);
-              if (!allowed) return send({status:'cancelled'});
+              if (!await authorize()) return send({status:'cancelled'});
               args.confirm = true;
             }
             send(await run(0, null, operate));

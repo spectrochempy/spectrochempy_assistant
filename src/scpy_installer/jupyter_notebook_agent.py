@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import inspect
 import json
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -14,6 +15,39 @@ from tornado import web
 from tornado.websocket import WebSocketHandler
 
 from .external_agent import StudyContext
+
+
+def attest_notebook_loads(manager, workspace):
+    """Attach the study identity to the contents response, outside the notebook."""
+    original = manager.get
+
+    def identity(path):
+        path = path.strip("/")
+        folder, _, name = path.rpartition("/")
+        if not folder.startswith("studies/") or not name.endswith(".ipynb"):
+            return None
+        try:
+            binding = StudyContext(workspace, folder)
+            target = binding.notebook_target()
+            return target["study_id"] if target["notebook"] == path else None
+        except (OSError, ValueError):
+            return None
+
+    def attest(model, path, before):
+        if (before and model.get("type") == "notebook" and model.get("content") is not None
+                and model.get("path") == path.strip("/") and before == identity(path)):
+            return {**model, "scpy_study_id": before}
+        return model
+
+    if inspect.iscoroutinefunction(original):
+        async def get(path, *args, **kwargs):
+            before = identity(path)
+            return attest(await original(path, *args, **kwargs), path, before)
+    else:
+        def get(path, *args, **kwargs):
+            before = identity(path)
+            return attest(original(path, *args, **kwargs), path, before)
+    manager.get = get
 
 
 class NotebookRelay:
@@ -40,7 +74,7 @@ class NotebookRelay:
         peer = matches[0]
         identifier = uuid4().hex
         future = asyncio.get_running_loop().create_future()
-        self.pending[identifier] = (peer, future, grant["token"], request.get("action"))
+        self.pending[identifier] = (peer, future, grant["token"], request.get("action"), binding, notebook)
         try:
             await peer.write_message({"id": identifier, "request": request})
             result = await asyncio.wait_for(future, timeout=100)
@@ -88,10 +122,12 @@ class NotebookRelaySocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
             request = relay.pending.get(response.get("id"))
             if not request or request[0] is not self or request[1].done():
                 return
-            if response.get("confirmation") is True and request[3] == "delete_cell":
+            if response.get("authorize") is True and request[3] in ("delete_cell", "save_notebook"):
                 try:
                     grant = relay.read_grant()
-                    allowed = grant.get("token") == request[2] and grant.get("edit") is True
+                    allowed = (grant.get("token") == request[2] and grant.get("edit") is True
+                               and request[4].notebook_target()["notebook"] == request[5]
+                               and relay.matching(request[4], request[5], grant) == [self])
                 except (OSError, ValueError):
                     allowed = False
                 self.write_message({"id": response["id"], "allow": allowed})
@@ -103,6 +139,6 @@ class NotebookRelaySocket(WebSocketMixin, WebSocketHandler, JupyterHandler):
     def on_close(self):
         relay = self.settings["scpy_notebook_relay"]
         relay.browsers.pop(self, None)
-        for peer, future, _, _ in relay.pending.values():
+        for peer, future, *_ in relay.pending.values():
             if peer is self and not future.done():
                 future.set_result({"status": "unknown"})

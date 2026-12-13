@@ -79,7 +79,13 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
           return result('disk_conflict');
         }
         if (!disk.hash || !disk.hash_algorithm) return result('save_unavailable');
-        const write = model => {
+        const write = async model => {
+          if (args.authorizeSave && !await args.authorizeSave()) {
+            const error = new Error('The local notebook share ended before writing.');
+            error.name = 'ModalCancelError';
+            error.scpySaveStatus = 'cancelled';
+            throw error;
+          }
           if (panel.isDisposed || panel.context.path !== path || current.revision !== args.expected_revision) {
             const error = new Error('The live notebook changed before saving.');
             error.name = 'ModalCancelError';
