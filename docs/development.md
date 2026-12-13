@@ -21,8 +21,8 @@ installation. The retired configurator build/release workflow is no longer shipp
 **Validate Desktop installers** is manual and defaults to Linux. Enable
 `release-candidate` to build and test all five Desktop packages before
 distribution. The AppImage job uses Ubuntu 22.04 and the local build option
-`--appimage`. A separate Debian 12/13 container matrix checks the Ubuntu 24.04
-package. See [installer qualification](desktop-installers.md#qualification).
+`--appimage`. Ubuntu 24.04 and Debian 12/13 jobs test the same `.deb` built
+on Ubuntu 22.04. See [installer qualification](desktop-installers.md#qualification).
 No authenticated AI call is part of CI.
 
 For an equivalent Linux full-profile test after a native build:

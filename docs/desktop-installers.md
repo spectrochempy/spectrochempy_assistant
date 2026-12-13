@@ -157,7 +157,9 @@ checked the new version. Removing an image leaves workspaces and studies intact.
 
 ## Qualification
 
-`Validate Desktop installers` defaults to Ubuntu 24.04 x64. Debian 12 and 13
+`Validate Desktop installers` builds the x64 `.deb` on Ubuntu 22.04 to keep the
+embedded Python compatible with Debian 12. It runs the installed application
+on Ubuntu 22.04 and 24.04 using the same package. Debian 12 and 13
 containers install that same `.deb`, check linked libraries and run the frozen
 controller as an ordinary user. These containers do not exercise the GUI.
 

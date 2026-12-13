@@ -16,14 +16,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.release-candidate && '["ubuntu-24.04","ubuntu-22.04","windows-2022","macos-15","macos-15-intel"]' || '["ubuntu-24.04"]') }}
-    runs-on: ${{ matrix.os }}
+        target: ${{ fromJSON(inputs.release-candidate && '["deb","appimage","windows-2022","macos-15","macos-15-intel"]' || '["deb"]') }}
+    # Freeze Python against a glibc baseline compatible with Debian 12.
+    runs-on: ${{ (matrix.target == 'deb' || matrix.target == 'appimage') && 'ubuntu-22.04' || matrix.target }}
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
     env:
-      IMAGE_FLAG: ${{ matrix.os == 'ubuntu-22.04' && '--appimage' || '' }}
+      IMAGE_FLAG: ${{ matrix.target == 'appimage' && '--appimage' || '' }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -44,11 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          if [[ -n "$IMAGE_FLAG" ]]; then
-            sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2 libfuse2
-          else
-            sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2t64
-          fi
+          sudo apt-get install -y xvfb libnss3 libgtk-3-0 libgbm1 libasound2 libfuse2
       - name: Install controller build dependencies
         run: python -m pip install -e '.[test,build]'
       - name: Prepare pinned LabView and Electron
@@ -84,7 +81,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           overwrite: true
-          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}${{ matrix.os == 'ubuntu-22.04' && '-AppImage' || '' }}
+          name: desktop-preview-${{ runner.os }}-${{ runner.arch }}${{ matrix.target == 'appimage' && '-AppImage' || '' }}
           path: |
             desktop-artifacts/*.AppImage
             desktop-artifacts/*.deb
@@ -95,6 +92,45 @@ jobs:
             desktop-results/result.json
             desktop-results/home.png
           if-no-files-found: warn
+  ubuntu-24:
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-preview-Linux-X64
+          path: ${{ runner.temp }}/preview
+      - name: Verify and install the same deb on Ubuntu 24.04
+        run: |
+          packages="$RUNNER_TEMP/preview/desktop-artifacts"
+          (cd "$packages" && sha256sum -c *.deb.sha256)
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          python scripts/ci_install_desktop.py --artifacts "$packages" --destination "$RUNNER_TEMP/scpy desktop installed"
+      - name: Launch the installed deb with the Chromium sandbox
+        env:
+          SCPY_JLD_SOURCE: ${{ runner.temp }}/driver
+          SCPY_DESKTOP_SMOKE_OUTPUT: ${{ runner.temp }}/desktop-results
+        run: |
+          python -m pip install -e ".[test,build]"
+          npm install --prefix "$SCPY_JLD_SOURCE" --ignore-scripts playwright@1.61.1
+          xvfb-run -a node desktop/packaged-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-24-deb-smoke
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/desktop-results/result.json
+            ${{ runner.temp }}/desktop-results/home.png
   debian:
     needs: desktop
     runs-on: ubuntu-24.04
@@ -123,7 +159,7 @@ jobs:
           CHECK
   release-assets:
     if: inputs.release-candidate
-    needs: [desktop, debian]
+    needs: [desktop, ubuntu-24, debian]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
