@@ -1,7 +1,9 @@
 """Authenticated study endpoints, sharing the installer's study file engine."""
 
 import asyncio
+import builtins
 import json
+import keyword
 import os
 import re
 from importlib import metadata
@@ -17,6 +19,7 @@ from .study_decisions import save_decision
 from .study_files import KIND
 from .study_files import create_study_files
 from .study_files import study_documents
+from .study_variants import code_variants
 
 
 class StudyService:
@@ -64,8 +67,42 @@ class StudyService:
                 "data": prefix + "/data" if mode != "external-path" else None,
                 "data_mode": mode, "data_available": (folder / "data").is_dir() if mode != "external-path" else None}
 
+    def trash(self, values):
+        """Move this exact study directory as a unit. Never recursively unlink files."""
+        from send2trash import send2trash
+
+        if not isinstance(values, dict) or not isinstance(values.get("study"), str) or not re.fullmatch(
+                r"studies/[a-zA-Z0-9][a-zA-Z0-9._-]*", values["study"]):
+            raise ValueError("Invalid study.")
+        folder = self._root() / values["study"]
+        if (folder.resolve(strict=True) != folder or (folder / "study.json").is_symlink()
+                or os.path.ismount(folder)):
+            raise ValueError("Check the study path.")
+        item = self._item(folder)
+        if (not item["study_id"] or item["study_id"] != values.get("study_id")
+                or item["title"] != values.get("confirm") or item["folder"] != values["study"]):
+            raise ValueError("Study changed. Refresh and check its name.")
+        if (folder / ".project-writing").exists():
+            raise ValueError("Project save in progress. Try again.")
+        if os.name == "nt" and str(folder).startswith("\\\\"):
+            raise ValueError("Cannot move a network study to the Recycle Bin.")
+        send2trash(str(folder))
+        return {"removed": item["folder"]}
+
     def default_data_dir(self):
         """Use the scientific environment's public preference, without changing it."""
+        # A running server may have imported SCP before Desktop saved a new
+        # default. Prefer the validated, persisted setting in this workspace.
+        config = os.environ.get("SCP_CONFIG_HOME")
+        if config and Path(config).resolve() == (self.workspace.parent / "config/spectrochempy").resolve():
+            path = Path(config) / "GeneralPreferences.json"
+            if not path.is_symlink() and path.is_file():
+                try:
+                    value = json.loads(path.read_text(encoding="utf-8"))["GeneralPreferences"]["datadir"]
+                    if isinstance(value, str) and Path(value).is_absolute():
+                        return value
+                except (KeyError, OSError, TypeError, ValueError):
+                    pass
         try:
             import spectrochempy as scp
             return str(scp.preferences.datadir)
@@ -114,9 +151,56 @@ class StudyService:
                                     starter=add_demo_material if demo else None)
         return self._item(folder)
 
+    def _data_entries(self, values):
+        """List names within one explicit data root, without opening files."""
+        study = values.get("study")
+        offset = values.get("offset", 0)
+        if not isinstance(offset, int) or offset < 0:
+            raise ValueError("Invalid data offset")
+        parts = values.get("parts")
+        if (not isinstance(study, str) or not re.fullmatch(r"studies/[A-Za-z0-9][A-Za-z0-9._-]*", study)
+                or not isinstance(parts, list) or not all(isinstance(part, str) and part
+                    and not part.startswith(".") and Path(part).name == part for part in parts)):
+            raise ValueError("Invalid data location")
+        folder = self.workspace / study
+        item = self._item(folder)
+        if values["location"] == "default":
+            default = self.default_data_dir()
+            if not default or not Path(default).is_absolute():
+                raise ValueError("No default data directory")
+            root = Path(default)
+        elif values["location"] == "study":
+            if item["data"]:
+                root = folder / "data"
+            else:
+                config = folder / "config.local.json"
+                if config.is_symlink():
+                    raise ValueError("Check the study data configuration")
+                mapping = json.loads(config.read_text(encoding="utf-8"))
+                if not isinstance(mapping, dict) or not isinstance(mapping.get("data_dir"), str):
+                    raise ValueError("Missing data mapping")
+                root = folder / mapping["data_dir"]
+        else:
+            raise ValueError("Choose study or default data")
+        root = root.resolve(strict=True)
+        path = root.joinpath(*parts).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError("Choose a folder inside the data directory")
+        entries = []
+        for child in path.iterdir():
+            if child.name.startswith(".") or child.is_symlink():
+                continue
+            directory = child.is_dir()
+            if directory or child.is_file():
+                entries.append({"name": child.name, "directory": directory})
+        entries.sort(key=lambda row: (not row["directory"], row["name"].casefold()))
+        return {"path": str(path), "entries": entries[offset:offset + 1000], "truncated": len(entries) > offset + 1000}
+
     def directories(self, values):
-        """Browse server-side directories only; never read measurement files."""
+        """Browse server-side names only, without reading measurement files."""
         self._root()
+        if isinstance(values, dict) and "location" in values:
+            return self._data_entries(values)
         if not isinstance(values, dict) or set(values) - {"path"} or not isinstance(values.get("path", ""), str):
             raise ValueError("Provide a directory path on the Jupyter server")
         requested = Path(values.get("path") or str(Path.home())).expanduser()
@@ -136,7 +220,70 @@ class StudyService:
         return {"path": str(path), "parent": str(path.parent), "home": str(Path.home()),
                 "folders": folders[:1000], "truncated": len(folders) > 1000}
 
-    def selected_data(self, values):
+    def workflow_cell(self, values):
+        """Preview a single import-workflow cell without running it or editing a notebook."""
+        self._root()
+        study = values.get("study")
+        if not isinstance(study, str) or not re.fullmatch(r"studies/[A-Za-z0-9][A-Za-z0-9._-]*", study):
+            raise ValueError("Choose a study first")
+        folder = self.workspace / study
+        item = self._item(folder)
+        if not item["study_id"] or item["study_id"] != values.get("study_id"):
+            raise ValueError("The study changed. Refresh the panel first.")
+        name = values.get("variable")
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,62}", name)
+                or keyword.iskeyword(name) or name in vars(builtins)
+                or name in {"scp", "json", "local", "handle", "selected_data_path"}):
+            raise ValueError("Choose a Python variable such as X or spectra")
+        step = values.get("recipe")
+        if step == "step-0":
+            plan = self.selected_data({k: values.get(k) for k in ("study", "source", "path")}, output=name)
+            reader = values.get("reader", "auto")
+            if reader in ("fid", "ser"):
+                option = next((o for o in plan["options"] if o["id"] == reader), None)
+                if not option:
+                    raise ValueError("Choose a Bruker acquisition with acqus and install the NMR plugin")
+                code = option["code"]
+            else:
+                if plan["kind"] != "file":
+                    raise ValueError("Choose a single file or select the appropriate Bruker reader")
+                suffix = Path(plan["path"]).suffix.lower()
+                if reader == "auto":
+                    method = "load" if suffix == ".scp" else "read"
+                elif reader == "omnic" and suffix in {".spa", ".spg", ".srs"}:
+                    method = "read_omnic"
+                elif reader == "jcamp" and suffix in {".jdx", ".dx"}:
+                    method = "read_jcamp"
+                else:
+                    raise ValueError("Choose a reader matching the file or use automatic detection")
+                code = "import spectrochempy as scp\n\n"
+                if plan["relative_file"] is not None:
+                    argument = repr(plan["relative_file"])
+                else:
+                    code += plan["path_code"] + "\n"
+                    argument = "selected_data_path"
+                code += f"{name} = scp.{method}({argument})\n{name}"
+        elif step == "step-1":
+            code = name  # Let Jupyter render the rich NDDataset representation.
+        elif step == "step-2":
+            code = f"_ = {name}.plot()"
+        elif step == "step-3":
+            filename = values.get("filename")
+            if not isinstance(filename, str) or not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}\.scp", filename):
+                raise ValueError("Choose a filename such as spectra.scp without a directory")
+            destination = folder / "results" / filename
+            if destination.parent.is_symlink() or not destination.parent.is_dir():
+                raise ValueError("Check the study results folder first")
+            if destination.exists() or destination.is_symlink():
+                raise ValueError("A result already uses this name. Choose another filename.")
+            # Native writes update the dataset name and filename. Keep the
+            # original bound to its source and let SCP check for existing files.
+            code = f'scp.write({name}.copy(), "results/{filename}", overwrite=False)'
+        else:
+            raise ValueError("Choose an import workflow step")
+        return {"study_id": item["study_id"], "notebook": item["notebook"], "code": code}
+
+    def selected_data(self, values, *, output="selected_spectrum"):
         """Prepare cells for a user-selected path; never read spectra or write files."""
         self._root()
         if (not isinstance(values, dict) or set(values) != {"study", "path", "source"}
@@ -169,8 +316,11 @@ class StudyService:
             raise ValueError("Check data_dir in config.local.json first")
         data_root = (folder / config["data_dir"]).resolve()
         # Prefer the study's portable data mapping, including external-path mode.
+        relative_file = None
         if resolved.is_relative_to(data_root):
             suffix = resolved.relative_to(data_root).as_posix()
+            if config["data_dir"] == "data":
+                relative_file = "data/" + suffix
             path_code = ('import json\n\nwith open("config.local.json", encoding="utf-8") as handle:\n'
                          '    local = json.load(handle)\n\nselected_data_path = local["data_dir"]')
             if suffix != ".":
@@ -207,9 +357,9 @@ class StudyService:
             if resolved.is_dir():
                 code += "selected_data_path += " + repr("/" + candidate.name) + "\n"
             options.append({"id": candidate.name, "label": f"Bruker TopSpin {candidate.name} — no digital-filter or DC correction",
-                            "code": "import spectrochempy as scp\n\n" + code + '\nselected_spectrum = scp.nmr.read(\n    selected_data_path, protocol="topspin",\n    remove_digital_filter=False, remove_dc_offset=False,\n)\nselected_spectrum'})
+                            "code": "import spectrochempy as scp\n\n" + code + f'\n{output} = scp.nmr.read(\n    selected_data_path, protocol="topspin",\n    remove_digital_filter=False, remove_dc_offset=False,\n)\n{output}'})
         return {"study": study, "notebook": item["notebook"], "path": supplied,
-                "kind": "folder" if resolved.is_dir() else "file", "markdown": note, "options": options}
+                "kind": "folder" if resolved.is_dir() else "file", "relative_file": relative_file, "path_code": path_code, "markdown": note, "options": options}
 
 class AssistantDirectoriesHandler(APIHandler):
     @web.authenticated
@@ -260,7 +410,10 @@ class AssistantSelectedDataHandler(APIHandler):
     @authorized(action="read", resource="contents")
     async def post(self):
         try:
-            result = await asyncio.to_thread(self.settings["scpy_study_service"].selected_data, self.get_json_body())
+            values = self.get_json_body()
+            service = self.settings["scpy_study_service"]
+            action = service.workflow_cell if isinstance(values, dict) and "recipe" in values else service.selected_data
+            result = await asyncio.to_thread(action, values)
         except (OSError, ValueError, TypeError) as exc:
             raise web.HTTPError(400, f"Cannot use selected data: {exc}") from exc
         self.finish(result)
@@ -276,4 +429,33 @@ class AssistantDecisionHandler(APIHandler):
             raise web.HTTPError(400, str(exc)) from exc
         except (OSError, KeyError, TypeError, AttributeError) as exc:
             raise web.HTTPError(400, "Check the study record and write permissions.") from exc
+        self.finish(result)
+
+
+class AssistantTrashHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="write", resource="contents")
+    async def post(self):
+        try:
+            result = await asyncio.to_thread(self.settings["scpy_study_service"].trash, self.get_json_body())
+        except ValueError as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        except (OSError, ImportError) as exc:
+            raise web.HTTPError(400, "Could not move the study to Trash. Check the folder and permissions.") from exc
+        self.finish(result)
+
+
+class AssistantVariantHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    @authorized(action="write", resource="contents")
+    async def post(self):
+        service = self.settings["scpy_study_service"]
+        try:
+            result = await asyncio.to_thread(code_variants, service._root(), self.get_json_body())
+        except ValueError as exc:
+            raise web.HTTPError(400, str(exc)) from exc
+        except (OSError, KeyError, TypeError, AttributeError) as exc:
+            raise web.HTTPError(400, "Check the study record and write permissions.") from exc
+        self.set_header("Cache-Control", "no-store")
         self.finish(result)

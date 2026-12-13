@@ -197,3 +197,18 @@ test('marked NMR shortcuts remain accessible after edits and deselection',async(
   plan.clearTarget('study');
   assert.deepEqual(keys(),['step-0','step-1','inspect']);
 });
+
+test('returning to a new study waits for the pending context restore',async()=>{
+  const {StudyContextPersistence}=await import('../active-context.js');
+  let done, requests=0, ready=false;
+  const store=new StudyContextPersistence(()=>{requests++;return new Promise(resolve=>{done=resolve;});});
+  const state={};
+  const first=store.load('new',state);
+  const next=store.load('new',state).then(()=>{ready=true;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ready,false);
+  done({revision:2,guides:[],selected_dataset:null});
+  await Promise.all([first,next]);
+  assert.equal(requests,1);
+  assert.equal(store.entries.get('new').loaded,true);
+});

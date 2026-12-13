@@ -141,6 +141,8 @@ class ProjectAgent:
         handle = request["handle"]
         if action == "get_agent_capabilities":
             return self.capabilities(grant, binding, notebook)
+        if action in ("list_notebook_runs", "read_notebook_run", "compare_notebook_runs"):
+            return {**binding.run_history(request), "study_handle": handle}
         if action == "get_study_context":
             return {**binding.snapshot(), "study_handle": handle}
         if action == "read_study_notes":

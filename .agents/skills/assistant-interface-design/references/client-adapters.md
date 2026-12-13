@@ -141,7 +141,8 @@ widgets or input models, retaining their drafts and identities for reopening.
 Keep manual access and do not force a sidebar open when the user left it
 collapsed or on a different panel.
 
-Browse data opens the host file browser. A selected file or acquisition folder
+Keep Browse data beside Study notes. The shared picker offers study data and
+the default SpectroChemPy folder without changing the study link. A selected file or acquisition folder
 is context for the next managed chat request, not an instruction to append cells.
 Persist the guide plan and selected source in assistant-context.local.json via
 scoped, authenticated backend requests. Restore it before using the study, show

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pairedCells,runLabel} from '../run-comparison.js';
+
+const fit={source:'pca = scp.PCA(n_components=0.999)'};
+const score={source:'pca.plot_score()'};
+const scree={source:'_ = pca.plot_scree()'};
+
+test('pair by plot kind and occurrence without implying a missing output exists',()=>{
+  const left={cells:[fit,score,scree,score]};
+  const right={cells:[fit,scree,score]};
+  assert.deepEqual(pairedCells(left,right),[[fit,fit],[score,score],[scree,scree],[score,null]]);
+  assert.deepEqual(pairedCells(right),[[fit,null],[scree,null],[score,null]]);
+});
+
+test('labels retain the requested variance threshold, not an inferred component count',()=>{
+  assert.match(runLabel({cells:[fit],saved:'2026-03-04T00:00:00Z'},2),/^#3 · n_components=0\.999 · /);
+});
+
+test('workflow ranges pair by cell identity, even when a partial run starts later',()=>{
+  const read={id:'a',source:'data = read()'};
+  const previous={id:'b',source:'baseline(order=2)'};
+  const next={id:'b',source:'baseline(order=k)'};
+  assert.deepEqual(pairedCells({cells:[read,previous]},{cells:[next]},true),[[read,null],[previous,next]]);
+});
+
+test('archive printed results and distinguish stderr from stdout',async()=>{
+  const {captureCells}=await import('../run-comparison.js');
+  const streams=[{name:'stdout',text:['4','2\n']},{name:'stderr',text:'warning'}];
+  const outputs={length:2,get:i=>({type:'stream',toJSON:()=>streams[i]})};
+  const [saved]=captureCells([0],[{id:'a',source:'print(42)'}],{get:()=>({executionCount:1,outputs})});
+  assert.deepEqual(saved.outputs,[{text:'42\n'},{text:'[stderr] warning'}]);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {StudyNavigation, studyFromStartup} from '../study-navigation.js';
+import {StudyNavigation, studyFromStartup, discoverNotebookStudy} from '../study-navigation.js';
 
 const a = {folder:'studies/first', notebook:'studies/first/first.ipynb'};
 const b = {folder:'studies/second', notebook:'studies/second/second.ipynb'};
@@ -71,4 +71,20 @@ test('a late notebook open honors its activation guard', async () => {
 test('startup uses a visible notebook, falling back to the requested study', () => {
   assert.equal(studyFromStartup([a,b],[a.notebook],'/lab/tree/'+b.notebook),a);
   assert.equal(studyFromStartup([a,b],[],'/lab/tree/'+b.notebook),b);
+});
+
+test('discover only the new foreground gallery notebook and discard stale replies', async()=>{
+  const context = {path:b.notebook,ready:Promise.resolve()};
+  const restored = [];
+  const inventory = async()=>({studies:[a,b]});
+  const restore = async folder=>restored.push(folder);
+  let current = true;
+  const discover = (load=inventory,apply=restore)=>discoverNotebookStudy(context,()=>current,load,apply);
+  assert.equal(await discover(),b);
+  assert.deepEqual(restored,[b.folder]);
+  assert.equal(await discover(async()=>({studies:[a]})),undefined);
+  assert.equal(await discover(async()=>{current=false;return inventory();}),undefined);
+  assert.deepEqual(restored,[b.folder]);
+  current=true;
+  assert.equal(await discover(inventory,async()=>{current=false;}),undefined);
 });

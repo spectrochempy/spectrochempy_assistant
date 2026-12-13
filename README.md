@@ -16,6 +16,12 @@ stay in the study folder and remain accessible without an AI account.
 > scientific results. Check each guide against your data and experimental
 > conditions before using it.
 
+## Try the beta 3 candidate
+
+Start with the [included FTIR example](docs/usage.md#try-the-included-ftir-example).
+Compare two PCA fits using the synthetic data that come with the application.
+You can try the complete exercise without connecting an external agent.
+
 ## Compare two MCR-ALS trials
 
 These steps describe the **development version**. The downloadable beta below
@@ -24,14 +30,43 @@ has an earlier study panel.
 Start with a study notebook and a set of IR spectra. You can link an existing
 data folder without copying your measurements. The optional workflow starts
 empty, so you can combine methods such as PCA followed by PLS, repeat a method
-or add a custom step.
+or add a custom step. To start from a file, add **Import, inspect, and visualize**
+and choose **Read data → Browse… → Preview code…**. **Insert cell** links a new
+cell to the step. Run it yourself, then follow the steps to inspect, plot and
+save the dataset.
 
 1. **Plan the analysis.** Open a study and choose **Workflow → + Add method…**.
    Add MCR-ALS and select a step to focus on. Run the analysis in your notebook
    with three components. Choose **Link current cell** to bookmark the code
-   or a Markdown note. **Go to cell** and **Show step** take you between them
-   without executing code or using AI. **Analyze notebook** finds suggested
+   or a Markdown note. **Go to Code cell** and **Show step** take you between them
+   without executing code or using AI. Code cells are numbered in notebook order,
+   skipping Markdown and raw cells. Rerunning a cell changes its Jupyter execution
+   count but leaves its workflow number unchanged. **Analyze notebook** finds suggested
    steps in existing code. You can review each suggestion after Shift+Enter.
+   For a recognized analysis such as the IR PCA gallery example, choose
+   **Review workflow** to link the steps. If you then add `dataset.plot()`
+   before the fit, choose **Review new plot → Update workflow** to insert a
+   separate step when the existing method matches unambiguously.
+   Custom steps linked to code show execution records from the notebook.
+   **Partial** means only some linked code cells have execution counts.
+   **To rerun** flags later code after edits, missing or out-of-order runs.
+   Counts can survive restarts, so verify your
+   kernel state before relying on a result. Scientific decisions remain
+   separate in the trial history.
+   Use **Edit method…** to name a custom method and reorder steps.
+   Under **Order differs**, review the proposed move or split before changing notebook cells.
+   **Try a variant…** archives the original and proposed code in the
+   study folder. Review both for sensitive content before applying.
+   In the gallery PCA, edit `n_components` and press Shift+Enter.
+   **Run remaining cells…** previews all remaining code, including unlinked cells.
+   **Run from here…** starts at the selected cell. **Clean run…** restarts
+   the kernel and runs all code. Each confirmed action first saves the
+   current notebook and outputs in the study’s `history/` folder.
+   **Compare notebook runs…** compares confirmed runs for any method by cell ID.
+   **Compare PCA runs…** appears under the fit after two complete displays.
+   Compare saved code and plots without recording a Project trial.
+   **Study tools** offers separate actions to reset the workflow or move
+   the entire study to the server’s Trash.
 2. **Keep related results together.** Choose **Project → + Save datasets…**
    in the study panel. Select the concentration
    profiles and spectra together and name the group “MCR-ALS · 3 components”.
@@ -174,7 +209,7 @@ notes for its exact feature set and qualification.
 - [Updates, restart and recovery](docs/management.md)
 - [Read the Docs integration](docs/rtd.md)
 - [Development and CI](docs/development.md)
-- [French overview](USER_GUIDE.fr.md)
+- [Guide en français et première comparaison de deux PCA](USER_GUIDE.fr.md)
 
 Build the English Sphinx documentation locally:
 

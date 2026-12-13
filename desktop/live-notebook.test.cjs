@@ -59,3 +59,19 @@ test('a replaced study cannot bind to the previous notebook widget', () => {
   assert.equal(bind('new-id', false), true);
   assert.equal(read('new-id').status, 'open');
 });
+
+test('live reads flag edits and later displays even when input counts are retained',()=>{
+  const origin='http://127.0.0.1:8888',path='studies/x/x.ipynb';
+  const cells=[1,2,3].map(n=>({type:'code',id:String(n),executionCount:n,sharedModel:{getSource:()=>'x'}}));
+  const panel={context:{path,model:{}},content:{model:{cells:{length:3,get:i=>cells[i]}}}};
+  const window={crypto:require('node:crypto'),location:{origin},jupyterapp:{shell:{widgets:()=>[panel]}},
+    scpyDesktopNotebookStudies:new Map([[panel,'id']])};
+  const read=()=>vm.runInNewContext(`(${readNotebook.toString()})(origin,path,0,null,'id')`,{window,path,origin});
+  cells[1].isDirty=true;
+  assert.deepEqual(Array.from(read().cells,c=>c.execution_record),['recorded','edited','rerun']);
+  cells[1].isDirty=false;
+  cells[1].executionCount=4;
+  assert.equal(read().cells[2].execution_record,'rerun');
+  cells[2].executionCount=5;
+  assert.equal(read().cells[2].execution_record,'recorded');
+});

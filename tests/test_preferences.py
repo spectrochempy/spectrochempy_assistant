@@ -191,3 +191,28 @@ def test_probe_uses_private_python_and_isolated_paths(tmp_path, monkeypatch):
 
     monkeypatch.setattr(prefs.subprocess, "run", run)
     assert prefs._probe(tmp_path, tmp_path, {"csv_delimiter": ";"})["csv_delimiter"] == ";"
+
+
+def test_probe_reuses_only_font_index_in_disposable_config(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    cache = tmp_path / "config/matplotlib"
+    cache.mkdir(parents=True)
+    index = cache / "fontlist-v3.11.0.json"
+    index.write_text("index")
+    (cache / "matplotlibrc").write_text("do not copy")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+
+    def run(command, **kwargs):
+        folder = Path(kwargs["env"]["MPLCONFIGDIR"])
+        assert folder == stage / "matplotlib"
+        assert [p.name for p in folder.iterdir()] == [index.name]
+        assert (folder / index.name).read_text() == "index"
+        (folder / index.name).write_text("private")
+        return SimpleNamespace(returncode=0, stdout=prefs.PREFIX + json.dumps(
+            {"datadir": str(tmp_path), "csv_delimiter": ","}), stderr="")
+
+    monkeypatch.setattr(prefs.subprocess, "run", run)
+    prefs._probe(tmp_path, stage)
+    assert index.read_text() == "index"

@@ -38,5 +38,7 @@ read-only; clearing the folder choice returns to the workspace data folder.
 To connect an optional external agent, open **Settings → External agents**
 and copy the MCP configuration for your client.
 
+For a first exercise, [compare two PCA fits on the same IR series](usage.md#first-comparison-with-the-pca-gallery-example).
+
 See the [application guide](usage.md), [studies and external data](studies.md),
 [guides and AI](guides-ai.md) and [maintenance and recovery](management.md).

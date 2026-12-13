@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {contextSnapshot, editSteps, workflowChoices} from '../active-context.js';
-import {scanNotebook, currentSuggestion, linkCell, locateCell, observeCells, suggestSteps, unlinkCell} from '../workflow-cells.js';
+import {cellLabels, scanNotebook, currentSuggestion, linkCell, locateCell, observeCells, suggestSteps, unlinkCell} from '../workflow-cells.js';
 
 test('cell positions follow stable ids and never resolve ambiguous or missing cells',()=>{
   const ids=['a','b'];
@@ -45,6 +45,8 @@ test('code hints are optional, local, deduplicated and skip prose and comments',
   assert.deepEqual(hints('pca.fit(X)\npca.fit(X)\nyp = pls.predict(X)'),['pca-fit','pls-evaluate']);
   assert.deepEqual(hints('mcr.fit(X)\nsp = fid.fft()\nsp.pk()'),['mcr-fit','transform','phase']);
   assert.deepEqual(hints('X = scp.read_omnic(path)\nX.plot()'),['step-0','step-2']);
+  assert.deepEqual(hints('ndd = scp.nmr.read(path, expno=1, remove_digital_filter=True)'),['step-0']);
+  assert.deepEqual(hints('ir = scp.load("ir.scp")'),['step-0']);
   assert.deepEqual(hints('pca.fit(X)','markdown'),[]);
   for(const s of ['# pca.fit(X)','"""\npca.fit(X)\n"""','%%bash\npca.fit(X)','model.fit(X)']) {
     assert.deepEqual(hints(s),[]);
@@ -88,4 +90,18 @@ test('suggestions survive selection and moves, ignore by cell and revision and r
   cells.splice(1);
   assert.equal(currentSuggestion(nb,first),false);
   assert.equal((await scanNotebook(nb)).length,1);
+});
+
+test('workflow numbers count code in document order regardless of execution history',()=>{
+  const cells=[
+    {type:'markdown',source:'# PCA'},
+    {type:'code',id:'read',execution_count:8},
+    {type:'raw',source:'Notes'},
+    {type:'code',id:'plot',execution_count:null}
+  ];
+  assert.deepEqual(cellLabels(cells),['Markdown · PCA','Code cell 1','Raw · Notes','Code cell 2']);
+  cells[3].execution_count=12;
+  cells.splice(1,0,{type:'markdown',sharedModel:{getSource:()=>''}});
+  const model={cells:{length:cells.length,get:i=>cells[i]}};
+  assert.equal(cellLabels(model.cells)[locateCell({model},'plot')],'Code cell 2');
 });

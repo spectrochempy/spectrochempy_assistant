@@ -234,6 +234,6 @@ export function graphView(index,load,actions) {
     cards.set(node,card);
     board.append(card);
   }
-  select(nodes.find(node => node.trial));
+  select(nodes.find(node => node.trial && node.trial.id===actions?.initialTrial) || nodes.find(node => node.trial));
   return root;
 }

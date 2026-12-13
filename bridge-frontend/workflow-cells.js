@@ -1,3 +1,17 @@
+import {readerCall} from './read-hints.js';
+
+// Display only. Navigation and insertion still use physical indices and stable IDs.
+export function cellLabels(cells) {
+  let number=0;
+  return Array.from({length:cells?.length || 0},(_,i)=>{
+    const cell=cells.get ? cells.get(i) : cells[i];
+    if (cell.type==='code') return 'Code cell '+(++number);
+    const kind=cell.type==='markdown'?'Markdown':'Raw';
+    const text=(cell.source ?? cell.sharedModel.getSource()).trim().split('\n',1)[0].replace(/^#+\s*/,'');
+    return text ? kind+' · '+(text.length>36?text.slice(0,35)+'…':text) : kind;
+  });
+}
+
 // Links are notebook-local bookmarks. No execution counts, code or output leave the editor.
 export function locateCell(notebook, id) {
   const cells = notebook?.model?.cells;
@@ -34,11 +48,13 @@ export function suggestSteps(cell) {
   const suggestions = new Map();
 
   for (const line of text.split('\n')) {
-    const call = line.match(/^\s*(?:[A-Za-z_]\w*\s*=\s*)?([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*\(/);
+    const expression=line.replace(/^\s*(?:[A-Za-z_]\w*\s*=\s*)?/,'');
+    const read=readerCall(expression);
+    if (read) suggestions.set('general-import/step-0',{guide:'general-import',target:'step-0',call:'scp.'+read[1]+'(…)'});
+    const call = expression.match(/^([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*\(/);
     if (!call) continue;
     const [,owner,method] = call;
     const add = (guide,target) => suggestions.set(guide + '/' + target,{guide,target,call:owner+'.'+method+'(…)' });
-    if (owner === 'scp' && /^read(?:_\w+)?$/.test(method)) add('general-import','step-0');
     if (/^plot(?:_\w+)?$/.test(method)) add('general-import','step-2');
     if (method === 'basc') add('general-baseline','step-2');
     if (owner === 'scp' && method === 'Baseline') add('general-baseline','step-1');

@@ -14,6 +14,15 @@ status to **Done** or **Skipped** yourself, or choose **To do** to reset it.
 selection. Both keep your marks. Editing a step’s text resets its mark.
 These marks are reminders for the researcher, independent of scientific validation.
 
+For **Import, inspect, and visualize**, select **Read data** and use **Browse…**
+to choose a file. Check the reader and output variable, then choose **Preview code…**
+and **Insert cell**. The new cell appears below the selected cell and links to
+the step. Run it yourself. **Next step** offers inspection, plotting and saving
+in turn. Check the variable before each insertion. **Save dataset** writes a
+native copy under `results/` and refuses to replace an existing file.
+**Preview alternative…** adds another cell and keeps the previous one.
+These templates work without AI and apply only to the original import steps.
+
 In the study notebook, select a code or Markdown cell, choose a workflow
 step and click **Link current cell**. You can link several cells to a step,
 including a note explaining your choice. **Go to cell** returns to the cell
@@ -258,3 +267,27 @@ After updating Assistant, restart any running workspace and reconnect your
 client to refresh its tools. If connection fails, verify that the local MCP
 connection is enabled and that the client has the configuration from
 **Settings → External agents**. Check the workspace log for startup errors.
+
+
+### Compare archived runs through MCP
+
+After opening a study, a connected agent can use these read-only tools without
+running code or requesting notebook edits. Access to the saved study includes
+the archived code, plain text and PNG displays even without a shared live tab.
+
+- `list_notebook_runs` lists the newest archives first. Use `scope="workflow"`
+  for confirmed notebook ranges or `scope="linked"` for linked PCA displays.
+  One execution can contribute to both histories.
+- `compare_notebook_runs` accepts two or three distinct run IDs. It matches
+  cells by ID and puts changed or missing source first. A partial run may omit
+  its inputs. The comparison previews up to 16 cells per run.
+- `read_notebook_run` reads a saved cell and one output by zero-based index.
+  Use it to inspect full source and plots. Large PNGs may be omitted.
+
+Written calls are syntax extracted from Python source. They may include
+unevaluated branches and variables. In a shared session `inspect_kernel`
+can report constructor options and defaults of live models. These defaults
+do not establish historical parameter values. Check recorded result text,
+inputs and masks before recommending an analysis. The live notebook
+`execution_record` flags edited cells and downstream cells to rerun.
+A recorded count alone cannot establish the state of the kernel.

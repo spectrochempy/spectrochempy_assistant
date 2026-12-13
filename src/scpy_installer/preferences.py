@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -112,6 +113,18 @@ def _probe(root, stage, values=None):
         folder = stage / name
         folder.mkdir(exist_ok=True)
         env[key] = str(folder)
+    # A fresh Matplotlib font scan can take tens of seconds on macOS.
+    # Seed only the disposable cache, never matplotlibrc or any live settings.
+    cache = root / "config" / "matplotlib"
+    target = stage / "matplotlib"
+    if not cache.is_symlink() and cache != target:
+        try:
+            for source in cache.glob("fontlist-v*.json"):
+                dest = target / source.name
+                if not source.is_symlink() and source.is_file() and not dest.exists() and not dest.is_symlink():
+                    shutil.copyfile(source, dest)
+        except OSError:
+            pass  # Matplotlib can build the index itself.
     env["DOC_BUILDING"] = "1"  # No unrelated background update check.
     result = subprocess.run(
         [str(python_path(root)), "-I", "-X", "utf8", "-c", PROBE],

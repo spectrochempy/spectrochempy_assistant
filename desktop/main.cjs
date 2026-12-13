@@ -491,7 +491,8 @@ async function dispatchAgent(request) {
     }
   }
   const acting = Object.hasOwn(operations, action);
-  if (!acting && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+  const runHistory = ['list_notebook_runs', 'read_notebook_run', 'compare_notebook_runs'].includes(action);
+  if (!acting && !runHistory && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('Unknown Assistant operation.');
   }
   const binding = agentStudies.get(handle);
@@ -499,7 +500,9 @@ async function dispatchAgent(request) {
   const {root, folder, studyId, notebook} = binding;
   const context = (action = 'agent-study', extra = [], input) => metadataBackend(action, root, ['--study', folder, '--study-id', studyId, ...extra], input);
   let verified;
-  if (action === 'read_study_notes' || action === 'propose_study_note') {
+  if (runHistory) {
+    verified = await context('agent-runs', [], request);
+  } else if (action === 'read_study_notes' || action === 'propose_study_note') {
     const start = offset ?? 0;
     if (!Number.isSafeInteger(start) || start < 0) throw new Error('Choose a non-negative notes offset.');
     verified = await context('agent-notes', ['--offset', String(start)]);
@@ -514,7 +517,7 @@ async function dispatchAgent(request) {
     verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
   }
   if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
-  if (['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
+  if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
     if (expected !== verified.notes_revision) return {status: 'revision_conflict'};
