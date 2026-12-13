@@ -124,6 +124,8 @@ def build(upstream, work, output, directory=False, *, appimage=False):
         "linux": {"target": ["AppImage" if appimage else "deb"], "category": "Science", "syncDesktopName": True,
                   "icon": str(linux_icons),
                   "maintainer": "SpectroChemPy developers", "desktop": {"entry": {"StartupWMClass": "spectrochempy-assistant-desktop"}}},
+        # Append ALSA without replacing electron-builder's default dependencies.
+        "deb": {"fpm": ["--depends", "libasound2t64 | libasound2"]},
         # Override electron-builder's legacy AppImage --no-sandbox default.
         "appImage": {"executableArgs": [], "artifactName": "spectrochempy_assistant_${version}_linux_x64.AppImage"},
         "win": {"target": ["nsis"], "icon": str(icons / "icon.ico")},

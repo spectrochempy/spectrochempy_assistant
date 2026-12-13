@@ -57,6 +57,9 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
                 if appimage:
                     assert config["appImage"]["executableArgs"] == []
                     assert config["appImage"]["artifactName"].endswith("_linux_x64.AppImage")
+                else:
+                    assert "depends" not in config["deb"]
+                    assert config["deb"]["fpm"] == ["--depends", "libasound2t64 | libasound2"]
             (output / filename).write_bytes(b"fixture")
 
     def verify(app):
