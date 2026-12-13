@@ -169,7 +169,10 @@ the edit.” Ask separately to execute a particular code cell or save the docume
   The Desktop-managed Jupyter server checks the disk version when it writes the
   notebook. Restart an already running workspace if the guarded save is
   unavailable after updating Assistant. Resolve disk conflicts in JupyterLab.
-  Avoid simultaneous file edits in other applications outside that server.
+  The server coordinates its own contents requests. It detects outside edits
+  that finish before its final comparison. It cannot prevent an application
+  outside that server from writing between the comparison and the native
+  write, so avoid simultaneous edits in other applications.
   JupyterLab's own autosave can save changes before an explicit MCP save.
 
 ## Connect an AI agent

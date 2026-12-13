@@ -132,14 +132,15 @@ def test_continued_upload_blocks_guard_even_when_first_chunk_matches_disk(study)
     asyncio.run(interrupted_upload())
 
 
-@pytest.mark.parametrize("operation", ["create", "restore"])
-def test_checkpoints_wait_for_a_guarded_write(study, monkeypatch, operation):
+@pytest.mark.parametrize("operation", ["create", "restore", "copy"])
+def test_checkpoints_and_study_copies_wait_for_a_guarded_write(study, monkeypatch, operation):
     from jupyter_server.services.contents import fileio
     import nbformat
 
     async def both():
         relative = study.path.relative_to(study.manager.root_dir).as_posix()
         before = await study.manager.create_checkpoint(relative)
+        (study.path.parents[2] / "copies").mkdir()
         writing = asyncio.Event()
         resume = asyncio.Event()
         original = fileio.run_sync
@@ -156,8 +157,10 @@ def test_checkpoints_wait_for_a_guarded_write(study, monkeypatch, operation):
         await asyncio.wait_for(writing.wait(), 3)
         if operation == "create":
             checkpoint = asyncio.create_task(study.manager.create_checkpoint(relative))
-        else:
+        elif operation == "restore":
             checkpoint = asyncio.create_task(study.manager.restore_checkpoint(before["id"], relative))
+        else:
+            checkpoint = asyncio.create_task(study.manager.copy("studies/Trial FTIR", "copies"))
         try:
             await asyncio.sleep(.05)
             assert not checkpoint.done()
@@ -166,7 +169,9 @@ def test_checkpoints_wait_for_a_guarded_write(study, monkeypatch, operation):
         _, after = await asyncio.gather(save, checkpoint)
         if operation == "create":
             await study.manager.restore_checkpoint(after["id"], relative)
+        if operation == "copy":
+            relative = after["path"] + "/" + study.path.name
         final = await study.manager.get(relative, content=True)
-        assert final["content"]["cells"][0]["source"] == ("guarded draft" if operation == "create" else "initial")
+        assert final["content"]["cells"][0]["source"] == ("initial" if operation == "restore" else "guarded draft")
 
     asyncio.run(both())

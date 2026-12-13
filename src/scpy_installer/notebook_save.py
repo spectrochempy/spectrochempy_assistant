@@ -110,15 +110,14 @@ class ConditionalNotebookSave:
         # uploads through save(). Keep filesystem renames and deletions in the
         # same ordering, including when a whole study directory is moved.
         manager.save = serialize(save_path)
-        manager.rename_file = serialize(manager.rename_file)
-        manager.delete_file = serialize(manager.delete_file)
-        manager.create_checkpoint = serialize(manager.create_checkpoint)
-        manager.restore_checkpoint = serialize(manager.restore_checkpoint)
-        manager.delete_checkpoint = serialize(manager.delete_checkpoint)
-        manager.list_checkpoints = serialize(manager.list_checkpoints)
-        # Native notebook reads can restore a temporary backup if they see a
-        # partial write. Keep reads behind writes, allowing nested manager calls.
-        manager.get = serialize(manager.get)
+        # Reads may recover a notebook from its temporary backup, and native
+        # directory copies and checkpoints access files directly. Keep each
+        # native operation whole, including its nested contents calls.
+        operations = ("get", "copy", "new", "new_untitled", "rename_file", "delete_file", "rename",
+                      "delete", "update", "trust_notebook", "create_checkpoint", "restore_checkpoint",
+                      "delete_checkpoint", "list_checkpoints")
+        for operation in operations:
+            setattr(manager, operation, serialize(getattr(manager, operation)))
 
     def verify(self, path):
         attempt = self.request.get()
