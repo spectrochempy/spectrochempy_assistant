@@ -30,10 +30,9 @@ The second command registers this environment as the kernel used by new study
 notebooks. Check existing kernels with `jupyter kernelspec list` first; choose a
 dedicated environment to avoid replacing another `spectrochempy` kernelspec.
 
-Keep `--only-binary=:all:` when installing or updating the extension and its AI
-extra: it lets the resolver select compatible prebuilt dependencies, including
-on Mac Intel or under Rosetta, without requiring a compiler. This is a package
-manager option, not something a wheel can enforce by itself.
+Keep `--only-binary=:all:` when installing or updating the extension. It lets
+the resolver select compatible prebuilt dependencies on Mac Intel and under
+Rosetta without requiring a compiler. This is a package manager option.
 
 Do not install this wheel alongside `scpy-installer-jupyter-bridge` in the same
 environment: both distributions provide the same backend and frontend. Use a
