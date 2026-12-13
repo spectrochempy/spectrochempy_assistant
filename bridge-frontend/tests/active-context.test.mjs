@@ -6,11 +6,11 @@ test('guides compose with editable steps and stay scoped to study',()=>{
   state.add('one',{id:'read',title:'Read',steps:['load','display']});
   state.add('one',{id:'fft',title:'FFT',steps:['reuse raw','transform']});
   state.forStudy('one').guides[1].steps[0].enabled=false;
-  state.move('one','fft',-1);
+  state.move('one',state.forStudy('one').guides[1].instance,-1);
   assert.deepEqual(state.forStudy('one').guides.map(g=>g.id),['fft','read']);
   assert.equal(state.forStudy('one').guides[0].steps[0].enabled,false);
   assert.deepEqual(state.forStudy('two').guides,[]);
-  state.remove('one','read');assert.equal(state.forStudy('one').guides.length,1);
+  state.remove('one',state.forStudy('one').guides[1].instance);assert.equal(state.forStudy('one').guides.length,1);
 });
 test('inspection uses only an expression and detects a restart',async()=>{
   let request;
@@ -103,4 +103,61 @@ test('restore and save failures stay visible and block context use',async()=>{
   store.changed('one',state);
   await assert.rejects(store.flush('one'),/another window/);
   assert.match(store.entries.get('one').message,/not saved/);
+});
+
+test('a study focus can change guides without resetting adaptations or another study', async () => {
+  const {contextSnapshot} = await import('../active-context.js');
+  const plans = new ActiveGuides();
+  const read = {id:'nmr-open', title:'Read', steps:['Inspect the file']};
+  const process = {id:'nmr-fid1d', title:'Process', steps:['Read', 'Transform']};
+  plans.add('one', read, 'plot');
+  plans.add('two', read, 'inspect');
+  plans.add('one', process);
+  const study = plans.forStudy('one');
+  study.guides[1].steps[0] = {enabled:false, text:'Keep the original FID'};
+  const before = contextSnapshot(study);
+  plans.add('one', process, 'phase');
+  const snapshot = contextSnapshot(study);
+  assert.deepEqual(snapshot.guides.map(item => item.target), [undefined,'phase']);
+  assert.deepEqual(snapshot.guides[1].steps, before.guides[1].steps);
+  plans.move('one', study.guides[1].instance, -1);
+  assert.equal(contextSnapshot(study).guides[0].target, 'phase');
+  plans.clearTarget('one');
+  assert.equal(contextSnapshot(study).guides[0].target, undefined);
+  assert.deepEqual(contextSnapshot(study).guides[0], before.guides[1]);
+  assert.equal(plans.forStudy('two').guides[0].target, 'inspect');
+  plans.add('one', process, 'transform');
+  plans.remove('one', study.guides[0].instance);
+  assert.equal(study.guides.some(item => item.target), false);
+});
+
+test('repeat a method independently and keep focus on a moved custom step', async () => {
+  const {blockKey, contextSnapshot, editSteps} = await import('../active-context.js');
+  const plans = new ActiveGuides();
+  const pca = {id:'general-pca', title:'PCA', steps:['Inspect', 'Fit']};
+  const first = plans.append('one', pca);
+  plans.append('one', {id:'general-pls', title:'PLS', steps:['Validate']});
+  const repeat = plans.append('one', pca);
+  repeat.steps[1].text = 'Fit again';
+  assert.equal(first.steps[1].text, 'Fit');
+  plans.focus('one', repeat, 'step-1');
+  editSteps(repeat, steps => steps.reverse());
+  plans.move('one',blockKey(repeat),-1);
+  const saved = contextSnapshot(plans.forStudy('one'));
+  assert.equal(saved.guides[1].instance, repeat.instance);
+  assert.equal(saved.guides[1].target, 'step-0');
+  editSteps(repeat, steps => steps.shift());
+  assert.equal(repeat.target, undefined);
+  plans.remove('one',blockKey(first));
+  assert.equal(plans.forStudy('one').guides[0],repeat);
+});
+
+test('a removed workflow occurrence does not donate its trial links to a new one',()=>{
+  const plans = new ActiveGuides();
+  const method = {id:'general-mcr',title:'MCR-ALS',steps:['Fit']};
+  const first = plans.append('one',method);
+  assert.ok(first.instance);
+  plans.remove('one',first.instance);
+  const replacement = plans.append('one',method);
+  assert.notEqual(first.instance,replacement.instance);
 });

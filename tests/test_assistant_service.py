@@ -33,6 +33,22 @@ def test_create_then_list_returns_relative_notebook_and_notes(service):
     assert service.list()["spectrochempy"] == "1.4.0"
 
 
+def test_nonfinite_project_value_cannot_break_other_studies(service):
+    healthy = service.create({"title": "Healthy"})
+    damaged = service.create({"title": "Damaged"})
+    path = service.workspace / damaged["folder"] / "study.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["project"] = {"datasets": {"X": {"shape": ["overflow"]}}}
+    raw = json.dumps(record).replace('"overflow"', "1e999")
+    path.write_text(raw, encoding="utf-8")
+
+    inventory = service.list()
+    json.dumps(inventory, allow_nan=False)
+    assert healthy in inventory["studies"]
+    assert {**damaged, "project": {}} in inventory["studies"]
+    assert path.read_text(encoding="utf-8") == raw
+
+
 def test_create_ftir_example_writes_only_study_local_data(service, tmp_path):
     original = tmp_path / "measurements"
     original.mkdir()

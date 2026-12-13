@@ -205,3 +205,95 @@ def test_saved_context_exposes_the_explicit_verified_nmr_target(context, monkeyp
     assert result["nmr_target"] == {"path": selected, "acquisition": "fid"}
     assert "nmr_target" not in service.read_saved(study)
     assert "kernel" not in result
+
+
+def test_nmr_focus_keeps_edited_steps_and_restores_without_kernel(context):
+    service, snapshot = context
+    study = snapshot["study"]
+    processing = snapshot["guides"][1]
+    processing["target"] = "phase"
+    processing["steps"][0] = {"enabled": False, "text": "My edited import"}
+    service.guides.adapt("nmr-fid1d", study)
+    _, document = service.guides._copy_path(service.guides._study(study), "nmr-fid1d")
+    document.write_text("Use my reference spectrum.", encoding="utf-8")
+    service.save_context(study, saved_request(snapshot))
+
+    restored = ActiveContextService(service.guides).read_saved(study)
+    assert restored["guides"][1]["target"] == "phase"
+    assert restored["guides"][1]["steps"] == processing["steps"]
+    assert "kernel" not in restored
+    snapshot.update(guides=restored["guides"], kernel=None, dataset_variable=None)
+    context = service.assemble(study, snapshot)
+    assert context["kernel"] is None
+    assert context["guides"][1]["guide"] == "Use my reference spectrum."
+    assert context["guides"][1]["target_details"] == service.guides.list()["workflows"]["1D NMR"]["phase"]
+    assert context["selected_dataset"]["path"] == snapshot["selected_dataset"]["path"]
+    assert context["selected_dataset"]["loaded"] == "not_established_by_selection"
+    assert document.read_text(encoding="utf-8") == "Use my reference spectrum."
+
+
+@pytest.mark.parametrize("targets", [("phase", None), (None, "bad"), ("read", "phase"), ([], None)])
+def test_invalid_or_multiple_targets_cannot_replace_saved_context(context, targets):
+    service, snapshot = context
+    study = snapshot["study"]
+    saved = service.save_context(study, saved_request(snapshot))
+    for guide, target in zip(snapshot["guides"], targets, strict=True):
+        guide["target"] = target
+    with pytest.raises(ValueError, match="target"):
+        service.save_context(study, saved_request(snapshot, revision=1, sequence=2))
+    assert service.read_saved(study) == saved
+
+
+@pytest.mark.parametrize("name,method", [("MCR-ALS", "mcr"), ("PLS", "pls"), ("PCA", "pca")])
+def test_analysis_workflow_focus_round_trip(context, name, method):
+    service, snapshot = context
+    study = snapshot["study"]
+    workflows = service.guides.list()["workflows"]
+    keys = [key for steps in workflows.values() for key in steps]
+    assert len(keys) == len(set(keys))
+    guide_id = f"general-{method}"
+    _, guide, _ = service.guides._guide(guide_id)
+    steps = [{"enabled": True, "text": text} for text in guide["steps"]]
+    assert len(workflows[name]) == len(steps)
+    for key, target in workflows[name].items():
+        assert target["guide"] == guide_id
+        snapshot["guides"] = [{"id": guide_id, "steps": steps, "target": key}]
+        assert service.assemble(study, snapshot)["guides"][0]["target_details"] == target
+    service.save_context(study, saved_request(snapshot))
+    restored = ActiveContextService(service.guides).read_saved(study)["guides"][0]
+    assert restored["target"] == snapshot["guides"][0]["target"]
+    assert restored["steps"] == steps
+
+
+def test_repeated_methods_and_custom_step_restore_independently(context):
+    service, snapshot = context
+    study = snapshot["study"]
+    instance = "734ef55d-c785-433a-90d5-b92dc59fdbda"
+    snapshot["guides"] = [
+        {"id": identifier, "steps": [{"enabled": True, "text": text}]}
+        for identifier, text in [
+            ("general-pca", "First PCA"), ("general-pls", "Validate"),
+            ("general-pca", "Repeat PCA"), ("custom", "Try SIMPLISMA"),
+        ]
+    ]
+    snapshot["guides"][2]["instance"] = instance
+    snapshot["guides"][3]["target"] = "step-0"
+    service.save_context(study, saved_request(snapshot))
+    restored = ActiveContextService(service.guides).read_saved(study)
+    assert restored["guides"][2]["instance"] == instance
+    snapshot["guides"] = restored["guides"]
+    result = service.assemble(study, snapshot)["guides"]
+    assert result[0]["steps"] != result[2]["steps"]
+    assert result[3]["target_details"]["label"] == "Try SIMPLISMA"
+    assert result[3]["adaptation"] is None
+    snapshot["guides"][1]["instance"] = instance
+    with pytest.raises(ValueError, match="repeated"):
+        service.assemble(study, snapshot)
+
+
+@pytest.mark.parametrize("target,enabled", [("step-1", True), ("step-0", False), ("phase", True)])
+def test_custom_focus_must_refer_to_an_enabled_step(context, target, enabled):
+    service, snapshot = context
+    snapshot["guides"] = [{"id": "custom", "target": target, "steps": [{"enabled": enabled, "text": "Test"}]}]
+    with pytest.raises(ValueError, match="target"):
+        service.assemble(snapshot["study"], snapshot)

@@ -113,3 +113,19 @@ def test_workflow_preview_enforces_the_panel_save_limit(workspace):
     with pytest.raises(ValueError, match="too large to save"):
         study.preview_workflow(0, [guide])
     assert not (study.folder / "assistant-context.local.json").exists()
+
+
+def test_agent_sees_the_focused_occurrence_and_original_step_index(workspace):
+    study = StudyContext(workspace / "workspace", "studies/first-study")
+    instance = "734ef55d-c785-433a-90d5-b92dc59fdbda"
+    method = {"id": "general-pca", "steps": [
+        {"text": "Disabled", "enabled": False}, {"text": "Compare scores", "enabled": True},
+    ]}
+    study.context.save_context(study.study, {
+        "writer": "a" * 36, "sequence": 1, "revision": 0,
+        "guides": [method, {**method, "instance": instance, "target": "step-1"}],
+    })
+    state = study.snapshot()
+    assert state["focus"]["instance"] == instance
+    assert state["focus"]["label"] == "Compare scores"
+    assert state["workflow"][1]["active_steps"][0]["index"] == 1

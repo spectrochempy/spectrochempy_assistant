@@ -81,20 +81,43 @@ their current preferences.
 
 ## Use guides
 
-Expand **Guides & examples** to see the study's active guides and enabled steps.
-Choose **Change guide…** to open the catalogue and its workspace prerequisite
-checks. **Use as context** activates a guide in the study context.
-**Open guide** reads the reference; **Adapt in study** creates or reopens an
-editable study copy. Catalogue updates do not overwrite that adaptation.
+Under **Workflow**, choose **+ Add method…**, select a method and click
+**Add to workflow**. For example, add **PCA**, then **PLS**. You can repeat a
+method with independent steps or choose **Custom step…** to describe your own
+operation. A study can contain up to eight methods. The workflow is optional.
 
-In this dialog, **Active context & steps** lets you edit, reorder, disable or
-remove treatment steps. **Change…** selects a dataset already loaded in the
-notebook kernel when you need an explicit override. Normally matching datasets
-are identified automatically when context is collected.
+Expand a method and select a step to focus on it. Selecting a step runs no
+cells and leaves completion open. **Clear focus** keeps your edits.
+**Edit method…** lets you move or remove the method and edit, reorder, disable
+or add steps. **Open guide** displays the reference. **Adapt in study** opens
+a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.
 
 Guide choices, edited steps and the selected source are saved with the study.
 A guide being available, or its sources having been checked, is not scientific
 validation. Review the method and results for your experiment.
+
+## Keep datasets between sessions
+
+Open **Project → + Save datasets…** and select one or more live datasets.
+For example, select the concentrations and spectra together and name the group
+**MCR-ALS · 3 components**. **Save copies** writes one complete project revision
+under `results/`. Earlier revisions remain on disk. Large projects can consume
+substantial storage and memory. Saving a dataset leaves the notebook unchanged.
+
+After reopening the study, **Load** verifies the saved file and creates a fresh
+variable in the notebook kernel. The panel reports its name. Check the source
+and processing before using it. A saved focus records the selected step at save
+time. It does not establish which calculation produced the data.
+
+Use an idle kernel with SpectroChemPy and the Assistant bridge installed in the
+same environment. The project is optional. Only load studies you trust.
+
+Select **Record a trial** to keep a record of this save. You can identify
+previously saved inputs, describe the parameters and record an observation.
+These declarations are stored in the study's `study.json`. To review an entry,
+choose **View trial…** under **Project** or the trial name under its workflow
+method. **Add to study notes** appends the reviewed entry in the live editor.
+JupyterLab autosave applies.
 
 ## Use an external agent
 

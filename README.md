@@ -1,26 +1,51 @@
 # SpectroChemPy Assistant
 
-A desktop environment for spectroscopy with SpectroChemPy: organize studies,
-work with Jupyter notebooks, and optionally use an AI assistant to help build
-and explain your analysis.
+SpectroChemPy Assistant helps you keep a spectroscopy study together in
+JupyterLab. Run your analysis in a notebook, save selected datasets and record
+why you chose one result over another. Reopen the study after a kernel restart
+to pick up where you left off.
 
-Start with your own data or adapt an example from the SpectroChemPy gallery.
-Keep scientific results in a notebook, with separate study notes for context
-and decisions. Conversations and notebook explanations can follow your preferred
-language; the interface is in English.
+Use **Desktop** to set up a scientific workspace or install the
+[independent extension](docs/extension.md) in a JupyterLab environment you
+manage yourself. You can work without AI or connect an external agent through
+the Model Context Protocol (MCP). Your notebook, saved results and study notes
+stay in the study folder and remain accessible without an AI account.
 
 > **Experimental preview.** Expect bugs, incomplete features, breaking changes
 > and changing file/configuration formats. Keep independent backups and inspect
-> scientific results. Workflow guides provide context for an assistant; they are
-> not universally validated scientific protocols.
+> scientific results. Check each guide against your data and experimental
+> conditions before using it.
 
-SpectroChemPy remains an independent scientific library; using the Assistant
-is optional.
+## Compare two MCR-ALS trials
 
-An experimental [independent JupyterLab extension](docs/extension.md) can also
-be built from this checkout for use in standard JupyterLab or JupyterLab Desktop.
-It uses a separately managed Python environment. The beta release includes
-a wheel for this experimental extension.
+These steps describe the **development version**. The downloadable beta below
+has an earlier study panel.
+
+Start with a study notebook and a set of IR spectra. You can link an existing
+data folder without copying your measurements. The optional workflow starts
+empty, so you can combine methods such as PCA followed by PLS, repeat a method
+or add a custom step.
+
+1. **Plan the analysis.** Open a study and choose **Workflow → + Add method…**.
+   Add MCR-ALS and select a step to focus on. Run the analysis in your notebook
+   with three components. Selecting a step does not execute code.
+2. **Keep related results together.** Choose **Project → + Save datasets…**
+   in the study panel. Select the concentration
+   profiles and spectra together and name the group “MCR-ALS · 3 components”.
+3. **Record the decision.** Select **Record a trial** before saving. Choose
+   any previously saved inputs, enter the parameters and note what you observed.
+   Repeat with four components. Use **View trial… → Add to study notes** to
+   append a reviewed entry explaining which fit you retained and why.
+4. **Resume later.** Use **Load** to restore a saved dataset into a new kernel
+   variable. Existing variables are preserved.
+
+Each save writes a complete native SpectroChemPy Project (`scp.Project`) archive
+under `results/`. Earlier `.pscp` files remain on disk. Keep them together with
+`study.json` when backing up the study. Inputs and parameters are your own
+declarations. The Assistant cannot infer which notebook cell produced a result.
+
+See [working with studies](docs/studies.md) for storage details and the
+[panel guide](docs/usage.md) for kernel requirements and step-by-step instructions.
 
 ## Download the Desktop preview
 
@@ -43,19 +68,14 @@ and launch checks do not qualify every scientific workflow or AI provider.
 See the release notes for platform checks and known limitations, and
 [Desktop usage](docs/desktop.md) for the current source version.
 
-## What you can do
+## Optional external agents in the development version
 
-- Create and reopen studies containing notebooks, notes and results.
-- Access existing data folders without copying the measurements.
-- Configure SpectroChemPy and optional scientific plugins.
-- Work in embedded JupyterLab with study notebooks, notes and data.
-- Read and adapt workflow guides and share study context with an external agent.
-- Manage software updates and restore a previous software configuration.
-
-AI assistance is optional. Desktop can connect external clients including Codex, Claude Code,
-Mistral Vibe and OpenCode; provider authentication and usage conditions apply.
-Scientific results require inspection and reproducibility checks. Software
-restore points do not replace backups of research data or notebooks.
+Connect a client such as Codex or Claude Code using the
+[Desktop settings](docs/usage.md#use-an-external-agent) or the
+[local JupyterLab setup](docs/extension.md#study-context-and-local-mcp).
+In the independent extension, explicitly share the study notebook before
+asking an agent to work on its live contents. Review the data you share and
+your provider's usage conditions.
 
 ## Development status
 
@@ -78,7 +98,7 @@ notebook.
 - **Make everyday work reliable:** installation, AI connection, study switching,
   saving, restarting and software recovery across supported platforms.
 - **Simplify guided analysis:** expose a small set of tested workflows, with
-  selectable steps and clear experimental status for other guides.
+  reproducible examples and clear experimental status for other guides.
 - **Improve from real use:** collect optional local feedback, record corrections
   and use reproducible trials to improve guides progressively.
 - **Expand scientific coverage:** add workflows supported by executed examples
@@ -93,8 +113,8 @@ and what remains planned.
 
 ## Source development and command-line tools
 
-Electron Desktop is the only graphical application. For its source launcher,
-see [Desktop development](docs/desktop.md). The Python wheel retains the
+For the Electron Desktop source launcher, see [Desktop development](docs/desktop.md).
+The Python wheel retains the
 workspace command-line tools, JupyterLab extension and workflow guides:
 
 ```sh
