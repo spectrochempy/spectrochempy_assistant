@@ -328,3 +328,18 @@ def test_open_settings_without_a_study_reuses_server_without_creating_files(work
     result = desktop_backend.open_study(workspace)
     assert result["notebook"] is None and result["study"] is None
     assert not list((workspace / "workspace").iterdir())
+
+
+def test_legacy_chat_server_requires_safe_restart_before_attachment(workspace, monkeypatch):
+    marker = workspace / core.MARKER
+    manifest = json.loads(marker.read_text())
+    manifest["ai"] = True
+    marker.write_text(json.dumps(manifest))
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 9123, "token": "private"}])
+    monkeypatch.setattr(desktop_backend, "launch", lambda *a, **k: pytest.fail("must let the user close the running server"))
+    with pytest.raises(core.DesktopCompatibilityError, match="former integrated chat"):
+        desktop_backend.open_study(workspace)
+    monkeypatch.setattr(desktop_backend, "_bridge_request", lambda *a, **k: {
+        "desktop": True, "integrated_chat_retired": True,
+    })
+    assert desktop_backend.open_study(workspace)["port"] == 9123

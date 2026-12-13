@@ -2,7 +2,7 @@ import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
 import { IMainMenu } from '@jupyterlab/mainmenu';
-import { ActiveGuides, inspectDatasets, resolveDataset, StudyContextPersistence } from './active-context';
+import { ActiveGuides, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -159,7 +159,7 @@ export const assistantPlugin = {
     const homeCommand = 'scpy-assistant:home';
     const desktop = /SpectroChemPyAssistantDesktop\/1/.test(navigator.userAgent);
     homeButton.hidden = !desktop;
-    homeButton.title = 'Return to Assistant Home. Open notebooks and chats stay available.';
+    homeButton.title = 'Return to Assistant Home. Open notebooks stay available.';
     homeButton.onclick = () => app.commands.execute(homeCommand);
     header.append(image, element('h2', '', 'Study'), homeButton);
     panel.node.append(header);
@@ -182,48 +182,26 @@ export const assistantPlugin = {
     const open = element('button', 'scpy-assistant-primary', 'Open notebook');
     const notes = element('button', '', 'Open study notes');
     const data = element('button', '', 'Browse data…');
-    const chat = element('button', '', 'Open study chat');
     const copyContext = element('button', '', 'Copy study context');
     notes.classList.add('scpy-quiet');
     notes.textContent = 'Study notes';
     const dataTitle = element('h3', '', 'Data');
     const dataSummary = element('p', 'scpy-data-summary');
     const dataMetadata = element('p', 'scpy-data-metadata');
-    const aiSettings = element('button', 'scpy-quiet', 'Configure AI…');
-    aiSettings.title = 'Configure Jupyternaut or an optional external AI connector. No message is sent.';
-    const hideChat = element('button', 'scpy-quiet', 'Hide chat');
-    const aiFooter = element('footer', 'scpy-panel-footer');
-    const aiState = element('p', 'scpy-panel-ai-state', 'No AI configured');
-    const chatOptions = element('details', 'scpy-chat-options');
-    const chatOptionsLabel = element('summary', '', 'Study chat');
-    chatOptionsLabel.title = 'Open or hide the study conversation, or configure AI.';
-    const chatMenu = element('div', 'scpy-chat-menu');
-    chatOptions.append(chatOptionsLabel, chatMenu);
-    const configureEmpty = element('button', 'scpy-quiet', 'Configure AI…');
-    configureEmpty.onclick = () => aiSettings.click();
-    hideChat.textContent = 'Hide side panel';
-    hideChat.onclick = () => {app.shell.collapseRight(); chatOptions.open = false; hideChat.hidden = true;};
-    chatMenu.append(chat, hideChat, aiSettings);
-    aiFooter.append(aiState, configureEmpty, chatOptions);
     card.append(notes, dataTitle, dataSummary, dataMetadata, data);
-    const setupChat = element('button', '', 'Set up study chat…');
-    setupChat.title = 'Open the native chat to select Jupyternaut and a model. Opening it sends no message.';
-    setupChat.onclick = () => chat.click();
     const more = element('details', 'scpy-study-more');
     const moreLabel = element('summary', '', 'More…');
     moreLabel.title = 'Additional study actions for use with other AI clients.';
-    more.append(moreLabel, open, controls, setupChat, copyContext);
+    more.append(moreLabel, open, controls, copyContext);
     if (!desktop) panel.node.insertBefore(controls, label);
     for (const [button, hint] of [
       [create, 'Create a study with a minimal notebook and separate study notes.'],
       [refresh, 'Refresh the study list without changing notebooks or data.'],
       [open, 'Open or reveal this study’s notebook without running any cells.'],
       [notes, 'Open this study’s notes, decisions and construction history.'],
-      [data, 'Browse the study’s data folder without loading data. Select a file or folder to include it in chat context.'],
-      [chat, 'Open this study’s conversation. Opening chat sends no message.'],
-      [copyContext, 'Copy study context for an external AI client. Managed study chats receive context automatically.']
+      [data, 'Browse the study’s data folder without loading data. Select a file or folder to include it in the study context.'],
+      [copyContext, 'Copy study context for an external agent.']
     ]) button.title = hint;
-    const chatHelp = element('p', 'scpy-assistant-muted'); card.appendChild(chatHelp);
     const studyBody = element('div', 'scpy-assistant-study-body');
     studyBody.append(card);
     const guideBody = element('details', 'scpy-assistant-guide-body');
@@ -256,7 +234,7 @@ export const assistantPlugin = {
     panel.node.appendChild(contextSaveStatus);
     const activeList = element('div', 'scpy-active-guides');
     const inspectButton = element('button', 'scpy-context-change', 'Change…');
-    inspectButton.title = 'Override automatic selection with a dataset already loaded in this notebook’s kernel. No data are loaded or processed.';
+    inspectButton.title = 'Choose a dataset already loaded in this notebook’s kernel.';
     inspectButton.setAttribute('aria-label', 'Change loaded dataset');
     const datasetRow = element('div', 'scpy-context-dataset');
     datasetRow.append(contextDataset, inspectButton);
@@ -270,15 +248,14 @@ export const assistantPlugin = {
     const adaptGuide = element('button', 'scpy-assistant-primary', 'Adapt in study');
     guideCard.append(guideTitle, guideGoal, validation, prerequisite, activateGuide, viewGuide, copyRequest, adaptGuide);
     guideChooser.append(domainLabel, guideLabel, guideCard, element('p', 'scpy-assistant-footnote',
-      'Activate complementary guides as chat context. Edit or disable their steps below. No analysis runs on selection; Copy request remains available for external clients.'));
+      'Activate complementary guides as study context. Edit or disable their steps below. No analysis runs on selection; Copy request remains available for external clients.'));
     for (const [button, hint] of [
-      [activateGuide, 'Include this guide and its editable steps in subsequent study-chat requests.'],
+      [activateGuide, 'Include this guide and its editable steps in the study context.'],
       [viewGuide, 'Read the selected guide without sending it to the agent.'],
-      [copyRequest, 'Copy a guide request for an external AI client. Managed study chats use active guides automatically.'],
+      [copyRequest, 'Copy a guide request for an external AI client.'],
       [adaptGuide, 'Create or open a study-specific guide copy without changing the catalogue.']
     ]) button.title = hint;
     guideChooser.append(contextCard, more);
-    panel.node.appendChild(aiFooter);
     // Keep the existing catalogue and editor in one on-demand dialog. Detach
     // before disposal so their controls and study state remain available.
     let chooserOpen = false;
@@ -329,17 +306,12 @@ export const assistantPlugin = {
     let inventory = [];
     let activeDocumentPath = '';
     let restoring = true;
-    let visibleRightPanel = null;
     let navigation;
     let closingTabs = 0;
     let mainWasInert = false;
     let lastStudyMain = null;
     let platform = 'posix';
     let defaultDataDir = '';
-    let agents = [];
-    let jupyternautConfigured = false;
-    let rememberedAI = false;
-    let rememberedName = '';
     let nmr = false;
     let workspacePath = '';
     let busy = false;
@@ -356,24 +328,8 @@ export const assistantPlugin = {
           item.data_available ? (item.data_mode === 'local' ? 'Local data folder' : 'Linked original data') : 'Data folder unavailable: check the disk or link'}` : 'Create your first study or select one from the list.';
       open.disabled = notes.disabled = !item || busy;
       data.disabled = !item || !item.data || !item.data_available || busy;
-      const chatAvailable = app.commands.hasCommand('jupyterlab-chat:open');
-      const currentChatVisible = !!item && [...app.shell.widgets('right')].some(widget => widget.isVisible && widget.hasClass('scpy-study-chat') && manager.contextForWidget(widget)?.path?.startsWith(item.folder + '/'));
-      chat.hidden = !chatAvailable || !(agents.length || jupyternautConfigured || rememberedAI || currentChatVisible);
-      chat.textContent = 'Open study chat';
-      chatOptions.hidden = chat.hidden;
-      configureEmpty.hidden = !chat.hidden;
-      configureEmpty.disabled = busy;
-      aiState.textContent = chat.hidden ? 'No AI configured' : rememberedName || (jupyternautConfigured ? 'Jupyternaut' : agents.length ? agents.map(name => ({codex:'Codex',claude:'Claude',mistral:'Mistral',opencode:'OpenCode'}[name] || name)).join(', ') : 'Study conversation');
-      aiState.title = 'Installation or a remembered choice does not verify account access. No model request is sent on opening.';
-      setupChat.hidden = !chat.hidden || !chatAvailable;
-      setupChat.disabled = !item || busy;
-      hideChat.hidden = chat.hidden || ![...app.shell.widgets('right')].some(widget => widget.isVisible && widget.hasClass('scpy-study-chat'));
-      aiSettings.disabled = busy;
-      chat.disabled = !item || !chatAvailable || busy;
       copyContext.disabled = !item || busy;
       renderActiveContext();
-      chatHelp.hidden = true;
-      chat.title = 'Open this study’s saved chat. Check the selected agent and model before sending. Account access has not been tested.';
       create.disabled = refresh.disabled = select.disabled = busy;
       renderGuide();
     };
@@ -385,28 +341,6 @@ export const assistantPlugin = {
       if (!response.ok) throw new Error(result.message || `Request failed (${response.status})`);
       return result;
     };
-    async function updateAI() {
-      try {
-        const value = await request('GET', undefined, settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/ai-preference');
-        rememberedAI = !!value.persona_id; rememberedName = rememberedAI ? value.name || '' : '';
-      } catch {rememberedAI = false; rememberedName = '';}
-      jupyternautConfigured = false;
-      if (app.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) {
-        try {
-          const config = await request('GET', undefined, settings.baseUrl.replace(/\/$/, '') + '/api/jupyternaut/config');
-          jupyternautConfigured = !!config.model_provider_id || !!config.custom_models?.length;
-        } catch { /* Configuration remains accessible after a failed status read. */ }
-      }
-    }
-    aiSettings.onclick = () => run(async () => {
-      if (desktop) {window.location.assign(settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/desktop/ai-settings'); return;}
-      if (app.commands.hasCommand('@jupyter-ai/jupyternaut:open-settings')) {
-        await app.commands.execute('@jupyter-ai/jupyternaut:open-settings');
-      } else {
-        await app.commands.execute('scpy-assistant:extension-help');
-      }
-    });
-    window.addEventListener('focus', () => {void updateAI().then(render);});
     const contextEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/active-context';
     const persistence = new StudyContextPersistence(
       study=>request('GET',undefined,contextEndpoint+'?study='+encodeURIComponent(study)),
@@ -423,8 +357,6 @@ export const assistantPlugin = {
       const activeStudy = activePath && result.studies.find(item => activePath.startsWith(item.folder + '/'));
       const previous = preferred || activeStudy?.folder || select.value;
       inventory = result.studies; platform = result.platform;
-      agents = result.agents || [];
-      await updateAI();
       await Promise.all(inventory.map(item=>persistence.load(item.folder,activeGuides.forStudy(item.folder))));
       defaultDataDir = result.default_data_dir || '';
       workspacePath = result.workspace_path || '';
@@ -498,7 +430,8 @@ export const assistantPlugin = {
       dataSummary.setAttribute('aria-label', 'Data: ' + sourceText);
       contextSummary.replaceChildren(element('span', '', `${state.guides.length} active guide(s)`), element('span', '', `Source: ${sourceText}`));
       contextSummary.title = sourceText;
-      contextDataset.textContent = `Dataset: ${state.datasetChoice?.source === sourcePath(source) && state.datasetVariable ? state.datasetVariable : state.datasetCandidateSource===sourcePath(source) && state.datasetCandidates?.length>1 ? `${state.datasetCandidates.length} matching datasets` : 'automatic on next message'}`;
+      const chosenDataset = state.datasetChoice?.source === sourcePath(source) && state.datasetVariable;
+      contextDataset.textContent = `Dataset: ${chosenDataset || 'No dataset selected'}`;
       activeList.replaceChildren();
       for (const guide of state.guides) {
         const details = element('details','scpy-active-guide');
@@ -543,67 +476,35 @@ export const assistantPlugin = {
       }
       const result = await showDialog({title:'Choose the dataset to use', body:new Widget({node:picker}),
         buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Use dataset'})]});
-      if (!result.button.accept) throw new Error('Dataset selection cancelled. Your message was not sent.');
+      if (!result.button.accept) throw new Error('Dataset selection cancelled.');
       return candidates.find(object => object.name === picker.value);
     };
-    const updateDataset = async (study, source, manual = false) => {
-      const kernel = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
-      if (selected()?.folder !== study.folder) throw new Error('Study changed during dataset selection. Retry your message.');
-      const state = activeGuides.forStudy(study.folder);
-      if (manual) {
-        if (kernel.status !== 'idle' || !kernel.objects.length) throw new Error('No live datasets available. Connect an idle notebook kernel first.');
-        const choice = await chooseDataset(kernel.objects);
-        state.datasetVariable = choice.name;
-        state.datasetChoice = {source:sourcePath(source),kernel:kernel.id,name:choice.name,identity:choice.identity};
-      } else {
-        // Explicit choices can include datasets whose reader omitted source metadata.
-        const prior = state.datasetChoice;
-        const live = kernel.objects.find(object => object.name === prior?.name && object.identity === prior?.identity);
-        if (prior?.source !== sourcePath(source) || prior?.kernel !== kernel.id || !live) {
-          await resolveDataset(state, kernel, sourcePath(source));
-        }
-      }
-      const current = await inspectDatasets(manager.findWidget(study.notebook), sourcePath(source));
-      state.datasetCandidateSource=sourcePath(source);
-      state.datasetCandidates=current.objects.filter(object=>(current.matches||[]).includes(object.name)).map(object=>object.name);
-      const choice = state.datasetChoice;
-      if (choice && (current.id !== kernel.id || !current.objects.some(object => object.name === choice.name && object.identity === choice.identity))) {
-        state.datasetVariable = null; state.datasetChoice = null;
-        if(manual)throw new Error('The dataset or kernel changed during selection. Retry your request.');
-        await resolveDataset(state,current,sourcePath(source));
-      }
-      renderActiveContext();
-      return current;
-    };
-    let datasetSelection = Promise.resolve();
     inspectButton.addEventListener('click',()=>run(async()=>{
-      const study=selected();if(!study)return;
-      const operation=updateDataset(study,selectedFile(),true);
-      datasetSelection=operation.catch(()=>{});
-      await operation;
+      const study = selected();
+      if (!study) return;
+      const source = sourcePath(selectedFile());
+      const widget = manager.findWidget(study.notebook);
+      const kernel = await inspectDatasets(widget, source);
+      if (kernel.status !== 'idle' || !kernel.objects.length) throw new Error('No live datasets available. Connect an idle notebook kernel first.');
+      const choice = await chooseDataset(kernel.objects);
+      const current = await inspectDatasets(widget, source);
+      if (selected()?.folder !== study.folder || sourcePath(selectedFile()) !== source) {
+        throw new Error('Study or source changed during dataset selection. Choose the dataset again.');
+      }
+      if (current.id !== kernel.id || !current.objects.some(object => object.name === choice.name && object.identity === choice.identity)) {
+        throw new Error('The dataset or kernel changed during selection. Choose the dataset again.');
+      }
+      const state = activeGuides.forStudy(study.folder);
+      state.datasetVariable = choice.name;
+      state.datasetChoice = {source, kernel:kernel.id, name:choice.name, identity:choice.identity};
+      renderActiveContext();
     }));
     activateGuide.addEventListener('click',()=>run(async()=>{
       const study=selected(),guide=currentGuide();if(!study||!guide)return;
       const detail=await request('GET',undefined,guideEndpoint+'/'+guide.id+'?study='+encodeURIComponent(study.folder));
       if(selected()?.folder!==study.folder)return;
-      activeGuides.add(study.folder,detail);status.textContent='Guide active for this study chat. Edit its steps below if needed.';
+      activeGuides.add(study.folder,detail);status.textContent='Guide active in this study. Edit its steps below if needed.';
     }));
-    app.commands.addCommand('scpy-assistant:active-context',{label:'Read active SpectroChemPy study context',execute:async args=>{
-      const study=selected();if(!study||study.folder!==args.study)throw new Error('Select the study belonging to this chat before sending.');
-      const state=activeGuides.forStudy(study.folder);
-      const revision=navigation.revision;
-      for(const widget of app.shell.widgets('main')){
-        const context=manager.contextForWidget(widget);
-        if(context?.path.startsWith(study.folder+'/guides/')&&context.model.dirty)throw new Error('Save the adapted guide or discard its edits before sending.');
-      }
-      await datasetSelection;
-      const source=selectedFile();
-      await persistence.flush(study.folder);
-      const kernel=await updateDataset(study,source);
-      if(JSON.stringify(selectedFile())!==JSON.stringify(source))throw new Error('Selected source changed. Retry your message.');
-      if(selected()?.folder!==study.folder||revision!==navigation.revision)throw new Error('Study changed during context inspection. Retry your message.');
-      return {study:study.folder,notebook:study.notebook,guides:state.guides,selected_dataset:source,dataset_variable:state.datasetVariable,kernel};
-    }});
     const observedBrowsers=new WeakSet();
     const observeBrowser=browser=>{
       if(!browser?.node||observedBrowsers.has(browser))return;
@@ -639,9 +540,6 @@ export const assistantPlugin = {
       const item = selected(); if (item?.data) await app.commands.execute('filebrowser:go-to-path', {path: item.data});
       status.textContent = summary;
     }));
-    const chatEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/study-chat';
-    const visibleRight = () => [...app.shell.widgets('right')].find(widget => widget.isVisible);
-    const visibleChat = () => {const widget = visibleRight(); return widget?.hasClass('scpy-study-chat') ? widget : undefined;};
     const studyFor = widget => {
       const context = widget && manager.contextForWidget(widget);
       return context && inventory.find(item => context.path.startsWith(item.folder + '/'));
@@ -670,7 +568,6 @@ export const assistantPlugin = {
       body.node.appendChild(list);
       const restriction = studySaveRestriction(dirty);
       if (restriction) body.node.appendChild(element('p', '', restriction));
-      body.node.appendChild(element('p', '', 'Study conversations and their unsent drafts remain available when you reopen the study.'));
       const buttons = [Dialog.cancelButton(), Dialog.createButton({label:'Keep tabs open', actions:['keep']})];
       if (!restriction) buttons.push(Dialog.okButton({label:'Save and switch', actions:['save']}));
       const result = await showDialog({title:'Save before changing study?', body, buttons});
@@ -681,17 +578,10 @@ export const assistantPlugin = {
       select: (item, pending) => {
         if (!pending && studyFor(app.shell.currentWidget)?.folder === item.folder) lastStudyMain = app.shell.currentWidget;
         select.value = item.folder;
-        if (pending || status.textContent === `Opening the conversation for ${item.title}...`) status.textContent = `Selected study: ${item.title}.`;
-        for (const widget of app.shell.widgets('right')) {
-          if (!widget.hasClass('scpy-study-chat')) continue;
-          widget.node.inert = pending || studyFor(widget)?.folder !== item.folder;
-          widget.node.setAttribute('aria-busy', String(pending));
-        }
+        if (pending) status.textContent = `Selected study: ${item.title}.`;
         render();
       },
-      isChatVisible: () => !!visibleChat(),
-      sidebarState: () => visibleRight()?.id || null,
-      openNotebook: async (item, current, focus) => {
+      openNotebook: async (item, current) => {
         const widget = manager.openOrReveal(item.notebook, undefined, undefined, {activate:false});
         if (!widget) throw new Error('The study notebook could not be opened.');
         await widget.revealed;
@@ -699,26 +589,6 @@ export const assistantPlugin = {
         activeDocumentPath = item.notebook;
         lastStudyMain = widget;
         app.shell.activateById(widget.id);
-        if (focus === 'chat' && studyFor(visibleChat())?.folder === item.folder) app.shell.activateById(visibleChat().id);
-      },
-      openChat: async (item, current, {explicit, focus}) => {
-        status.textContent = `Opening the conversation for ${item.title}...`;
-        const result = await request('POST', {study:item.folder}, chatEndpoint);
-        if (!current()) return;
-        const widget = manager.openOrReveal(result.path, undefined, undefined, {activate:false});
-        if (!widget) throw new Error('The study chat could not be opened.');
-        widget.node.inert = true;
-        widget.addClass('scpy-study-chat');
-        if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
-        await widget.revealed;
-        if (!current() || (!explicit && app.shell.rightCollapsed)) return;
-        const main = app.shell.currentWidget;
-        visibleRightPanel = widget.id;
-        app.shell.activateById(widget.id);
-        widget.fit();
-        app.shell.fit();
-        if (focus === 'notebook' && main) app.shell.activateById(main.id);
-        status.textContent = result.created ? 'Study chat created. Check the selected agent before sending a message.' : 'Study chat reopened. Its history was kept.';
       },
       prepareSwitch: (item, current) => prepareStudyClose(item, {
         documents: () => otherStudyDocuments([...app.shell.widgets('main')], widget => manager.contextForWidget(widget), inventory, item),
@@ -730,41 +600,30 @@ export const assistantPlugin = {
           await widget.revealed;
         }
       }),
-      finishSwitch: (item, transition) => {
-        if (!transition.closeTabs) return;
-        for (const widget of [...app.shell.widgets('main'), ...app.shell.widgets('right')]) {
-          const context = manager.contextForWidget(widget);
-          const owner = studyFor(widget);
-          if (owner && owner.folder !== item.folder && context?.path.endsWith('.chat')) widget.parent = null;
-        }
-        visibleRightPanel = visibleRight()?.id || null;
-      },
-      rollback: async (previous, current, restore) => {
+      rollback: async (previous, current) => {
         if (!current()) return;
         if (lastStudyMain && !lastStudyMain.isDisposed && studyFor(lastStudyMain)?.folder === previous.folder) app.shell.activateById(lastStudyMain.id);
-        else await navigation.openNotebook(previous, current, 'notebook');
-        if (restore && current()) restore();
+        else await navigation.openNotebook(previous, current);
         status.textContent = 'Study change cancelled. Your tabs are still open.';
       },
-      failed: (error, sidebarUnchanged) => {
-        if (sidebarUnchanged && visibleChat()) app.shell.collapseRight();
+      failed: error => {
         status.textContent = error.message; status.dataset.error = 'true';
       }
     });
-    chat.addEventListener('click', () => {chatOptions.open = false; return run(async () => {
-      const item = selected();
-      if (item) await navigation.go(item, {notebook:true, chat:true, focus:'chat'});
-    });});
     copyContext.addEventListener('click', () => run(async () => {
       const item = selected(); if (!item) return;
-      const result = await request('GET', undefined, chatEndpoint + '?study=' + encodeURIComponent(item.folder));
+      await persistence.flush(item.folder);
+      const saved = await request('GET', undefined, contextEndpoint + '?study=' + encodeURIComponent(item.folder));
+      const context = JSON.stringify({study: item.folder, notebook: item.notebook, notes: item.notes,
+        language: item.language, guides: saved.guides, selected_source: saved.selected_dataset,
+        nmr_target: saved.nmr_target}, null, 2);
       try {
         if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(result.context);
-        status.textContent = 'Study context copied. Paste it into the study chat; nothing was sent automatically.';
+        await navigator.clipboard.writeText(context);
+        status.textContent = 'Study context copied.';
       } catch (_) {
         const body = new Widget({node:element('div')});
-        const text = document.createElement('textarea'); text.value = result.context; text.readOnly = true;
+        const text = document.createElement('textarea'); text.value = context; text.readOnly = true;
         text.style.cssText = 'width:600px;max-width:70vw;height:260px;'; body.node.appendChild(text);
         await showDialog({title:'Copy study context', body, buttons:[Dialog.okButton({label:'Close'})], focusNodeSelector:'textarea'});
       }
@@ -811,7 +670,7 @@ export const assistantPlugin = {
       try {
         if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
         await navigator.clipboard.writeText(guide.prompt);
-        status.textContent = guide.study_copy ? 'Request copied. It points to your adapted study guide.' : 'Request copied with the guide context. Paste it into your AI chat.';
+        status.textContent = guide.study_copy ? 'Request copied. It points to your adapted study guide.' : 'Request copied with the guide context. Paste it into your agent.';
       } catch (_) {
         const body = new Widget({node: element('div')});
         body.node.appendChild(element('p', '', 'Select the request and copy it manually.'));
@@ -835,26 +694,12 @@ export const assistantPlugin = {
       if (item && item.folder !== navigation.study) void navigation.go(item);
       else if (item) lastStudyMain = change.newValue;
     });
-    app.shell.layoutModified.connect(() => {
-      if (restoring) return;
-      const widget = visibleRight();
-      const id = widget?.id || null;
-      const oldRight = visibleRightPanel;
-      if (id === visibleRightPanel) return;
-      visibleRightPanel = id;
-      const item = widget?.hasClass('scpy-study-chat') && studyFor(widget);
-      if (item) void navigation.go(item, {notebook:true, chat:false, focus:'chat', restore:() => {
-        visibleRightPanel = oldRight;
-        if (oldRight) app.shell.activateById(oldRight); else app.shell.collapseRight();
-      }});
-      else navigation.cancelChat();
-    });
     restorer.add(panel, 'scpy-assistant:panel');
     app.shell.add(panel, 'left', {rank: 600});
     const command = 'scpy-assistant:show';
     app.commands.addCommand(command, {label: 'SpectroChemPy Assistant', execute: () => {app.shell.activateById(panel.id); return run(async () => {await load(); if (selected()) await navigation.go(selected());});}});
     palette.addItem({command, category: 'SpectroChemPy'});
-    for (const [id,label,button] of [['new-study','New SpectroChemPy study',create],['refresh','Refresh SpectroChemPy studies',refresh],['open-notebook','Open study notebook',open],['copy-context','Copy study context',copyContext],['setup-chat','Set up study chat',setupChat]]) {
+    for (const [id,label,button] of [['new-study','New SpectroChemPy study',create],['refresh','Refresh SpectroChemPy studies',refresh],['open-notebook','Open study notebook',open],['copy-context','Copy study context',copyContext]]) {
       const command = 'scpy-assistant:' + id;
       app.commands.addCommand(command, {label, isEnabled: () => !button.disabled, execute: () => button.click()});
       palette.addItem({command, category:'SpectroChemPy'});
@@ -867,29 +712,22 @@ export const assistantPlugin = {
       },
     });
     palette.addItem({command: homeCommand, category: 'SpectroChemPy'});
+    if (desktop) {
+      const externalAgents = 'scpy-assistant:external-agents';
+      app.commands.addCommand(externalAgents, {
+        label: 'External agents settings',
+        execute: () => {window.location.assign(settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/desktop/external-agents');},
+      });
+      palette.addItem({command: externalAgents, category: 'SpectroChemPy'});
+    }
     addAssistantResources(app, menu, homeCommand, () => nmr, rendermime);
     const applyDesktopSidebar = installSidebarMode(app, sections, menu, palette);
-    app.shell.currentChanged.connect(() => {void updateAI().then(render);});
     const initialization = app.restored.then(async () => {
       applyDesktopSidebar();
       await run(() => load());
       const restoredStudy = selected();
-      const restoredPath = app.shell.currentWidget && manager.contextForWidget(app.shell.currentWidget)?.path;
-      // Restore existing study chat documents into the right sidebar without
-      // disposing them. Each document keeps its own input model and draft.
-      for (const widget of [...app.shell.widgets('main'), ...app.shell.widgets('right')]) {
-        const context = manager.contextForWidget(widget);
-        const item = context && inventory.find(item => context.path.startsWith(item.folder + '/') && context.path.endsWith('.chat'));
-        if (item) {
-          widget.addClass('scpy-study-chat'); widget.fit();
-          if (![...app.shell.widgets('right')].includes(widget)) app.shell.add(widget, 'right', {rank:600});
-        }
-      }
-      visibleRightPanel = visibleRight()?.id || null;
       restoring = false;
-      if (restoredStudy) await navigation.go(restoredStudy, {notebook:!!restoredPath?.endsWith('.chat')});
-      const generalChat = [...app.shell.widgets('left')].find(widget => widget.id === 'JupyterlabChat:sidepanel');
-      if (generalChat?.isVisible) app.shell.activateById(panel.id);
+      if (restoredStudy) await navigation.go(restoredStudy);
     });
     app.commands.addCommand('scpy-assistant:ready', {label: 'Wait for Assistant study restoration', execute: () => initialization});
     render();

@@ -21,12 +21,11 @@ from scpy_installer.core import write_launchers
 from scpy_installer.launcher import workspace_environment
 
 
-@pytest.mark.parametrize("ai", [False, True])
-def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkeypatch, ai):
+def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkeypatch):
     from scpy_installer import core
 
     calls = []
-    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv", ai=ai, shortcut=False, emit=lambda _: None)
+    installer = Installer(tmp_path / "new", uv=tmp_path / "unused-uv", shortcut=False, emit=lambda _: None)
 
     def run(command, env, *, capture=False):
         calls.append([str(part) for part in command])
@@ -37,7 +36,7 @@ def test_initial_runtime_installation_never_builds_dependencies(tmp_path, monkey
     installer.run()
     runtime = next(command for command in calls if command[2:4] == ["pip", "install"])
     assert runtime[runtime.index("--only-binary") + 1] == ":all:"
-    assert ("jupyter-ai[jupyternaut,rtc]==3.2.0" in runtime) is ai
+    assert not any("jupyter-ai" in requirement for requirement in runtime)
     assert json.loads((installer.root / MARKER).read_text())["status"] == "ready"
 
 
@@ -233,31 +232,68 @@ def test_windows_batch_launcher_executes_from_metacharacter_root(tmp_path, name)
     assert (root / "launched.txt").read_text(encoding="utf-8") == "ok"
 
 
-def test_launch_retires_managed_local_model_default_with_backup(tmp_path, monkeypatch):
-    from scpy_installer import core
-    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
-    previous = '\"\"\"Installed launcher, executed with the workspace\'s private Python.\"\"\"\n' + '--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona\n'
-    (tmp_path/'start.py').write_text(previous)
-    monkeypatch.setattr(core, 'ensure_save_bridge', lambda root: None)
-    monkeypatch.setattr(core.subprocess, 'Popen', lambda *args, **kwargs: None)
-    core.launch(tmp_path)
-    assert (tmp_path/'start.py.before-local-model-removal').read_text() == previous
-    assert 'LocalStudyPersona' not in (tmp_path/'start.py').read_text()
+def test_managed_chat_settings_overlay_preserves_existing_jupyter_config(tmp_path, monkeypatch):
+
+    from scpy_installer.launcher import retire_managed_chat
+    from traitlets.config.loader import PyFileConfigLoader
+
+    marker = tmp_path / MARKER
+    settings = tmp_path / "custom-settings"
+    settings.mkdir()
+    original = settings / "page_config.json"
+    original.write_bytes(b'{"disabledExtensions":{"other-extension":true}}')
+    overlay = tmp_path / "process-settings"
+    env = {"JUPYTER_CONFIG_PATH": str(settings)}
+    marker.write_text('{"ai":false}')
+    retire_managed_chat(tmp_path, overlay, env)
+    assert not overlay.exists()
+
+    overlay.mkdir()
+    marker.write_text('{"ai":true}')
+    config = tmp_path / "config/jupyter"
+    config.mkdir(parents=True)
+    python_settings = config / "jupyter_server_config.py"
+    python_settings.write_text(
+        "c.ServerApp.jpserver_extensions = {'jupyterlab_chat': True, 'third_party': True}\n"
+        "c.ServerApp.port_retries = 4\n"
+    )
+    json_settings = config / "jupyter_server_config.json"
+    json_settings.write_text('{"ServerApp":{"port_retries":8}}')
+    saved = [file.read_bytes() for file in (python_settings, json_settings)]
+    wrapper = retire_managed_chat(tmp_path, overlay, env)
+    assert env["JUPYTER_CONFIG_PATH"].split(os.pathsep) == [str(overlay), str(settings)]
+    monkeypatch.delenv("SCPY_MANAGED_CHAT_RETIRED", raising=False)
+    server = PyFileConfigLoader(wrapper.name, path=str(wrapper.parent)).load_config().ServerApp
+    assert os.environ["SCPY_MANAGED_CHAT_RETIRED"] == "1"
+    monkeypatch.delenv("SCPY_MANAGED_CHAT_RETIRED")
+    assert server.port_retries == 8
+    assert not server.jpserver_extensions["jupyter_ai_jupyternaut"]
+    assert not server.jpserver_extensions["jupyterlab_chat"]
+    assert server.jpserver_extensions["third_party"]
+    assert [file.read_bytes() for file in (python_settings, json_settings)] == saved
+    page = json.loads((overlay / "labconfig/page_config.json").read_text())
+    assert page["disabledExtensions"]["jupyterlab-chat-extension"] is True
+    assert "other-extension" not in page["disabledExtensions"]
+    assert original.read_bytes() == b'{"disabledExtensions":{"other-extension":true}}'
 
 
-def test_local_model_retirement_preserves_custom_launcher_environment_and_options(tmp_path,monkeypatch):
+@pytest.mark.parametrize("backup_name", ["start.py.before-desktop", "start.py.before-chat-removal"])
+def test_cli_migrates_each_supported_launcher(tmp_path, monkeypatch, backup_name):
+    import hashlib
+
     from scpy_installer import core
-    (tmp_path/'logs').mkdir();(tmp_path/'workspace').mkdir()
-    previous='"""Installed launcher, executed with the workspace\'s private Python."""\nimport os\nos.environ["MY_SCIENCE_PROFILE"]="custom"\narguments=["--PersonaManager.default_persona_id=jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona", "--custom-option"]\n'
-    (tmp_path/'start.py').write_text(previous)
-    monkeypatch.setattr(core,'ensure_save_bridge',lambda root:None)
-    monkeypatch.setattr(core.subprocess,'Popen',lambda *args,**kwargs:None)
-    monkeypatch.delenv('MY_SCIENCE_PROFILE',raising=False)
-    core.launch(tmp_path)
-    changed=(tmp_path/'start.py').read_text()
-    assert changed==previous.replace('jupyter-ai-personas::scpy_installer_save_bridge::LocalStudyPersona','')
-    namespace={}
-    exec(compile(changed,str(tmp_path/'start.py'),'exec'),namespace)
-    assert os.environ['MY_SCIENCE_PROFILE']=='custom'
-    assert namespace['arguments']==['--PersonaManager.default_persona_id=','--custom-option']
-    assert (tmp_path/'start.py.before-local-model-removal').read_text()==previous
+
+    original = b"# known legacy launcher\n"
+    launcher = tmp_path / "start.py"
+    launcher.write_bytes(original)
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / "logs").mkdir()
+    monkeypatch.setitem(core.LEGACY_LAUNCHERS, hashlib.sha256(original).hexdigest(), backup_name)
+    monkeypatch.setattr(core, "ensure_save_bridge", lambda _root: None)
+
+    def start(args, **_kwargs):
+        assert Path(args[1]).read_bytes() == Path(core.__file__).with_name("launcher.py").read_bytes()
+        assert (tmp_path / backup_name).read_bytes() == original
+
+    monkeypatch.setattr(core.subprocess, "Popen", start)
+    core.launch(tmp_path, no_browser=True)

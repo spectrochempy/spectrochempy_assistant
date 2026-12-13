@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scpy_installer.active_context import ActiveContextService, study_for_manager
+from scpy_installer import assistant_service
+from scpy_installer.active_context import ActiveContextService
 from scpy_installer.assistant_service import StudyService
 from scpy_installer.guide_service import GuideService
 from scpy_installer.study_files import create_study_files
@@ -86,118 +87,12 @@ def test_mismatched_or_invalid_selection_is_rejected(context, change):
         service.assemble("studies/nmr", snapshot)
 
 
-def test_chat_path_is_scoped_to_its_study(tmp_path):
-    manager = SimpleNamespace(
-        root_dir=str(tmp_path), get_chat_dir=lambda: str(tmp_path / "studies/nmr")
-    )
-    assert study_for_manager(manager) == "studies/nmr"
-    manager.get_chat_dir = lambda: str(tmp_path / "other")
-    assert study_for_manager(manager) is None
 
 
-def test_auto_dispatch_does_not_mutate_chat_history(context, monkeypatch):
-    pytest.importorskip("jupyter_ai_persona_manager")
-    from jupyterlab_chat.models import Message
-    from jupyter_server.serverapp import ServerApp
-    from scpy_installer.mcp_persona_manager import PersonaManager
-
-    service, snapshot = context
-
-    async def from_browser(study, browser):
-        assert study == "studies/nmr" and browser == "originating-tab"
-        return service.assemble(study, snapshot)
-
-    monkeypatch.setattr(
-        ServerApp,
-        "instance",
-        lambda: SimpleNamespace(
-            web_app=SimpleNamespace(
-                settings={"scpy_active_context": SimpleNamespace(from_browser=from_browser)}
-            )
-        ),
-    )
-    received = []
-
-    async def on_message(message):
-        received.append(message)
-
-    persona = SimpleNamespace(on_message=on_message, send_message=lambda text: pytest.fail(text))
-    message = Message(
-        body="Transform this FID",
-        id="m",
-        time=0,
-        sender="user",
-        metadata={"web_client_id": "originating-tab"},
-    )
-    asyncio.run(PersonaManager._with_study_context(None, persona, message, "studies/nmr"))
-    assert message.body == "Transform this FID"
-    assert received[0].id == message.id
-    assert "nmr-fid1d" in received[0].body and "kernel-one" in received[0].body
 
 
-def test_real_mcp_registration_and_call_return_scoped_context(context, monkeypatch):
-    pytest.importorskip("fastmcp")
-    pytest.importorskip("jupyter_server_mcp")
-    from fastmcp import Client
-    from jupyter_server.serverapp import ServerApp
-    from jupyter_server_mcp.mcp_server import MCPServer
-    from scpy_installer.active_context import get_active_study_context
-
-    service, snapshot = context
-
-    async def from_browser(study, browser):
-        assert browser == "browser-one"
-        return service.assemble(study, snapshot)
-
-    manager = SimpleNamespace(
-        root_dir=str(service.guides.studies.workspace),
-        get_chat_dir=lambda: str(service.guides.studies.workspace / "studies/nmr"),
-        personas={
-            "agent": SimpleNamespace(
-                processing_message=SimpleNamespace(metadata={"web_client_id": "browser-one"})
-            )
-        },
-    )
-    settings = {
-        "scpy_active_context": SimpleNamespace(from_browser=from_browser),
-        "jupyter-ai": {"persona-managers": {"chat": manager}},
-    }
-    monkeypatch.setattr(
-        ServerApp, "instance", lambda: SimpleNamespace(web_app=SimpleNamespace(settings=settings))
-    )
-    monkeypatch.setattr(
-        "fastmcp.server.dependencies.get_http_headers",
-        lambda: {"x-jupyter-chat-id": "chat", "x-jupyterai-persona-id": "agent"},
-    )
-    server = MCPServer()
-    server.register_tool(get_active_study_context)
-
-    async def call():
-        async with Client(server.mcp) as client:
-            assert "get_active_study_context" in [tool.name for tool in await client.list_tools()]
-            response = await client.call_tool("get_active_study_context", {})
-            value = json.loads(response.content[0].text)
-            assert value["kernel"]["id"] == "kernel-one"
-            assert value["guides"][1]["id"] == "nmr-fid1d"
-
-    asyncio.run(call())
 
 
-def test_browser_context_has_bounded_read_timeout_and_stays_scoped(context, monkeypatch):
-    toolkit = pytest.importorskip("jupyterlab_commands_toolkit.tools")
-    service, snapshot = context
-
-    async def dispatch(data, timeout):
-        assert data == {"name": "scpy-assistant:active-context", "args": {"study": "studies/nmr"}}
-        assert timeout == 15
-        assert toolkit.target_client_id.get() == "origin-tab"
-        return {"success": True, "result": snapshot}
-
-    monkeypatch.setattr(toolkit, "emit_and_wait_for_result", dispatch)
-    before = toolkit.target_client_id.get()
-    result = asyncio.run(service.from_browser("studies/nmr", "origin-tab"))
-    assert result["dataset_variable"] == "fid"
-    assert toolkit.target_client_id.get() == before
 
 
 def saved_request(snapshot, revision=0, sequence=1, writer="11111111-1111-4111-8111-111111111111"):
@@ -285,3 +180,28 @@ def test_multiple_adaptations_keep_their_distinct_shared_guidance(context):
     assert result["shared_guidance"] == (service.guides.assets / "COMMON.md").read_text(encoding="utf-8")
     assert result["guides"][2]["adaptation"] is None
     assert result["guides"][2]["guide"] == bundled_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("absolute", [False, True])
+def test_saved_context_exposes_the_explicit_verified_nmr_target(context, monkeypatch, absolute):
+    service, snapshot = context
+    study = snapshot["study"]
+    selected = snapshot["selected_dataset"]["path"]
+    acquisition = service.guides.studies.workspace / selected
+    acquisition.touch()
+
+    def version(name):
+        assert name == "spectrochempy-nmr"
+        return "0.1.0"
+
+    monkeypatch.setattr(assistant_service.metadata, "version", version)
+    if absolute:
+        selected = str(acquisition)
+        snapshot["selected_dataset"]["path"] = selected
+    service.save_context(study, saved_request(snapshot))
+    assert service.describe_saved_context(study)["nmr_target"] is None
+    (acquisition.parent / "acqus").touch()
+    result = service.describe_saved_context(study)
+    assert result["nmr_target"] == {"path": selected, "acquisition": "fid"}
+    assert "nmr_target" not in service.read_saved(study)
+    assert "kernel" not in result

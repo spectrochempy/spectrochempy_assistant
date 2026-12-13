@@ -5,9 +5,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from scpy_installer.connectors import AGENTS
 from scpy_installer.core import Installer
-from scpy_installer.core import configure_existing
 from scpy_installer.core import launch
 from scpy_installer.core import read_installation
 from scpy_installer.core import uninstall
@@ -40,7 +38,6 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--install", metavar="FOLDER", type=Path)
     action.add_argument("--uninstall", metavar="FOLDER", type=Path)
-    action.add_argument("--configure-connectors", metavar="FOLDER", type=Path)
     action.add_argument("--install-plugins", metavar="FOLDER", type=Path)
     action.add_argument("--launch", metavar="FOLDER", type=Path)
     parser.add_argument("--no-browser", action="store_true")
@@ -56,24 +53,22 @@ def main():
     parser.add_argument("--restore-point", metavar="ID")
     action.add_argument("--list-extensions", metavar="FOLDER", type=Path)
     action.add_argument("--manage-extension", metavar="FOLDER", type=Path)
-    parser.add_argument("--kind", choices=("plugins", "connectors"))
+    parser.add_argument("--kind", choices=("plugins",))
     parser.add_argument("--component")
     parser.add_argument("--operation", choices=("update", "uninstall"))
     parser.add_argument("--replacement", metavar="WHEEL_OR_PROJECT")
     parser.add_argument("--plugins", nargs="+", choices=list(OFFICIAL))
     parser.add_argument("--external-plugin", action="append", default=[], metavar="PACKAGE_OR_PATH")
-    parser.add_argument("--connectors", nargs="+", choices=list(AGENTS))
     version_group = parser.add_mutually_exclusive_group()
     version_group.add_argument("--scp-version", metavar="VERSION")
     version_group.add_argument("--scp-source", type=Path, metavar="FOLDER")
     version_group.add_argument("--scp-github", metavar="REF", help="Download a branch, tag or commit from the official GitHub repository")
-    parser.add_argument("--with-ai", action="store_true", help="Install Jupyter AI and Jupyternaut")
     parser.add_argument("--no-shortcut", action="store_true", help="Do not create a Linux menu shortcut")
     parser.add_argument("--yes", action="store_true", help="Confirm uninstall (your data will be kept)")
     args = parser.parse_args()
     try:
         if args.install:
-            Installer(args.install, ai=args.with_ai, shortcut=not args.no_shortcut, connectors=args.connectors or (["codex"] if args.with_ai else []), scp_version=args.scp_version, scp_source=args.scp_source, scp_github=args.scp_github).run()
+            Installer(args.install, shortcut=not args.no_shortcut, scp_version=args.scp_version, scp_source=args.scp_source, scp_github=args.scp_github).run()
             return 0
         if args.launch:
             root, manifest = read_installation(args.launch)
@@ -114,9 +109,6 @@ def main():
             return 0
         if args.install_plugins:
             install_plugins(args.install_plugins, args.plugins or [], args.external_plugin)
-            return 0
-        if args.configure_connectors:
-            configure_existing(args.configure_connectors, args.connectors or ["codex"])
             return 0
         if args.uninstall:
             if not args.yes:

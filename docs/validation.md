@@ -11,7 +11,7 @@ The standalone repository adds local packaging, test and documentation checks.
 See VALIDATION.md in the repository root for the initial local qualification.
 Machine-specific historical receipts are retained outside the source tree.
 
-The latest local chat trial used Linux, JupyterLab 4.6.7, Jupyter Chat 0.25.3
+An earlier integrated-chat trial used Linux, JupyterLab 4.6.7, Jupyter Chat 0.25.3
 and persona-manager 0.2.3 in an isolated browser/server. Two offline test personas
 verified message routing, native model options, separate study histories and
 drafts, and remembered connector selection after browser reload and server
@@ -59,15 +59,14 @@ revision. Restore points are local software recovery, not data backup. Linked
 data remain writable. AI services and their account permissions are optional
 external dependencies. Colab is not configured by this prototype.
 
-Initial scientific environment installation and later installation of the AI
-interface require prebuilt wheels for runtime dependencies. The resolver can
+Initial scientific environment installation require prebuilt wheels for runtime dependencies. The resolver can
 select an older compatible transitive dependency when its newest release has no
 wheel for the target Python/platform, rather than trying to compile it locally.
 This also applies to the x64 application running on Apple Silicon via Rosetta.
 Explicit development-source builds remain separate. This policy does not yet
 cover all subsequent plugin installations and software updates.
 
-The runtime-wheels CI job resolves the base and AI profiles for all four release
+The runtime-wheels CI job resolves the scientific runtime profile for all four release
 targets without source builds. Reproduce a target check with
 `python scripts/check_profile_wheels.py --platform x86_64-apple-darwin --output build/runtime-wheels`.
 Use `--macos-version 12.0` or `--macos-version 27.0` to check wheel availability

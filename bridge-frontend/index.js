@@ -1,10 +1,7 @@
-import { preferredAIPlugin } from './preferred-ai';
 import { assistantPlugin } from './assistant-panel';
-import { showErrorMessage } from '@jupyterlab/apputils';
 import { ServerConnection } from '@jupyterlab/services';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { ILayoutRestorer } from '@jupyterlab/application';
-import { checkpointInputs, loadRestartInputs, pendingReceipt } from './restart-state';
 
 const plugin = {
   id: 'scpy-installer-save-bridge:plugin',
@@ -40,7 +37,6 @@ const plugin = {
         return response.json();
       },
     });
-    void loadRestartInputs(settings).catch(error => showErrorMessage('Restore unsent drafts',error));
     let socket;
     let job = null;
     let overlay = null;
@@ -108,7 +104,6 @@ const plugin = {
         acknowledged = false;
         freeze(value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
         await app.restored;
-        await checkpointInputs(settings);
         await tick();
         await Promise.all([...contexts().values()].map(context => context.ready));
         const documents = [...contexts()].map(([path, context]) => ({path, dirty: context.model.dirty, writable: context.contentsModel?.writable === true}));
@@ -129,14 +124,13 @@ const plugin = {
         freeze('Documents saved. JupyterLab is restarting; editing is temporarily paused.');
       } else if (value.type === 'detach') {
         if ([...contexts().values()].some(context => context.model.dirty)) throw new Error('Save your document changes before restarting.');
-        const inputs = await checkpointInputs(settings);
         await restorer.save(app.shell.saveLayout());
         const url = new URL(window.location.href); url.searchParams.delete('token');
         url.searchParams.delete('scpy-restart');
         const response = await ServerConnection.makeRequest(restartBase+'/checkpoint', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({ticket:value.id, browser:value.browser, previous:pendingReceipt(), record:{url:url.pathname+url.search+url.hash, inputs}})}, settings);
+          body:JSON.stringify({ticket:value.id, browser:value.browser, record:{url:url.pathname+url.search+url.hash, inputs:{}}})}, settings);
         const receipt = await response.json();
-        if (!response.ok) throw new Error(receipt.message || 'The unsent drafts could not be preserved.');
+        if (!response.ok) throw new Error(receipt.message || 'The restart location could not be saved.');
         committed = true;
         // A neutral page unloads the old Yjs documents. Keeping the Lab app alive
         // across the restart can merge stale RTC state into the new server.
@@ -157,4 +151,4 @@ const plugin = {
     connect();
   }
 };
-export default [plugin, preferredAIPlugin, assistantPlugin];
+export default [plugin, assistantPlugin];

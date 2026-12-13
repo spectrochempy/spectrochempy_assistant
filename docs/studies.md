@@ -34,7 +34,7 @@ Each study lives below `workspace/studies/<name>/`:
 | `data/` | Local data or a link to the external directory |
 | `results/` | Derived outputs |
 | `guides/` | Editable guide adaptations created on request |
-| `<name>.chat` | Conversation created on demand by **Study chat** |
+| `<name>.chat` | Archived conversation from earlier releases, when present |
 
 Selecting a study in the panel opens or activates its notebook. Other tabs and
 unsaved edits remain available. **Open notebook**, **Open study notes** and
@@ -45,44 +45,17 @@ The notebook stays concise while the study notes retain the detailed reasoning a
 history. Record important changes there; this is not an automatic transcript of
 all AI conversations. The starter is a scaffold, not an already completed analysis.
 
-## A conversation for each study
+## Share the study context
 
-Click **Study chat** to create or reopen the study's native Jupyter Chat
-document in the right sidebar, for example `studies/nmr2/nmr2.chat`. Its notebook
-is opened or revealed in the main area so you can read both at once. Each study
-starts with a distinct
-chat identity and an empty history. Reopening keeps its messages and connector
-session metadata; it never copies another study's conversation. Existing global
-chats remain available from the Jupyter Chat icon. At startup, a restored general
-chat sidebar is replaced by the Assistant panel on the left. Restored study chat
-documents move to the right sidebar beside the notebook; other panels and
-collapsed sidebars keep their state. The general chat can still be opened manually.
-Selecting an existing chat tab also selects its study
-in the Assistant panel without closing your other documents.
+Use **Copy study context** in the command palette or under **Change guide… →
+More…**. It copies links to the study notebook and notes, the study language,
+the saved source, and the active guides and steps. For a selected Bruker
+acquisition with the NMR plugin available, it also identifies the acquisition
+target. Copying sends nothing to an agent. In Desktop an external MCP client
+can request that study directly. See [the agent setup guide](guides-ai.md).
 
-The optional AI interface must be installed and JupyterLab restarted to enable
-this action. Choose an agent/model in the native chat before sending a message.
-Opening the document does not submit a message or execute a notebook.
-
-The **AI connector** selector remembers your last explicit connector choice for
-this workspace. New chats and browser reloads reuse it; a different choice in an
-already-open chat is kept. The first choice is still explicit. A missing connector
-is shown as unavailable, without choosing another provider. Selecting the empty
-option leaves this chat without a recipient and keeps the remembered default for
-future chats. Only the persona name and ID are saved, never account credentials.
-Model options and native agent-specific settings remain available under **Model
-and agent settings**. Availability is not authentication; use the configurator's
-connection flow to sign in, then send a message when ready. No message is sent by
-opening a chat or restoring the selection.
-
-**Copy study context** prepares instructions pointing to the selected study's
-notebook, notes and agent guidance, in the study's document language. Paste the
-context into your chat when needed; copying does not send anything to a model.
-It also works for another AI client when Jupyter Chat is unavailable. Attach or
-save documents explicitly when your agent needs their current contents.
-
-The experimental small local model has been withdrawn; use an installed AI
-connector for assistance.
+Conversations and draft records from earlier releases remain in their original
+locations. See [maintenance and recovery](management.md).
 
 ## Keep data outside the workspace
 
@@ -111,13 +84,6 @@ Existing study names and unsafe locations are refused. Software uninstall and
 software restore points preserve study files and external data; they do not
 replace a separate backup of your research.
 
-When a study conversation is visible, selecting another study or activating one
-of its documents also reveals that study's own conversation. Each chat keeps its
-history, draft and agent session; no message or context is copied between them.
-Selecting another study chat reveals its matching notebook. A collapsed chat
-sidebar or another sidebar panel stays untouched. While switching, chat inputs
-are temporarily paused so a delayed opening cannot send to the previous study.
-
 When you change study, tabs belonging to other studies are closed. General
 workspace documents and reference guides stay open. If a file has unsaved edits,
 review the list and choose **Save and switch**, **Keep tabs open**, or **Cancel**.
@@ -126,18 +92,11 @@ returns to the previous study. Saving must succeed before the edited tabs close.
 Modified data-folder files, read-only files and conflicting edited views of one
 file require manual resolution; you can keep their tabs open or cancel instead.
 
-Other studies' chat tabs disappear, while their conversations, agent identities
-and unsent drafts remain available when you reopen the study chat. Changing study
-does not send a message or delete study files.
-
-## Select data for the conversation
+## Select data for the study
 
 Click **Browse data** and select a file or acquisition folder in JupyterLab's
-file browser. This selection accompanies your next managed study-chat message.
-The panel does not add, run or save notebook cells. Ask the assistant to display
-or process the data; it should inspect the notebook, update an existing loading
-cell when appropriate, and reuse a suitable dataset already in the kernel.
-See [active guide and dataset context](guides-ai.md).
+file browser. The selection becomes part of the study's saved context. It does
+not add, run or save notebook cells. See [active guide and dataset context](guides-ai.md).
 
 A new study notebook contains only its title and `import spectrochempy as scp`.
 Reading cells are created for the selected source and actual format, rather than
@@ -147,13 +106,9 @@ external folder without a study link, the assistant can inspect the internal
 mapping and use an explicit accessible path. The notebook does not need JSON
 parsing boilerplate. Run its kernel from the study folder.
 
-**Change…** next to the dataset in **Active context & steps** overrides automatic
-selection with an object already loaded in the kernel. It does not load data.
-**Copy study context** is available in the command palette or under
-**Change guide… → More…** for other AI clients; managed
-study chats receive context automatically. Hover over the desktop controls for
-short explanations. Existing notebooks and their cells are never migrated or
-rewritten by this scaffold change.
+Use **Change…** next to the dataset in **Active context & steps** to choose an
+object already loaded in the kernel. Existing notebooks and their cells remain
+available under their original names.
 
 New-study data folders are prefilled from the installed environment's
 `scp.preferences.datadir`. Browse or enter another folder to override it, or

@@ -17,13 +17,13 @@ x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
 publication status, exact assets, source revision and platform checks. The
 extension and scientific guides remain experimental.
 
-The preview embeds JupyterLab and provides studies, native study chats,
+The beta 1 preview embedded JupyterLab and provided studies, native study chats,
 workspace/software settings, optional AI connectors, scientific plugins,
 preferences and software restore points. The existing Assistant extension
 provides data access and editable workflow guides. Opening a study does not
 execute its notebook or send an AI message.
 
-This release brings together:
+That preview brought together:
 
 - Redesigned Desktop Home and integrated workspace settings, with System,
   Light and Dark themes, recent studies and software/connector management.
@@ -32,7 +32,7 @@ This release brings together:
 - Import of published gallery notebooks into a new study. Outputs are cleared;
   required external data and scientific plugins must be supplied separately.
 - A compact study panel in JupyterLab: current study, data, collapsible guides
-  and study chat when configured; Home returns directly to Desktop welcome.
+  and notebook; Home returns directly to Desktop welcome.
   Jupyternaut is configurable independently of external agent connectors.
 - A compact JupyterLab sidebar enabled by default in Desktop, with native
   open-tab and running-session sections in the file browser. The full layout
@@ -76,12 +76,9 @@ replacement/rollback in the embedded client rather than inferring it from
 controller or UI smoke checks. Keep Home usable when a scientific environment
 is stopped or unavailable. See [management](management.md).
 
-For AI, distinguish installed connector, authenticated provider, selected
-agent/model and a successful message. Selection persistence already remembers
-the last explicitly chosen persona for later chats, without replacing an open
-chat's explicit choice or silently switching providers. Qualify real
-Codex/Claude/Mistral/OpenCode sessions separately from offline fixtures. The
-small local-model experiment remains withdrawn; no model download is planned.
+For external agents, qualify configured MCP access, per-study permissions and
+notebook operations with real clients separately from offline fixtures. Keep
+the scientific workflow usable without an agent.
 
 Acceptance: representative study and maintenance journeys succeed with recorded
 platforms and versions; cancelled or failed actions preserve user work and show

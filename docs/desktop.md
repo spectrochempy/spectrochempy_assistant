@@ -56,7 +56,7 @@ the application as root or disable Ubuntu's protections globally to launch it.
 
 - Home shows the selected workspace, installed versions and recent studies.
   **System**, **Light** and **Dark** apply to Home and Workspace settings.
-  Workspace settings includes Software, AI connectors, Preferences, Recovery
+  Workspace settings includes Software, External agents, Preferences, Recovery
   and Workspace. The existing Python services handle workspace changes.
 - An empty studies list offers a preview of a synthetic FTIR spectrum. Open
   the preview with or without a workspace. **Copy to my workspace** creates an
@@ -72,13 +72,13 @@ the application as root or disable Ubuntu's protections globally to launch it.
   window. Use **Back to Assistant** to return to Home or **Open in browser** to
   continue in your usual browser. These pages require an Internet connection.
 - Scientific channels are independent per component. Check versions is explicit;
-  Save and apply selected affects only checked components. Installed plugins and
-  AI connectors can also be updated or removed. Other PyPI plugins, local wheels
+  Save and apply selected affects only checked components. Installed plugins
+  can also be updated or removed. Other PyPI plugins, local wheels
   and project folders use the existing plugin installer.
 - Preferences use Save/Cancel and revision checks. Reading or cancelling never
   saves defaults, a failed save keeps the user's input visible, and no preference
-  edit restarts an existing kernel. AI sign-in opens the agent's own terminal;
-  Desktop does not collect credentials or submit test messages.
+  edit restarts an existing kernel. External MCP setup takes place in the
+  agent you use. Desktop does not collect provider credentials.
 - Workspace creation has its own new/empty-folder picker, scientific source options
   and progress display. Software removal confirms the affected workspace and
   safely stops Lab first; study documents and data remain in workspace/.
@@ -88,17 +88,15 @@ the application as root or disable Ubuntu's protections globally to launch it.
   French notebook/notes, an external measurements folder, an optional data link
   and creation without opening JupyterLab immediately. Select a study to launch through
   the private Python launcher and open its metadata-defined notebook. Data links,
-  notes, guides and native chat remain the existing extension's responsibility.
+  notes and guides remain the extension's responsibility.
 - Assistant → Home (`Alt+H`) retains the Lab view and its document/input models.
   Resume study (`Alt+S`) returns without reloading a live session, or restarts
   a workspace you explicitly stopped. After an orderly application
-  quit and relaunch, it reopens the last study and the original native chat files,
-  recovering unsent inputs through the authenticated restart receipt. It preserves
-  the visible right panel or a collapsed sidebar. Each workspace has
+  quit and relaunch, Resume study reopens the last study. Each workspace has
   one retained Lab view and reuses an existing unique local server.
 - Stop workspace and Quit offer Save and continue / I have saved - continue /
   Cancel. They reuse the existing protocol-7 browser checkpoint, detach and
-  guarded stop. Busy notebooks/replies or a failed handshake keep Desktop open.
+  guarded stop. Busy notebooks or a failed handshake keep Desktop open.
   Home remains available after stopping. Reopening requests the previous port
   so the retained handover page can reconnect to the new server generation.
   A software-management restart preserves the server's Desktop launch mode.
@@ -106,14 +104,11 @@ the application as root or disable Ubuntu's protections globally to launch it.
   that stopped server to confirm saving. An unreachable server with a retained
   runtime record remains ambiguous and keeps quitting blocked.
 
-The private Electron profile remembers workspace ports, study/chat paths and
-opaque recovery references. Chat history remains in its original `.chat` files;
-unsent input contents remain in the existing private server-side receipt store.
-No chat history, ACP session metadata or kernel objects are copied into Desktop's
-workspace JSON. Use the same profile when relaunching. A different `--profile`
-is a different client. Quit checkpoints before closing; a cancelled or failed
-checkpoint keeps the application open. Reopening does not execute notebook cells
-or submit a chat message. Kernels start afresh after a server stop.
+The private Electron profile remembers the workspace, its previous port and
+study paths. Existing conversation files and recovery records from earlier
+versions remain in the workspace. Use the same profile when relaunching.
+Quit checkpoints before closing. A cancelled or failed checkpoint keeps the
+application open. Kernels start afresh after a server stop.
 
 Opening a study does not execute its notebook or send an AI message. The desktop
 renderer has a small typed preload API; workspace paths come from a native
@@ -122,7 +117,7 @@ directory picker and study names are revalidated by the Python backend.
 ## Qualification still required
 
 This slice is not the completed acceptance in [the roadmap](roadmap.md).
-Independently qualify crash/power-loss recovery, dirty documents and chat drafts
+Independently qualify crash/power-loss recovery, dirty documents and historical drafts
 across multiple browser pages, actual package replacement/rollback,
 password-authenticated servers, missing environments and stale runtime records.
 The upstream Lab view expects the JupyterLab application to be exposed in the
@@ -147,12 +142,23 @@ manual updates retain the save/manual/cancel choice. Opting out changes only tha
 preference. Status and installed versions refresh after successful changes.
 Native Desktop packaging and installed-application Home/controller smoke now
 pass on Linux x64, Windows x64 and macOS ARM64. Signing, real-user downloaded-app
-security and complete embedded scientific/chat workflows on macOS/Windows remain
+security and complete embedded scientific workflows on macOS/Windows remain
 separate qualification.
 
 Use disposable studies for development trials. Source inspection and mocked
-backend tests alone do not establish native chat recovery, scientific workflow
+backend tests alone do not establish native notebook recovery, scientific workflow
 validation or compatibility on another OS.
+
+When an existing workspace used the former integrated chat profile, its next
+Assistant-managed server launch disables those chat extensions for that process.
+Installed packages, provider configuration, conversations and draft files stay
+in the workspace. Desktop keeps existing draft receipt references under
+`archivedRecoveries` in its workspace profile. Save your work and close a
+server from an earlier version before reopening the study in Desktop. To update
+a workspace that you usually open with its existing operating-system shortcut,
+open it once from the updated Desktop Home or with
+`spectrochempy-assistant --launch WORKSPACE`. This replaces the original generated
+launcher with a backed-up migration, which the shortcut then uses.
 
 ## Local validation
 
@@ -194,19 +200,16 @@ It edits that notebook and stops the fixture server. Set `SCPY_JLD_SOURCE`,
 Its screenshots/results remain local; they contain machine paths. Never point
 this trial at a personal study or workspace.
 
-`desktop/restart-smoke.cjs` uses two disposable studies named Desktop trial and
-Desktop second, an existing native chat file in the former and a **fresh** profile.
-It edits drafts, checks visible-chat/collapsed/Inspector sidebar restoration across
-application relaunches, and cycles the server through maintenance
-without replacing packages. It uses the same explicit environment variables
-above. The former Tk manager smoke has been retired with that interface.
+`desktop/restart-smoke.cjs` opens a disposable study called Desktop trial with
+a fresh profile. It edits and saves the notebook on Quit, resumes it on relaunch,
+and checks a guarded maintenance restart without package replacement. It checks
+that archived conversations and provider settings retain their original bytes.
+It uses the same developer environment variables as the other trials.
 
-`desktop/recovery-smoke.cjs` uses one disposable study named Receipt trial and a
-fresh profile. It checks Cancel/Continue for a missing legacy receipt, restores
-an unsent draft, explicitly clears that fixture draft before externally shutting
-Lab down, and verifies reopening and guarded Quit across three app processes.
-No notebook cells or model messages are submitted.
-
+`desktop/recovery-smoke.cjs` uses a disposable Receipt trial study and fresh
+profile. It checks Cancel/Continue for a missing legacy receipt, preserves a
+notebook edit across Quit and relaunch, and reopens the study after JupyterLab
+shuts down independently. Neither trial executes notebook cells.
 
 ## Integrated settings trial
 

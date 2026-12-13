@@ -17,7 +17,6 @@ def test_project_supports_studies_guides_and_external_data_without_installer(tmp
     workspace = initialize_project(tmp_path / "My project")
     service = StudyService(workspace)
     assert service.list()["studies"] == []
-    assert service.list()["agents"] == []
     assert not (workspace.parent / ".spectrochempy-workspace.json").exists()
     assert not (workspace.parent / "env").exists()
     assert (workspace / "skills/spectrochempy-notebooks/SKILL.md").is_file()
@@ -105,8 +104,8 @@ def test_independent_wheel_has_dependencies_cli_resources_and_no_configurator(tm
         metadata = archive.read(next(n for n in names if n.endswith("/METADATA"))).decode()
         assert "Requires-Dist: spectrochempy" in metadata
         assert "Requires-Dist: jupyterlab>=4.6,<4.7" in metadata
-        assert "Provides-Extra: ai" in metadata
-        assert "extra == 'ai'" in metadata
+        assert "Provides-Extra: ai" not in metadata
+        assert "jupyter-ai" not in metadata
         assert any(n.endswith("/entry_points.txt") for n in names)
         assert "scpy_installer_save_bridge/project_assets/AGENTS.md" in names
         assert "scpy_installer_save_bridge/project_assets/skills/spectrochempy-notebooks/SKILL.md" in names

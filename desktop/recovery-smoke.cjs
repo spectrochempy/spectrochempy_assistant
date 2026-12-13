@@ -9,16 +9,16 @@ const output=process.env.SCPY_DESKTOP_SMOKE_OUTPUT;
 if(!root||!profile||!output) throw Error('Use an explicit disposable fixture/profile/output.');
 if(fs.existsSync(profile)) throw Error('Choose a fresh profile.');
 const {_electron}=require(path.join(upstream,'node_modules/playwright'));
-const chat="[...(window.jupyterapp||window.jupyterlab).shell.widgets('right')].find(widget=>widget.hasClass('scpy-study-chat'))";
-const draft='Disposable recovered draft';
+const notebook="[...(window.jupyterapp||window.jupyterlab).shell.widgets('main')].find(widget=>widget.context?.path==='studies/receipt-trial/receipt-trial.ipynb')";
+const marker='Disposable notebook edit after a missing legacy receipt';
 let application;
 async function poll(fn,timeout=150000){const end=Date.now()+timeout;while(Date.now()<end){const value=await fn();if(value)return value;await new Promise(r=>setTimeout(r,200));}throw Error('Recovery trial timed out.');}
 async function inspect(source){return application.evaluate(({webContents},source)=>{
  const view=webContents.getAllWebContents().find(item=>{try{return new URL(item.getURL()).hostname==='127.0.0.1';}catch{return false;}});
- return view.executeJavaScript(source);
+ return view?.executeJavaScript(source).catch(()=>null);
 },source);}
 async function launch(){
- application=await _electron.launch({executablePath:path.join(upstream,'node_modules/electron/dist/electron'),args:['--no-sandbox',__dirname],env:{...process.env}});
+ application=await _electron.launch({executablePath:require(path.join(upstream,'node_modules/electron')),args:['--no-sandbox',__dirname],env:{...process.env}});
  const page=await application.firstWindow();
  await page.waitForFunction(()=>document.querySelector('button.study')&&!document.getElementById('create').disabled);
  await application.evaluate(({dialog})=>{global.fixtureWarnings=0;global.fixtureError=null;dialog.showMessageBox=async(_win,options)=>{if(options.title==='Previous draft recovery unavailable')global.fixtureWarnings++;return {response:0};};dialog.showErrorBox=(_title,message)=>{global.fixtureError=message;};});
@@ -28,10 +28,7 @@ async function open(page){
  await page.getByRole('button',{name:/Receipt trial/}).click();
  await poll(()=>page.locator('#create').isEnabled());
  assert.equal(await page.locator('#status').textContent(),'');
- await poll(()=>inspect("Boolean([...document.querySelectorAll('#scpy-assistant-panel button')].find(b=>b.textContent==='Open study chat'&&!b.disabled))"));
- await inspect("[...document.querySelectorAll('#scpy-assistant-panel button')].find(b=>b.textContent==='Open study chat').click()");
- await poll(()=>inspect(`Boolean((${chat})?.content?.model?.input)`));
- await inspect(`(${chat}).content.model.ready`);
+ await poll(()=>inspect(`Boolean((${notebook})?.content?.model?.cells)`));
  await poll(()=>inspect("fetch('/api/kernels').then(r=>r.json()).then(k=>k.every(i=>i.execution_state==='idle'&&i.last_activity))"));
 }
 async function quit(){
@@ -56,25 +53,20 @@ async function quit(){
  assert.equal(JSON.parse(fs.readFileSync(path.join(profile,'workspace.json'))).recoveries[root],missing);
  await application.evaluate(({dialog})=>{dialog.showMessageBox=async(_win,options)=>{if(options.title==='Previous draft recovery unavailable')global.fixtureWarnings++;return {response:0};};});
  await open(page);
- await inspect(`(${chat}).content.model.input.value=${JSON.stringify(draft)}`);
+ await inspect(`(${notebook}).content.model.cells.get(0).sharedModel.setSource(${JSON.stringify(marker)})`);
  await quit();
  page=await launch();await open(page);
- await poll(()=>inspect(`(${chat}).content.model.input.value===${JSON.stringify(draft)}`));
- const saved=JSON.parse(fs.readFileSync(path.join(profile,'workspace.json')));
- const receipt=path.join(root,'config/runtime/scpy-restart',saved.recoveries[root]+'.json');
- assert.deepEqual(JSON.parse(fs.readFileSync(receipt)).inputs,{});
- // The user explicitly shuts Lab down only after clearing this fixture draft.
- await inspect(`(${chat}).content.model.input.value=''`);
+ assert.equal(await inspect(`(${notebook}).content.model.cells.get(0).sharedModel.getSource()`),marker);
  await inspect("fetch('/api/shutdown',{method:'POST',credentials:'same-origin',headers:{'X-XSRFToken':decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('_xsrf=')).slice(6))}}).then(r=>{if(!r.ok)throw Error('Fixture shutdown failed');return true;})");
  await poll(()=>!fs.readdirSync(path.join(root,'config/runtime')).some(name=>/^jpserver-[0-9]+\.json$/.test(name)));
  await quit();
  page=await launch();await open(page);
  assert.equal(await application.evaluate(()=>global.fixtureWarnings),0);
- assert.equal(await inspect(`(${chat}).content.model.input.value`),'');
+ assert.equal(await inspect(`(${notebook}).content.model.cells.get(0).sharedModel.getSource()`),marker);
  await page.screenshot({path:path.join(output,'home-after-reopen.png')});
  await quit();
- fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({missingCancelPreservedReference:true,missingContinueArchivedReference:true,draftRestored:true,consumedReceiptRetainedWithoutDraft:true,externalShutdownThenReopenQuit:true,applicationProcesses:3,notebookExecutions:0,modelMessages:0},null,2));
- console.log('Missing recovery Cancel/Continue, consumed receipt, external shutdown and three-process Quit passed.');
+ fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({missingCancelPreservedReference:true,missingContinueArchivedReference:true,notebookEditPreserved:true,externalShutdownThenReopenQuit:true,applicationProcesses:3,notebookExecutions:0,modelMessages:0},null,2));
+ console.log('Missing recovery Cancel/Continue, notebook persistence, external shutdown and three-process Quit passed.');
 })().catch(error=>{console.error(error.stack);process.exitCode=1;}).finally(async()=>{
  if(application) await application.evaluate(({app})=>app.exit()).catch(()=>{});
 });

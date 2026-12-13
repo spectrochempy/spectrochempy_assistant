@@ -138,7 +138,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install .
-      - name: Resolve base and optional AI profiles without source builds
+      - name: Resolve the scientific runtime without source builds
         env:
           MACOS_VERSION: ${{ matrix.macos-version }}
         run: |
@@ -150,36 +150,6 @@ jobs:
         with:
           name: runtime-wheels-${{ matrix.platform }}-${{ matrix.macos-version || 'default' }}
           path: build/runtime-wheels
-          if-no-files-found: warn
-  ai-contracts:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Install the optional AI profile for MCP contract tests
-        run: |
-          python - <<'PYTHON'
-          import json
-          import subprocess
-          import sys
-          from pathlib import Path
-          profile = json.loads(Path("src/scpy_installer/assets/profile.json").read_text())
-          subprocess.check_call([sys.executable, "-m", "pip", "install", ".[test]", *profile["ai"]])
-          PYTHON
-      - name: Require native AI routing dependencies
-        run: python -c "import jupyter_ai_persona_manager, jupyter_server_mcp, jupyterlab_commands_toolkit"
-      - name: Native MCP discovery and browser routing contracts (no model calls)
-        run: python -m pytest tests/test_mcp_connection.py tests/test_mcp_routing.py tests/test_active_context.py -q --junitxml=build/ai-contracts.xml
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: assistant-ai-contracts
-          path: build/ai-contracts.xml
           if-no-files-found: warn
   frontend:
     needs: changes

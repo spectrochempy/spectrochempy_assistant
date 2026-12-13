@@ -123,7 +123,7 @@ for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${s
       if (stage === 'lookup') await new Promise(resolve=>{context.finishLookup=resolve;});
       return {studies:[{name:'first',title:'First'}]};
     },
-    openStudy:(_name,_settings,{requestedNavigation})=>{
+    openStudy:(_name,{requestedNavigation})=>{
       assert.equal(requestedNavigation,0);
       return new Promise(resolve=>{context.finishOpen=resolve;});
     },
@@ -187,7 +187,7 @@ test('agent study selectors distinguish a title from another study ID', async ()
     agentStudies:new Map(), sessions:new Map([['/selected',{}]]), unicodeTitle,
     metadataBackend:async (action,_root,args) => action === 'agent-studies' ? {studies} :
       {study_id:args[3], study:args[1], notebook:args[1]+'/study.ipynb'},
-    openStudy:async (_name, _settings, options) => {
+    openStudy:async (_name, options) => {
       assert.match(options.expectedStudy.study_id, /^uuid-/);
       return '';
     },

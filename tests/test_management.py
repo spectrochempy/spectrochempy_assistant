@@ -8,7 +8,6 @@ import pytest
 
 from scpy_installer import management
 from scpy_installer import startup
-from scpy_installer.connectors import install_connectors
 
 
 def test_plugin_update_constrains_other_packages_only(tmp_path):
@@ -47,33 +46,8 @@ def test_replacement_project_must_match_selected_distribution(tmp_path):
         management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "project"}, "update", str(tmp_path), None, None, {}, {})
 
 
-def test_adding_connector_does_not_downgrade_existing_updated_agent(tmp_path, monkeypatch):
-    directory = tmp_path / "connectors"
-    directory.mkdir()
-    (directory / "state.json").write_text(json.dumps({"kind": management.STATE_KIND, "agents": ["codex"], "status": "ready"}))
-    commands = []
-    monkeypatch.setattr("scpy_installer.connectors.install_node", lambda *args: directory / "node")
-    monkeypatch.setattr("scpy_installer.connectors.shutil.which", lambda *args, **kwargs: "private-agent")
-    monkeypatch.setattr("scpy_installer.connectors._connection_guide", lambda *args: None)
-    monkeypatch.setattr("scpy_installer.connectors.install_windows_commands", lambda *args: None)
-    install_connectors(tmp_path, ["claude"], Path("uv"), lambda command, env: commands.append([str(part) for part in command]), {}, lambda text: None)
-    assert len(commands) == 1
-    assert any("claude-agent-acp" in part for part in commands[0])
-    assert not any(part.startswith(("@openai/codex", "@agentclientprotocol/codex-acp")) for part in commands[0])
 
 
-def test_opencode_update_keeps_supported_major(tmp_path, monkeypatch):
-    directory = tmp_path / "connectors"
-    directory.mkdir()
-    state = {"kind": management.STATE_KIND, "agents": ["codex", "opencode"], "status": "ready"}
-    (directory / "state.json").write_text(json.dumps(state))
-    commands = []
-    runner = SimpleNamespace(run_command=lambda command, env: commands.append([str(part) for part in command]))
-    monkeypatch.setattr(management, "_connection_guide", lambda *args: None)
-    monkeypatch.setattr(management, "install_windows_commands", lambda *args: None)
-    management._manage_connector(tmp_path, "opencode", "update", Path("uv"), runner, {})
-    assert "opencode-ai@^1" in commands[0]
-    assert not any(part.startswith(("@openai/codex", "@agentclientprotocol/codex-acp")) for part in commands[0])
 
 
 def test_startup_reports_early_exit(tmp_path):

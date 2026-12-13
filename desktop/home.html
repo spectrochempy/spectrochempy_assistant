@@ -85,7 +85,7 @@
         <button id="choose-existing-workspace">Open existing workspace…</button>
         <p class="muted">Choose an installed workspace without changing its software.</p>
         <button id="copy-workspace">Create from current configuration…</button>
-        <p class="muted">Reinstall software and reuse preferences and AI settings. Studies, data files and sign-in credentials are not copied.</p>
+        <p class="muted">Reinstall software and reuse scientific preferences. Studies, data files and sign-in credentials are not copied.</p>
       </div>
       <div class="actions"><button id="cancel-workspace-choice">Cancel</button></div>
     </dialog>
@@ -125,7 +125,7 @@
       <p id="settings-root" class="muted"></p>
       <div class="settings-grid">
       <nav id="settings-nav" aria-label="Assistant settings">
-        <button data-panel="updates">Updates</button><button data-panel="software">Software</button><button data-panel="agents">AI connectors</button><button data-panel="preferences">Preferences</button><button data-panel="recovery">Recovery</button><button data-panel="workspace">Workspace</button>
+        <button data-panel="updates">Updates</button><button data-panel="software">Software</button><button data-panel="agents">External agents</button><button data-panel="preferences">Preferences</button><button data-panel="recovery">Recovery</button><button data-panel="workspace">Workspace</button>
       </nav>
       <div class="settings-content">
       <section id="panel-updates" class="settings-panel" hidden aria-labelledby="updates-title">
@@ -146,7 +146,7 @@
           <p id="workspace-update-root" class="muted"></p><p id="workspace-update-status" role="status"></p>
           <div id="workspace-update-list"></div>
           <button id="workspace-update-install">Install selected workspace updates…</button>
-          <p class="muted">Uses each installed component's Stable, RC or Latest channel. Pinned versions and local sources stay under Software. Other plugins and AI connectors retain their individual Update controls there or under AI connectors.</p>
+          <p class="muted">Uses each installed component's Stable, RC or Latest channel. Pinned versions and local sources stay under Software. Individual plugin updates remain available under Software.</p>
         </section>
       </section>
       <section id="panel-software" class="settings-panel" aria-labelledby="software-title">
@@ -164,10 +164,7 @@
         </details>
       </section>
       <section id="panel-agents" class="settings-panel" hidden aria-labelledby="agents-title">
-        <h2 id="agents-title">AI connectors</h2><p>Install a connector, sign in through its own terminal, then choose the agent in a study chat.</p>
-        <p class="muted">A local executable check does not verify account access. Opening settings or a chat sends no model request.</p><div id="agent-rows"></div>
-        <button id="install-connectors" data-ready="true" class="primary">Install selected connectors</button>
-        <h3>Connect from an external agent</h3>
+        <h2 id="agents-title">Connect from an external agent</h2>
         <p>Enable the local MCP connection and copy the configuration for your client. Add it to the client’s MCP settings once. From that client, ask to connect to Assistant and open a study.</p>
         <div class="actions">
           <label for="external-mcp-client">MCP client</label>
@@ -190,10 +187,6 @@
           <label><input id="external-mcp-execute" type="checkbox"> Execute cells using the notebook kernel</label>
           <p>Executing code can access files and services available to your kernel.</p>
         </fieldset>
-        <h3>Jupyternaut</h3><p>Use Jupyter AI directly, without an external agent connector. Choose a provider and model in its native settings; provider credentials may be required.</p>
-        <p id="jupyternaut-state" class="muted"></p>
-        <button id="install-ai-interface" data-ready="true">Install optional AI interface…</button>
-        <button id="configure-jupyternaut" data-ready="true">Configure Jupyternaut…</button>
       </section>
       <section id="panel-preferences" class="settings-panel" hidden aria-labelledby="preferences-title">
         <h2 id="preferences-title">SpectroChemPy preferences</h2><p class="muted">Defaults for new kernels. Existing studies retain their data paths and running kernels retain their current settings.</p>

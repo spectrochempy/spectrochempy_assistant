@@ -1,4 +1,4 @@
-"""Resolve shipped runtime profiles using wheels only for a target platform.
+"""Resolve the shipped runtime profile using wheels only for a target platform.
 
 This checks published dependency availability; it does not execute target wheels
 or qualify native application startup, Rosetta or scientific notebook results.
@@ -35,17 +35,17 @@ def main():
     target = args.platform + (f"-macos{args.macos_version}" if args.macos_version else "")
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="scp-profile-wheels-") as temporary:
-        for name, requirements in (("base", profile["base"]), ("ai", profile["base"] + profile["ai"])):
-            source = Path(temporary) / f"{name}.in"
-            source.write_text("\n".join(requirements) + "\n", encoding="utf-8")
-            destination = args.output / f"{target}-{name}.txt"
-            subprocess.run([
-                args.uv, "--no-config", "--no-cache", "pip", "compile", str(source),
-                *RUNTIME_INSTALL_OPTIONS, "--python-platform", args.platform,
-                "--python-version", profile["python"], "--output-file", str(destination),
-                "--quiet",
-            ], check=True, env=env)
-            print(f"Wheel-only resolution OK: {target}, Python {profile['python']}, {name}")
+        name, requirements = "base", profile["base"]
+        source = Path(temporary) / f"{name}.in"
+        source.write_text("\n".join(requirements) + "\n", encoding="utf-8")
+        destination = args.output / f"{target}-{name}.txt"
+        subprocess.run([
+            args.uv, "--no-config", "--no-cache", "pip", "compile", str(source),
+            *RUNTIME_INSTALL_OPTIONS, "--python-platform", args.platform,
+            "--python-version", profile["python"], "--output-file", str(destination),
+            "--quiet",
+        ], check=True, env=env)
+        print(f"Wheel-only resolution OK: {target}, Python {profile['python']}, {name}")
 
 
 if __name__ == "__main__":

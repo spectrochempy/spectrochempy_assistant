@@ -45,7 +45,6 @@ def main():
     packages = {}
     for name in (
         "spectrochempy", "jupyterlab", "ipykernel", "nbclient", "nbformat",
-        "jupyter-ai", "jupyter-ai-jupyternaut", "jupyter-server-mcp",
     ):
         with suppress(PackageNotFoundError):
             packages[name] = version(name)
