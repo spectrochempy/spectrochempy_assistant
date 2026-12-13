@@ -343,3 +343,15 @@ def test_legacy_chat_server_requires_safe_restart_before_attachment(workspace, m
         "desktop": True, "integrated_chat_retired": True,
     })
     assert desktop_backend.open_study(workspace)["port"] == 9123
+
+
+def test_agent_workspace_diagnostics_keep_plugin_locations_private(workspace, monkeypatch):
+    monkeypatch.setattr(desktop_backend, "inspect_extensions", lambda *args, **kwargs: {
+        "packages": [{"name": "JupyterLab", "version": "4.5.0"},
+                     {"name": "SpectroChemPy", "version": "1.5.0rc2"}],
+        "plugins": [{"id": "scientific-plugin", "name": "scientific", "version": "1.0", "path": "/private/source"}],
+    })
+    result = desktop_backend.agent_workspace_diagnostics(workspace)
+    assert result["versions"] == {"jupyterlab": "4.5.0", "spectrochempy": "1.5.0rc2"}
+    assert result["incompatibilities"] == [{"package": "jupyterlab", "required": ">=4.6,<5", "installed": "4.5.0"}]
+    assert result["plugins"] == [{"id": "scientific-plugin", "name": "scientific", "version": "1.0"}]

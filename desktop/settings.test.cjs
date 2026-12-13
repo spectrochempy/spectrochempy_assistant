@@ -63,3 +63,25 @@ test('running workspace forwards the explicit manual save choice',async()=>{
    settingsBackend:async(root,action,values,saveMode)=>{assert.equal(saveMode,'manual');return {message:'complete'};}});
  assert.equal((await vm.runInContext('settingsAction("scientific", {selections:{spectrochempy:{channel:"stable"}}})',context)).message,'complete');
 });
+
+test('external settings navigation preserves loaded fields and acknowledges entry', async () => {
+  const renderer = fs.readFileSync(path.join(__dirname, 'settings.js'), 'utf8');
+  let loads = 0, preferences = 0, shown = 0, blocked = false;
+  const context = vm.createContext({
+    window:{}, overview:{root:'/selected'}, currentPanel:'software', selectedWorkspace:true,
+    document:{querySelectorAll:()=>[]},
+    perform:async (_label, operation) => {if (!blocked) await operation();},
+    loadOverview:async()=>{loads++;}, loadPreferences:async()=>{preferences++;},
+    refreshAgentConnection:async()=>{}, screen:()=>{shown++;},
+  });
+  vm.runInContext(renderer.slice(renderer.indexOf('  function showPanel('),renderer.indexOf('  const actionButton')),context);
+  vm.runInContext(renderer.slice(renderer.indexOf('  window.openWorkspaceSettings ='),renderer.indexOf('  async function loadTemplate')),context);
+  context.preferenceRoot = '/previous';
+  assert.equal(await context.window.openWorkspaceSettings('preferences','/selected'),true);
+  assert.equal(loads,0);
+  assert.equal(preferences,1);
+  assert.equal(shown,1);
+  blocked = true;
+  assert.equal(await context.window.openWorkspaceSettings('preferences','/selected'),false);
+  assert.equal(shown,1);
+});

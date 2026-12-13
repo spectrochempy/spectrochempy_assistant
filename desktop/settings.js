@@ -44,14 +44,14 @@
     }
     updateControls();
   }
-  function showPanel(name) {
+  function showPanel(name, load = operation => perform('Reading preferences…', operation)) {
     currentPanel = name;
     for (const panel of document.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== 'panel-' + name;
     for (const button of document.querySelectorAll('#settings-nav button')) {
       if (button.dataset.panel === name) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
     }
     if (name === 'preferences' && preferenceRoot !== overview?.root) {
-      return perform('Reading preferences…', loadPreferences);
+      return load(loadPreferences);
     }
     if (name === 'updates') void window.refreshUpdates?.();
   }
@@ -135,13 +135,23 @@
   async function change(action,values) {
     return perform('Preparing workspace changes…',()=>applyChange(action,values));
   }
-  window.openWorkspaceSettings = panel => perform('Reading workspace settings…',async()=>{
-    if (selectedWorkspace) await loadOverview();
-    else $('settings-root').textContent = 'No workspace selected';
-    window.suspendHomeDialog?.();
-    void refreshAgentConnection().catch(() => {});
-    screen(true);showPanel(['agents','updates'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel);return '';
-  });
+  window.openWorkspaceSettings = async (panel, workspace, deadline = Infinity) => {
+    let opened = false;
+    await perform('Reading workspace settings…',async()=>{
+      if (selectedWorkspace && (!workspace || overview?.root !== workspace)) await loadOverview();
+      else if (!selectedWorkspace) $('settings-root').textContent = 'No workspace selected';
+      if (Date.now() >= deadline || (workspace && overview?.root !== workspace)) return '';
+      await showPanel(['agents','updates','software','preferences'].includes(panel) ? panel : currentPanel==='preferences'?'software':currentPanel,
+        operation => operation());
+      if (Date.now() >= deadline) return '';
+      window.suspendHomeDialog?.();
+      void refreshAgentConnection().catch(() => {});
+      screen(true);
+      opened = true;
+      return '';
+    });
+    return opened;
+  };
   async function loadTemplate() {
     template = undefined;
     $('template-error').textContent = '';
