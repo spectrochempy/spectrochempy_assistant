@@ -19,13 +19,15 @@ export function trialGraph({datasets,trials = []}) {
   }
   for (const node of nodes) {
     const {trial} = node;
+    const variables = new Set(node.outputs.map(key => datasets[key].variable));
     for (const [key,hash] of Object.entries(trial.inputs)) {
       if (!matches(key,hash)) { incomplete = true; continue; }
       const parent = trial.parent_trials?.[key];
       const restored = Object.entries(trial.restored_inputs || {})
         .filter(([,inputs]) => inputs[key] === hash).map(([name]) => name);
       let from = producers.get(key);
-      if (from === null || from?.number >= node.number ||
+      if (restored.some(name => !variables.has(name)) ||
+          from === null || from?.number >= node.number ||
           (parent && (parent !== from?.trial.id || !restored.length)) ||
           (from && restored.length && !parent)) {
         incomplete = true;

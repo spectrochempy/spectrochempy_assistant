@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {validProject} from '../study-project.js';
 import {trialGraph,layoutGraph} from '../trial-graph.js';
 
 function study() {
   const datasets = Object.fromEntries(['D','a/C','a/St','b/St','result']
-    .map(key => [key,{fingerprint:key.split('/').pop()}]));
+    .map(key => [key,{variable:key.split('/').pop(),fingerprint:key.split('/').pop()}]));
   const trials = [
     {id:'a',label:'Three',inputs:{D:'D'},outputs:{'a/C':'C','a/St':'St'},restored_inputs:{C:{D:'D'},St:{D:'D'}}},
     {id:'b',label:'Four',inputs:{D:'D'},outputs:{'b/St':'St'}},
@@ -51,4 +52,26 @@ test('standalone trials, empty projects and duplicate ids',()=>{
   index.trials[1].id='a';
   assert.deepEqual(trialGraph(index),{nodes:[],edges:[],incomplete:true});
   assert.deepEqual(trialGraph({datasets:{}}),{nodes:[],edges:[],incomplete:false});
+});
+
+test('a confirmed link must name a fingerprint-matched output of this trial',()=>{
+  const entry = variable => ({variable,shape:[3],units:'',saved:'today',fingerprint:variable});
+  const trial = {id:'a'.repeat(32),label:'Fit',saved:'today',parameters:'',observation:'',
+    path:'results/project.pscp',sha256:'hash',spectrochempy:'1.5',inputs:{v001_X:'X'},
+    outputs:{v002_Y:'Y'},restored_inputs:{Y:{v001_X:'X'}}};
+  const index = {path:trial.path,sha256:trial.sha256,trials:[trial],
+    datasets:{v001_X:entry('X'),v002_Y:entry('Y'),v003_Z:entry('Z')}};
+  assert.ok(validProject(index));
+  assert.deepEqual(trialGraph(index).edges[0].restored,['Y']);
+  for (const name of ['Z','missing']) {
+    trial.restored_inputs = {[name]:{v001_X:'X'}};
+    assert.equal(validProject(index),false);
+    assert.ok(trialGraph(index).incomplete);
+    assert.deepEqual(trialGraph(index).edges,[]);
+  }
+  trial.restored_inputs = {Y:{v001_X:'X'}};
+  trial.outputs.v002_Y = 'other';
+  assert.equal(validProject(index),false);
+  assert.ok(trialGraph(index).incomplete);
+  assert.deepEqual(trialGraph(index).edges,[]);
 });

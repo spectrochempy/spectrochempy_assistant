@@ -45,8 +45,11 @@ export function validProject(index) {
       Object.values(trial.cell_paths).every(path => Array.isArray(path) && path.length > 0 && path.every(validCell)))) &&
     record(trial.inputs) && record(trial.outputs) &&
     (trial.restored_inputs == null || (record(trial.restored_inputs) &&
-      Object.values(trial.restored_inputs).every(inputs => record(inputs) &&
-        Object.entries(inputs).every(([key,hash]) => typeof hash === 'string' && trial.inputs[key] === hash)))) &&
+      Object.entries(trial.restored_inputs).every(([name,inputs]) => record(inputs) &&
+        Object.entries(trial.outputs).some(([key,hash]) => Object.hasOwn(datasets,key) &&
+          datasets[key].variable === name && datasets[key].fingerprint === hash) &&
+        Object.entries(inputs).every(([key,hash]) => typeof hash === 'string' && trial.inputs[key] === hash &&
+          Object.hasOwn(datasets,key) && datasets[key].fingerprint === hash)))) &&
     (trial.parent_trials == null || (record(trial.parent_trials) &&
       Object.values(trial.parent_trials).every(id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)))) &&
     (trial.workflow == null || strings(trial.workflow, ['id','title','step'])));
