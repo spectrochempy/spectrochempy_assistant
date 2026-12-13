@@ -22,9 +22,18 @@ test('release selection separates drafts and prereleases and never downgrades lo
  assert.ok(compareVersions('1.0.0','1.0.0-rc.9')>0);
 });
 test('native targets never fall back to another architecture or an arbitrary asset',()=>{
- for(const [platform,arch,suffix] of [['linux','x64','linux_amd64.deb'],['win32','x64','win_x64.exe'],['darwin','x64','mac_x64.dmg'],['darwin','arm64','mac_arm64.dmg']]) assert.equal(installerSuffix(platform,arch),suffix);
+ for(const [platform,arch,suffix] of [['linux','x64','linux_amd64.deb'],['linux','arm64','linux_arm64.deb'],['win32','arm64','win_arm64.exe'],['win32','x64','win_x64.exe'],['darwin','x64','mac_x64.dmg'],['darwin','arm64','mac_arm64.dmg']]) assert.equal(installerSuffix(platform,arch),suffix);
  assert.equal(chooseRelease([release()],'0.1.0','darwin','arm64',true).asset,null);
  assert.equal(chooseRelease([release()],'0.1.0','linux','arm64',true).asset,null);
+});
+test('RPM updates require the correct format and architecture',()=>{
+ const candidate=release();
+ const rpm={...candidate.assets[0],id:3,name:'spectrochempy_assistant_0.2.0_linux_x86_64.rpm'};
+ assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,false,true).asset,null);
+ candidate.assets.push(rpm);
+ assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false,false,true).asset,rpm);
+ assert.equal(chooseRelease([candidate],'0.1.0','linux','x64',false).asset.id,1);
+ assert.equal(installerSuffix('linux','arm64',false,true),undefined);
 });
 async function fixture(t,{badChecksum=false,missingChecksum=false,transportError=false,appImage=false,corruptBytes=false}={}) {
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'scpy-update-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));

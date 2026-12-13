@@ -35,7 +35,8 @@ def builds(tmp_path, collector):
             build.update(signed=True, publisher_signed=False, notarized=False,
                          macos_signing={"mode": "ad-hoc", "verified": True, "native_files": 5})
         (folder / "desktop-artifacts/desktop-build.json").write_text(json.dumps(build))
-        smoke = {**collector.SMOKE_EXPECTED, "appImage": suffix.endswith(".AppImage"), "platform": platform}
+        smoke = {**collector.SMOKE_EXPECTED, "linuxPackage": Path(suffix).suffix[1:],
+                 "arch": "arm64" if "arm64" in architectures else "x64", "platform": platform}
         (folder / "desktop-results/result.json").write_text(json.dumps(smoke))
         installer = folder / "desktop-artifacts" / f"spectrochempy_assistant_0.1.0-alpha.2_{suffix}"
         installer.write_bytes(artifact.encode())
@@ -44,15 +45,15 @@ def builds(tmp_path, collector):
     return source
 
 
-def test_collects_five_checked_installers_with_assistant_tag(tmp_path, builds, collector):
+def test_collects_eight_checked_installers_with_assistant_tag(tmp_path, builds, collector):
     output = tmp_path / "release"
     collector.collect(builds, output, "a" * 40)
     manifest = json.loads((output / "build-manifest.json").read_text())
     assert manifest["tag"] == "spectrochempy_assistant-v0.1.0-alpha.2"
-    assert len(manifest["assets"]) == 5
+    assert len(manifest["assets"]) == 8
     for record in manifest["assets"]:
         assert collector.file_record(output / record["name"]) == {key: record[key] for key in ("name", "sha256", "size")}
-    assert len((output / "SHA256SUMS").read_text().splitlines()) == 6
+    assert len((output / "SHA256SUMS").read_text().splitlines()) == 9
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ def test_release_rejects_different_wheel_source(tmp_path, builds, collector, rel
     assert not output.exists()
 
 
-@pytest.mark.parametrize("failure", ["source", "smoke", "format", "digest", "missing_target"])
+@pytest.mark.parametrize("failure", ["source", "smoke", "arch", "format", "digest", "missing_target"])
 def test_rejects_unqualified_collection_without_creating_output(tmp_path, builds, collector, failure):
     folder = builds / "desktop-preview-Linux-X64"
     if failure == "source":
@@ -109,6 +110,9 @@ def test_rejects_unqualified_collection_without_creating_output(tmp_path, builds
         record = json.loads(path.read_text())
         record["fixtureStudyCreated"] = False
         path.write_text(json.dumps(record))
+    elif failure == "arch":
+        path = builds / "desktop-preview-Windows-ARM64/desktop-results/result.json"
+        path.write_text((builds / "desktop-preview-Windows-X64/desktop-results/result.json").read_text())
     elif failure == "format":
         path = builds / "desktop-preview-Linux-X64-AppImage/desktop-results/result.json"
         path.write_text((folder / "desktop-results/result.json").read_text())

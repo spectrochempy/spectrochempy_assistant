@@ -45,7 +45,7 @@ def build_controller(work):
     return controller
 
 
-def build(upstream, work, output, directory=False, *, appimage=False):
+def build(upstream, work, output, directory=False, *, appimage=False, rpm=False):
     upstream, work, output = (p.expanduser().resolve() for p in (upstream, work, output))
     revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
     if revision != REVISION or subprocess.check_output(
@@ -83,6 +83,9 @@ def build(upstream, work, output, directory=False, *, appimage=False):
     shutil.copy2(upstream / "LICENSE", upstream_stage / "LICENSE")
     shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
     metadata = json.loads((ROOT / "desktop/package.json").read_text(encoding="utf-8"))
+    linux_format = "AppImage" if appimage else "rpm" if rpm else "deb"
+    if sys.platform == "linux":
+        metadata["linuxPackage"] = linux_format
     metadata["dependencies"] = json.loads((upstream / "package.json").read_text(encoding="utf-8"))["dependencies"]
     write_json(stage / "package.json", metadata)
     shutil.copy2(upstream / "yarn.lock", stage / "yarn.lock")
@@ -121,11 +124,13 @@ def build(upstream, work, output, directory=False, *, appimage=False):
         "directories": {"output": str(output), "buildResources": str(icons)},
         "files": ["**/*", "!yarn.lock"],
         "extraResources": [{"from": str(controller), "to": "controller"}],
-        "linux": {"target": ["AppImage" if appimage else "deb"], "category": "Science", "syncDesktopName": True,
+        "linux": {"target": [linux_format], "category": "Science", "syncDesktopName": True,
                   "icon": str(linux_icons),
                   "maintainer": "SpectroChemPy developers", "desktop": {"entry": {"StartupWMClass": "spectrochempy-assistant-desktop"}}},
         # Append ALSA without replacing electron-builder's default dependencies.
         "deb": {"fpm": ["--depends", "libasound2t64 | libasound2"]},
+        "rpm": {"artifactName": "spectrochempy_assistant_${version}_linux_x86_64.rpm",
+                "fpm": ["--depends", "alsa-lib"]},
         # Override electron-builder's legacy AppImage --no-sandbox default.
         "appImage": {"executableArgs": [], "artifactName": "spectrochempy_assistant_${version}_linux_x64.AppImage"},
         "win": {"target": ["nsis"], "icon": str(icons / "icon.ico")},
@@ -151,7 +156,7 @@ def build(upstream, work, output, directory=False, *, appimage=False):
             raise RuntimeError("Expected exactly one native Desktop .app to verify.")
         macos_signing = verify_bundle(bundles[0])
     for path in output.iterdir():
-        if path.suffix.lower() in {".appimage", ".deb", ".exe", ".dmg"} and path.is_file():
+        if path.suffix.lower() in {".rpm", ".appimage", ".deb", ".exe", ".dmg"} and path.is_file():
             with path.open("rb") as handle:
                 digest = hashlib.file_digest(handle, "sha256").hexdigest()
             path.with_suffix(path.suffix + ".sha256").write_text(f"{digest}  {path.name}\n")
@@ -171,11 +176,13 @@ def main():
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dir", action="store_true", help="Build an unpacked application only")
-    parser.add_argument("--appimage", action="store_true", help="Build a portable Linux x64 image")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument("--rpm", action="store_true", help="Build a Linux x64 RPM")
+    formats.add_argument("--appimage", action="store_true", help="Build a portable Linux x64 image")
     args = parser.parse_args()
-    if args.appimage and (args.dir or sys.platform != "linux" or platform.machine() != "x86_64"):
-        parser.error("--appimage requires a packaged Linux x64 build")
-    build(args.upstream, args.work_dir, args.output, args.dir, appimage=args.appimage)
+    if (args.appimage or args.rpm) and (args.dir or sys.platform != "linux" or platform.machine() != "x86_64"):
+        parser.error("--appimage and --rpm require a packaged Linux x64 build")
+    build(args.upstream, args.work_dir, args.output, args.dir, appimage=args.appimage, rpm=args.rpm)
 
 
 if __name__ == "__main__":

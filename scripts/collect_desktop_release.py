@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     "desktop-preview-Linux-X64": ("linux_amd64.deb", "linux", {"x86_64"}),
     "desktop-preview-Linux-X64-AppImage": ("linux_x64.AppImage", "linux", {"x86_64"}),
+    "desktop-preview-Linux-X64-RPM": ("linux_x86_64.rpm", "linux", {"x86_64"}),
+    "desktop-preview-Linux-ARM64": ("linux_arm64.deb", "linux", {"arm64", "aarch64"}),
+    "desktop-preview-Windows-ARM64": ("win_arm64.exe", "win32", {"arm64", "aarch64"}),
     "desktop-preview-Windows-X64": ("win_x64.exe", "win32", {"amd64", "x86_64"}),
     "desktop-preview-macOS-ARM64": ("mac_arm64.dmg", "darwin", {"arm64"}),
     "desktop-preview-macOS-X64": ("mac_x64.dmg", "darwin", {"x86_64"}),
@@ -80,7 +83,10 @@ def collect(input_dir, output, source_sha, *, include_lab_wheel=False):
             provenance = toolchain
         if toolchain != provenance:
             raise ValueError(f"{artifact}: Desktop build toolchain differs between targets")
-        if smoke.get("appImage") is not suffix.endswith(".AppImage"):
+        expected_arch = "arm64" if "arm64" in architectures else "x64"
+        if smoke.get("arch") != expected_arch:
+            raise ValueError(f"{artifact}: unexpected Electron architecture")
+        if platform == "linux" and smoke.get("linuxPackage") != Path(suffix).suffix[1:]:
             raise ValueError(f"{artifact}: unexpected application format in smoke test")
         if smoke["platform"] != platform or any(
             smoke[key] != value for key, value in SMOKE_EXPECTED.items()

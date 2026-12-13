@@ -26,11 +26,12 @@ function compareVersions(left, right) {
   for (let i=0;i<a.length;i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
   return 0;
 }
-function installerSuffix(platform, arch, appImage=false) {
+function installerSuffix(platform, arch, appImage=false, rpm=false) {
+  if (rpm) return platform === 'linux' && arch === 'x64' && !appImage ? 'linux_x86_64.rpm' : undefined;
   if (appImage) return platform === 'linux' && arch === 'x64' ? 'linux_x64.AppImage' : undefined;
-  return { 'linux:x64':'linux_amd64.deb', 'win32:x64':'win_x64.exe', 'darwin:x64':'mac_x64.dmg', 'darwin:arm64':'mac_arm64.dmg' }[`${platform}:${arch}`];
+  return { 'linux:x64':'linux_amd64.deb', 'linux:arm64':'linux_arm64.deb', 'win32:arm64':'win_arm64.exe', 'win32:x64':'win_x64.exe', 'darwin:x64':'mac_x64.dmg', 'darwin:arm64':'mac_arm64.dmg' }[`${platform}:${arch}`];
 }
-function chooseRelease(releases, current, platform, arch, prereleases, appImage=false) {
+function chooseRelease(releases, current, platform, arch, prereleases, appImage=false, rpm=false) {
   const candidates = [];
   for (const release of releases) {
     const version = /^spectrochempy_assistant-v(.+)$/.exec(release.tag_name || '')?.[1];
@@ -41,7 +42,7 @@ function chooseRelease(releases, current, platform, arch, prereleases, appImage=
   candidates.sort((a,b)=>compareVersions(b.version,a.version));
   const selected = candidates[0];
   if (!selected || compareVersions(selected.version,current) <= 0) return null;
-  const suffix = installerSuffix(platform,arch,appImage);
+  const suffix = installerSuffix(platform,arch,appImage,rpm);
   const expected = `spectrochempy_assistant_${selected.version}_${suffix}`;
   const asset = selected.release.assets?.find(item=>suffix && item.name === expected);
   const sums = selected.release.assets?.find(item=>item.name === 'SHA256SUMS');
@@ -116,7 +117,7 @@ async function digest(file) {
   return hash.digest('hex');
 }
 
-function applicationUpdates({version,platform=process.platform,arch=process.arch,appImage=platform === 'linux' && Boolean(process.env.APPIMAGE),directory,transport=githubTransport()}) {
+function applicationUpdates({version,platform=process.platform,arch=process.arch,appImage=platform === 'linux' && Boolean(process.env.APPIMAGE),rpm=false,directory,transport=githubTransport()}) {
   let selected;
   let downloaded;
   let checked;
@@ -129,7 +130,7 @@ function applicationUpdates({version,platform=process.platform,arch=process.arch
   async function check(prereleases) {
     error = undefined; checked = new Date().toISOString();
     try {
-      const next = chooseRelease(await transport.releases(),version,platform,arch,prereleases,appImage);
+      const next = chooseRelease(await transport.releases(),version,platform,arch,prereleases,appImage,rpm);
       if (next?.asset?.id !== selected?.asset?.id) downloaded = null;
       selected = next;
     } catch (failure) {selected=null;downloaded=null;error = failure.message;}

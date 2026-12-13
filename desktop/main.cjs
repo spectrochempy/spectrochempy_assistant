@@ -66,7 +66,7 @@ const startupRoots = new Set();
 let completeHomeStartup;
 const homeStartup = new Promise(resolve => {completeHomeStartup = resolve;});
 const updates = updateCenter({
-  application:applicationUpdates({version:app.getVersion(),directory:path.join(app.getPath('userData'),'updates')}),
+  application:applicationUpdates({version:app.getVersion(),rpm:require('./package.json').linuxPackage === 'rpm',directory:path.join(app.getPath('userData'),'updates')}),
   preferences:()=>({automatic:state.updatePreferences?.automatic !== false,prereleases:state.updatePreferences?.prereleases ?? app.getVersion().includes('-')}),
   savePreferences:value=>{state.updatePreferences=value;saveState();},
   workspaceCheck:root=>settingsBackend(root,'check-updates',{},undefined,true),

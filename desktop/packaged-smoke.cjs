@@ -33,12 +33,17 @@ let application;
   assert.equal(await page.locator('#status').textContent(),'');
   assert.equal(await page.locator('header img').evaluate(img=>img.complete && img.naturalWidth>0),true);
   const details = await application.evaluate(({app, Menu})=>({
+    arch: process.arch,
     appImage: process.platform === 'linux' && Boolean(process.env.APPIMAGE),
     noSandbox: app.commandLine.hasSwitch('no-sandbox'),
     packaged:app.isPackaged, resources:process.resourcesPath, app:app.getAppPath(),
     menuName: Menu.getApplicationMenu().items[0].label,
   }));
   assert.equal(details.packaged,true);
+  assert.equal(details.arch,process.arch);
+  const linuxPackage = process.platform === 'linux'
+    ? JSON.parse(fs.readFileSync(path.join(details.app,'package.json'),'utf8')).linuxPackage : undefined;
+  if (process.env.SCPY_LINUX_PACKAGE) assert.equal(linuxPackage,process.env.SCPY_LINUX_PACKAGE);
   assert.equal(details.appImage,binary.endsWith('.AppImage'));
   if (details.appImage) {
     await page.waitForFunction(() => document.getElementById('copy-external-mcp').hidden);
@@ -71,7 +76,7 @@ let application;
   await page.screenshot({path:path.join(output,'home.png')});
   await application.close(); application=null;
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({
-    platform:process.platform,appImage:details.appImage,packaged:true,controllerFrozen:true,logoLoaded:true,
+    platform:process.platform,arch:details.arch,linuxPackage,packaged:true,controllerFrozen:true,logoLoaded:true,
     sourceEnvironmentRemoved:true,sandboxDisabledForTest:args.length>0,
     fixtureStudyCreated:true,notebookExecutions:0,modelMessages:0,
   },null,2));
