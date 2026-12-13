@@ -1,3 +1,4 @@
+import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
@@ -1276,6 +1277,15 @@ export const assistantPlugin = {
       const restoredStudy = selected();
       restoring = false;
       if (restoredStudy) await navigation.go(restoredStudy);
+    });
+    app.commands.addCommand('scpy-assistant:study-selection', {
+      label: 'Read Assistant study selection',
+      execute: () => {
+        if (busy || restoring || closingTabs) return {status: 'busy'};
+        const widget = app.shell.currentWidget;
+        const path = widget && manager.contextForWidget(widget)?.path;
+        return studySelection(selected(), widget, path, window.scpyDesktopNotebookStudies?.get(widget));
+      }
     });
     app.commands.addCommand('scpy-assistant:ready', {label: 'Wait for Assistant study restoration', execute: () => initialization});
     render();

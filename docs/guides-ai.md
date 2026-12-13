@@ -123,9 +123,23 @@ through the usual controls.
 ### Open and read a study
 
 Load the new MCP configuration in your client. After this one-time setup you can
-work from your usual agent. Ask it to connect to
-Assistant and open a study by name. The `connect_assistant` tool can start
-Desktop if it is closed. Select a workspace in Desktop Home if none is selected.
+work from your usual agent. On Desktop, `connect_assistant` can start the app.
+Select a workspace in Desktop Home if none is selected.
+
+With a compatible Desktop and panel, the connection includes `active_context`.
+Call `get_active_context` to refresh it without opening a tab, reading cell
+contents or changing any existing study handle. When the status is `selected`,
+the result identifies the selected study, its notebook, the active notebook
+and cell (ID, zero-based index and type) and the last saved guide focus.
+A study can be selected while its notes are open. In that case the active
+notebook and cell are null. Unsaved guide changes may differ from the saved focus.
+
+For a request about the current notebook, check that it is active and use
+`open_study` with the returned `study_id` and `selector="id"`. Verify any
+target cell by ID in the live notebook. If the panel and tab disagree, or
+the selection changes during lookup, refresh and clarify any remaining
+ambiguity with the user. On older panels or standalone JupyterLab, choose
+the study explicitly. Switching tabs never redirects an existing handle.
 
 Ask the agent to read the study context and the open notebook before working.
 `open_study` returns a handle for that study. For ambiguous names, use its exact
@@ -134,10 +148,9 @@ guide steps and source selection. Its `workflow` follows saved guide order and
 reports `active_steps` with their zero-based positions and `steps` with the full
 saved wording and enabled flags. `focus`
 describes the intended step, its guide and its declared prerequisite, when a
-panel supports saving a focus. The current released panel saves guides and
-their steps, so its studies return `focus: null` and do not accept focus or
-occurrence identifiers in proposals. These fields work with the companion
-workflow panel once that panel is deployed.
+panel supports saving a focus. Older panels that save only guides and
+steps return `focus: null` and cannot accept focus or occurrence identifiers
+in proposals.
 `preview_study_workflow` validates an ordered proposal against
 `context_revision` and returns the current and proposed guides. Keep existing
 occurrences and edited steps in the proposal when they should be preserved.

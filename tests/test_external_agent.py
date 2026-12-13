@@ -130,3 +130,38 @@ def test_agent_sees_the_focused_occurrence_and_original_step_index(workspace):
     assert state["focus"]["instance"] == instance
     assert state["focus"]["label"] == "Compare scores"
     assert state["workflow"][1]["active_steps"][0]["index"] == 1
+
+
+def test_desktop_mcp_reports_and_refreshes_selection(monkeypatch):
+    import asyncio
+    from unittest.mock import Mock
+
+    from scpy_installer.connected_agent import serve_connection
+
+    mcp = pytest.importorskip("mcp.server.fastmcp")
+    servers = []
+    monkeypatch.setattr(mcp.FastMCP, "run", lambda self, transport: servers.append(self))
+    assistant = Mock()
+    assistant.connect.return_value = {"status": "connected", "workspace_selected": True}
+    selected = {"status": "selected", "study_id": "ftir"}
+    assistant.request.side_effect = [selected, {"status": "none"}, RuntimeError("older desktop")]
+    serve_connection(assistant)
+    serve_connection(assistant, desktop=False)
+
+    async def verify():
+        desktop, standalone = servers
+        tools = {tool.name for tool in await standalone.list_tools()}
+        assert "get_active_context" not in tools
+        assert "get_active_context" in {tool.name for tool in await desktop.list_tools()}
+
+        async def call(name):
+            result = await desktop.call_tool(name, {})
+            content = result[0] if isinstance(result, tuple) else result
+            return json.loads(content[0].text)
+
+        assert (await call("connect_assistant"))["active_context"] == selected
+        assert await call("get_active_context") == {"status": "none"}
+        assert (await call("connect_assistant"))["active_context"] == {"status": "unavailable"}
+        assert all(args.args == ("get_active_context",) for args in assistant.request.call_args_list)
+
+    asyncio.run(verify())
