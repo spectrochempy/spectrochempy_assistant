@@ -47,9 +47,8 @@ export function diagnosticRows(pair) {
   const rows = [['Matched diagnostics',trial=>source(trial.result_diagnostics[0])]];
   for (const key of new Set([...Object.keys(a.metrics), ...Object.keys(b.metrics)])) {
     const left = a.metrics[key], right = b.metrics[key];
-    // Preserve visible differences even when they fall beyond six significant digits.
-    const exact = formatMetric(left) === formatMetric(right) &&
-      formatMetric(left,true) !== formatMetric(right,true);
+    // A visible change in one target must not hide a smaller change in another.
+    const exact = formatMetric(left,true) !== formatMetric(right,true);
     rows.push([labels[key] || key, trial=>formatMetric(trial.result_diagnostics[0].metrics[key],exact)]);
   }
   return rows;

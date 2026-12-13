@@ -44,3 +44,9 @@ test('phase constants with identical magnitudes retain distinct units',()=>{
   assert.equal(row.different,true);
   assert.deepEqual(row.values,['0.001 1/Hz','0.001 1/kHz']);
 });
+
+test('a large change in one target cannot mask a small change in another',()=>{
+  const example=value=>({...trial,result_diagnostics:[{...item,metrics:{rmsep:{value,units:'mg'}}}]});
+  const {rows}=compareTrials({},example([0.12345671,1]),example([0.12345672,2]));
+  assert.deepEqual(rows.find(r=>r.label==='RMSEP').values,['0.12345671, 1 mg','0.12345672, 2 mg']);
+});
