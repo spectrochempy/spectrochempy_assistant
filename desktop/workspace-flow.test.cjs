@@ -203,7 +203,7 @@ test('agent study selectors distinguish a title from another study ID', async ()
 test('notebook actions honor current workspace grants and recheck identity before dispatch', async () => {
   const notebook = 'studies/one/one.ipynb';
   const binding = {root:'/selected', folder:'studies/one', studyId:'id', notebook};
-  const {notebookActions, notebookRequest, operations} = require('./notebook-actions.cjs');
+  const {notebookActions, notebookRequest, operations} = require('../editor-adapters/jupyterlab/notebook-actions.cjs');
   const grants = new Map();
   let calls = 0;
   let metadata = async () => ({notebook});
@@ -215,7 +215,7 @@ test('notebook actions honor current workspace grants and recheck identity befor
       calls++; assert.match(script,/update_cell/); return {status:'ok'};
     }}}}]]),
     sessionConfigs:new Map([['/selected',{url:new URL('http://127.0.0.1:8888')}]]),
-    readNotebook:require('./live-notebook.cjs').readNotebook, withTimeout:operation=>operation,
+    readNotebook:require('../editor-adapters/jupyterlab/live-notebook.cjs').readNotebook, withTimeout:operation=>operation,
   });
   vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
   const write = () => vm.runInContext("dispatchAgent({action:'update_cell',handle:'h',cell_id:'cell',source:'hello',expected_revision:'revision'})", context);

@@ -5,12 +5,29 @@ import os
 import subprocess
 import sys
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
 from scpy_installer.assistant_service import StudyService
 from scpy_installer.save_bridge import make_wheel
 from scpy_installer.standalone import MARKER, initialize_project, main
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "https://elsewhere.test"}])
+def test_notebook_relay_rejects_missing_or_foreign_origin(headers):
+    import asyncio
+
+    from tornado.web import HTTPError
+
+    from scpy_installer.jupyter_notebook_agent import NotebookRelaySocket
+
+    request = SimpleNamespace(headers=headers, protocol="http", host="localhost:8888",
+                              remote_ip="127.0.0.1")
+    socket = SimpleNamespace(request=request, current_user=object(), settings={"allow_origin": "*"})
+    with pytest.raises(HTTPError) as error:
+        asyncio.run(NotebookRelaySocket.get(socket))
+    assert error.value.status_code == 403
 
 
 def test_project_supports_studies_guides_and_external_data_without_installer(tmp_path):
@@ -104,6 +121,9 @@ def test_independent_wheel_has_dependencies_cli_resources_and_no_configurator(tm
         metadata = archive.read(next(n for n in names if n.endswith("/METADATA"))).decode()
         assert "Requires-Dist: spectrochempy" in metadata
         assert "Requires-Dist: jupyterlab>=4.6,<4.7" in metadata
+        assert 'Requires-Dist: mcp>=1.30,<2; extra == "mcp"' in metadata
+        assert "scpy_installer_save_bridge/jupyter_notebook_agent.py" in names
+        assert "scpy_installer_save_bridge/standalone_agent.py" in names
         assert "Provides-Extra: ai" not in metadata
         assert "jupyter-ai" not in metadata
         assert any(n.endswith("/entry_points.txt") for n in names)
@@ -140,3 +160,217 @@ print(json.dumps(item))
 """, str(project)], check=True, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert json.loads(result.stdout)["folder"] == "studies/installed-wheel"
     assert (project / "workspace/skills/spectrochempy-notebooks/SKILL.md").is_file()
+
+
+def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
+    import asyncio
+
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay
+    from scpy_installer.standalone_agent import SavedProjectConnection, ProjectAgent, project_directory, relay_proof, write_record
+
+    workspace = initialize_project(tmp_path / "project")
+    service = StudyService(workspace)
+    service.create({"title": "First"})
+    service.create({"title": "Second"})
+    config = project_directory(workspace.parent)
+    record = config / "mcp-access.json"
+    relay = ProjectAgent(workspace.parent, config, NotebookRelay(workspace, lambda: {}))
+    generation, port, challenge, body = "generation", 1234, "challenge", b"{}"
+    def proof(token):
+        return "Bearer " + relay_proof(token, "request", generation, port, challenge, body)
+    assert relay.authenticate(proof("first"), generation, port, challenge, body) is None
+    write_record(record, {"token": "first"})
+    grant = relay.authenticate(proof("first"), generation, port, challenge, body)
+    def dispatch(request, grant):
+        return asyncio.run(relay.dispatch(request, grant))
+    first = dispatch({"action": "open_study", "study": "First"}, grant)
+    second = dispatch({"action": "open_study", "study": "Second"}, grant)
+    assert first["study_handle"] != second["study_handle"]
+    request = {"action": "get_study_context", "handle": first["study_handle"]}
+    assert (dispatch(request, grant))["study"] == "studies/first"
+    with pytest.raises(ValueError, match="explicit edit permission"):
+        dispatch({**request, "action": "save_notebook"}, grant)
+    with pytest.raises(ValueError, match="explicit execute permission"):
+        dispatch({**request, "action": "execute_cell"}, grant)
+    assert (dispatch({**request, "action": "read_open_notebook"}, grant))["status"] == "notebook_unbound"
+    write_record(record, {"token": "second", "edit": True})
+    assert relay.authenticate(proof("first"), generation, port, challenge, body) is None
+    renewed = relay.authenticate(proof("second"), generation, port, challenge, body)
+    with pytest.raises(ValueError, match="handle expired"):
+        dispatch(request, renewed)
+    saved = SavedProjectConnection(config)
+    assert saved.connect()["mode"] == "saved"
+    item = saved.request("open_study", study="First")
+    assert saved.request("get_study_context", handle=item["study_handle"])["study"] == "studies/first"
+    assert saved.request("get_agent_capabilities", handle=item["study_handle"])["live_notebook"] is False
+    record.unlink()
+    with pytest.raises(RuntimeError, match="Enable local MCP"):
+        saved.request("get_study_context", handle=item["study_handle"])
+
+
+def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay
+
+    relay = NotebookRelay(tmp_path, lambda: {"token": "generation"})
+    binding = SimpleNamespace(identity="study-id")
+    notebook = "studies/first/first.ipynb"
+    grant = {"token": "generation"}
+    target = (binding.identity, notebook, grant["token"])
+    relay.browsers.update({object(): target, object(): target})
+    assert relay.shared_status(binding, notebook, grant) == "ambiguous"
+    assert asyncio.run(relay.request(binding, notebook, {}, grant))["status"] == "notebook_ambiguous"
+    relay.browsers.clear()
+    assert relay.shared_status(binding, notebook, grant) == "unshared"
+    assert asyncio.run(relay.request(binding, notebook, {}, grant))["status"] == "notebook_unbound"
+
+
+def test_contents_attestation_keeps_study_identity_outside_notebook(tmp_path):
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import attest_notebook_loads
+
+    workspace = initialize_project(tmp_path / "project")
+    item = StudyService(workspace).create({"title": "Original"})
+    record = workspace / item["folder"] / "study.json"
+    initial = json.loads(record.read_text())
+    notebook = {"metadata": {}}
+    replace = False
+
+    def get(path):
+        if replace:
+            record.write_text(json.dumps({**initial, "id": "different-study"}))
+        return {"type": "notebook", "content": notebook, "path": path.strip("/")}
+
+    manager = SimpleNamespace(get=get)
+    attest_notebook_loads(manager, workspace)
+    assert manager.get("/" + item["notebook"])["scpy_study_id"] == initial["id"]
+    assert notebook == {"metadata": {}}
+    replace = True
+    assert "scpy_study_id" not in manager.get(item["notebook"])
+
+
+def test_standalone_exact_id_wins_over_another_study_folder_alias(tmp_path):
+    from scpy_installer.external_agent import StudyContext
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    service = StudyService(workspace)
+    first = service.create({"title": "First"})
+    identity = StudyContext(workspace, first["folder"]).identity
+    service.create({"title": identity})
+    relay = ProjectAgent(workspace.parent, workspace.parent / "config")
+    item = relay.dispatch_saved({"action": "open_study", "study": identity, "selector": "id"}, {})
+    assert item["study"] == first["folder"]
+    (workspace / first["folder"]).rename(tmp_path / "archived-first")
+    with pytest.raises(ValueError, match="exact study ID"):
+        relay.dispatch_saved({"action": "open_study", "study": identity, "selector": "id"}, {})
+
+
+def test_standalone_note_proposal_preserves_existing_notes(tmp_path):
+    from scpy_installer.external_agent import StudyContext
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "First"})
+    context = StudyContext(workspace, study["folder"])
+    relay = ProjectAgent(workspace.parent, workspace.parent / "config")
+    item = relay.dispatch_saved({"action": "open_study", "study": context.identity, "selector": "id"}, {})
+    notes = context.read_notes(0)
+    request = {"action": "propose_study_note", "handle": item["study_handle"],
+               "expected_notes_revision": notes["notes_revision"], "text": "Inspect the baseline.",
+               "reference_kind": "step", "reference": "PCA"}
+    proposal = relay.dispatch_saved(request, {})
+    assert proposal["study"] == study["folder"]
+    assert "Agent suggestion" in proposal["entry"] and "Reference (step): PCA" in proposal["entry"]
+    assert context.read_notes(0) == notes
+    assert relay.dispatch_saved({**request, "expected_notes_revision": "stale"}, {})["status"] == "revision_conflict"
+
+
+@pytest.mark.parametrize("action,right", [("insert_cell", "edit"), ("update_cell", "edit"), ("execute_cell", "execute")])
+def test_browser_precommit_checks_unchanged_grant_and_unique_share(tmp_path, action, right):
+    from types import SimpleNamespace
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay, NotebookRelaySocket
+
+    grant = {"token": "initial", right: True}
+    relay = NotebookRelay(tmp_path, lambda: grant)
+    notebook = "studies/first/first.ipynb"
+    binding = SimpleNamespace(identity="first", notebook_target=lambda: {"notebook": notebook})
+    answers = []
+
+    class Peer:
+        settings = {"scpy_notebook_relay": relay}
+        write_message = staticmethod(answers.append)
+
+    peer = Peer()
+    target = (binding.identity, notebook, "initial")
+    relay.browsers[peer] = target
+    future = SimpleNamespace(done=lambda: False)
+    relay.pending["call"] = (peer, future, "initial", action, binding, notebook)
+    authorize = json.dumps({"id": "call", "authorize": True})
+    NotebookRelaySocket.on_message(peer, authorize)
+    duplicate = object()
+    relay.browsers[duplicate] = target
+    NotebookRelaySocket.on_message(peer, authorize)
+    relay.browsers.pop(duplicate)
+    grant["token"] = "renewed"
+    NotebookRelaySocket.on_message(peer, authorize)
+    assert [item["allow"] for item in answers] == [True, False, False]
+
+
+@pytest.mark.parametrize("peer_behavior", ["wrong-proof", "close-after-proof", "wrong-reply"])
+def test_standalone_mcp_authenticates_the_listener_and_reply(tmp_path, peer_behavior):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from scpy_installer.standalone_agent import ProjectConnection, relay_proof, write_record
+
+    requests = []
+    token = "local-test-grant"
+    generation = "test-generation"
+
+    class DifferentListener(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def send_json(self, body, **headers):
+            payload = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            requests.append("GET")
+            challenge = self.headers["X-Scpy-Challenge"]
+            expected = relay_proof(token, "peer", generation, self.server.server_port, challenge)
+            if peer_behavior == "close-after-proof":
+                self.close_connection = True
+                self.send_json({"proof": expected}, Connection="close")
+            else:
+                self.send_json({"proof": expected if peer_behavior == "wrong-reply" else "unrelated"})
+
+        def do_POST(self):
+            requests.append("POST")
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_json({"result": {"status": "fabricated"}})
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), DifferentListener) as endpoint:
+        worker = Thread(target=endpoint.serve_forever)
+        worker.start()
+        try:
+            write_record(tmp_path / "mcp-access.json", {"token": token})
+            write_record(tmp_path / "mcp-endpoint.json", {"port": endpoint.server_port, "generation": generation})
+            client = ProjectConnection(tmp_path)
+            with pytest.raises(RuntimeError, match="Start local JupyterLab"):
+                client.request("update_cell", source="The notebook source is private.")
+            assert requests == (["GET", "POST"] if peer_behavior == "wrong-reply" else ["GET"])
+            (tmp_path / "mcp-access.json").unlink()
+            requests.clear()
+            with pytest.raises(RuntimeError, match="disabled or was revoked"):
+                client.request("update_cell", source="The notebook source is private.")
+            assert requests == []
+        finally:
+            endpoint.shutdown()
+            worker.join()

@@ -41,6 +41,26 @@ sources, while private runtimes and launchers are platform-specific. CI does not
 provide code signing, notarization, release upload or RTD publication. Do not
 infer scientific correctness from a GUI smoke test.
 
+## MCP and editor adapters
+
+The saved-study MCP operations use the existing study files, guide service and
+active-context validation. They preserve study identifiers, data links and
+adaptations across editors. The independent CLI's saved-only mode calls these
+services without a JupyterLab server. The Python wheel still depends on Jupyter
+because it also installs the extension and its existing HTTP handlers.
+
+The shared stdio MCP registration exposes the available capabilities. Desktop
+keeps its transport and workspace settings tools. The independent project
+transport uses a revocable per-project grant. Its JupyterLab adapter routes live
+operations to one explicitly shared document and refuses an ambiguous or missing
+browser. A live response never substitutes the saved notebook for its draft.
+
+The modules under `editor-adapters/jupyterlab/` are shared by embedded and
+independent Lab. They depend on the JupyterLab document, shared model and kernel
+contracts. The standalone command palette and dialogs live in the Lab frontend.
+Neither the shared scientific files nor the MCP tool definitions require those
+commands to exist. A future editor can supply a different live adapter.
+
 ## Bundled user help
 
 `docs/usage.md` is the shared source for the Sphinx user guide and the Help entry

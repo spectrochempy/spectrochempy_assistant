@@ -9,7 +9,6 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Literal
 
-from scpy_installer.core import clean_environment
 
 
 class AssistantUnavailable(RuntimeError):
@@ -63,6 +62,8 @@ class AssistantConnection:
             raise RuntimeError("Enable the local MCP connection from Assistant settings first.") from error
         if state.get("agentConnectionEnabled") is not True:
             raise RuntimeError("Enable the local MCP connection from Assistant settings first.")
+        from .core import clean_environment
+
         env = dict(clean_environment(), SCPY_DESKTOP_PROFILE=str(self.profile))
         env.pop("SCPY_DESKTOP_WORKSPACE", None)
         env.pop("ELECTRON_RUN_AS_NODE", None)
@@ -86,19 +87,32 @@ class AssistantConnection:
 
 
 def serve(profile: Path, launch):
-    from mcp.server.fastmcp import FastMCP
-    from mcp.types import ImageContent, TextContent, ToolAnnotations
-
     if (not isinstance(launch, list) or not launch or
             not all(isinstance(part, str) and part for part in launch) or not Path(launch[0]).is_absolute()):
         raise ValueError("Copy the Desktop MCP configuration again from Assistant settings.")
-    assistant = AssistantConnection(profile, launch)
+    serve_connection(AssistantConnection(profile, launch))
+
+
+def serve_connection(assistant, *, desktop=True, live=True):
+    from mcp.server.fastmcp import FastMCP
+    from mcp.types import ImageContent, TextContent, ToolAnnotations
+
     server = FastMCP("SpectroChemPy Assistant")
+    def omit(*_args, **_kwargs):
+        return lambda function: function
+    desktop_tool = server.tool if desktop else omit
+    live_tool = server.tool if live else omit
 
     @server.tool()
     def connect_assistant() -> dict:
-        """Connect to Assistant Desktop, starting the local application if necessary."""
+        """Connect to the configured Assistant endpoint."""
         return assistant.connect()
+
+    if not desktop:
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+        def get_agent_capabilities(study_handle: str | None = None) -> dict:
+            """Report available operations and whether the selected live notebook is shared."""
+            return assistant.request("get_agent_capabilities", handle=study_handle)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def list_studies() -> dict:
@@ -151,23 +165,24 @@ def serve(profile: Path, launch):
     ) -> dict:
         """Show a dated agent suggestion linked to one study step, cell or result.
 
-        The researcher can copy the entry for editing in the notes. This tool
-        does not alter study files. Obtain expected_notes_revision from read_study_notes.
+        Desktop offers a local confirmation to copy the entry. The independent
+        extension returns a Markdown preview for the researcher to review.
+        This tool does not alter study files. Obtain expected_notes_revision from read_study_notes.
         """
         return assistant.request("propose_study_note", handle=study_handle, expected_notes_revision=expected_notes_revision,
                                  text=text, reference_kind=reference_kind, reference=reference)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @desktop_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_workspace_diagnostics() -> dict:
         """Read versions, plugins and observed Assistant capabilities for the selected workspace."""
         return assistant.request("get_workspace_diagnostics")
 
-    @server.tool()
+    @desktop_tool()
     def propose_workspace_change(section: Literal["software", "preferences", "agents"], suggestion: str) -> dict:
         """Show a suggestion for local review. Acceptance only opens the settings section."""
         return assistant.request("propose_workspace_change", section=section, suggestion=suggestion)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def read_open_notebook(study_handle: str, offset: int = 0) -> dict:
         """Read live cells and text outputs, including unsaved edits, for this study handle.
 
@@ -176,7 +191,7 @@ def serve(profile: Path, launch):
         """
         return assistant.request("read_open_notebook", handle=study_handle, offset=offset)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def read_notebook_cell(study_handle: str, cell: int, output: int | None = None,
                            text_offset: int = 0) -> dict:
         """Read a cell's source or one text output by zero-based index.
@@ -188,7 +203,7 @@ def serve(profile: Path, launch):
         return assistant.request("read_notebook_cell", handle=study_handle, cell=cell,
                                  output=output, text_offset=text_offset)
 
-    @server.tool()
+    @live_tool()
     def insert_cell(study_handle: str, expected_revision: str, cell_type: Literal["code", "markdown"],
                     source: str, position: Literal["start", "end", "before", "after"],
                     anchor_id: str | None = None) -> dict:
@@ -198,24 +213,24 @@ def serve(profile: Path, launch):
         return assistant.request("insert_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_type=cell_type, source=source, position=position, anchor_id=anchor_id)
 
-    @server.tool()
+    @live_tool()
     def update_cell(study_handle: str, expected_revision: str, cell_id: str, source: str) -> dict:
         """Replace only the selected cell source. Existing outputs may describe the previous source."""
         return assistant.request("update_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_id=cell_id, source=source)
 
-    @server.tool(annotations=ToolAnnotations(destructiveHint=True))
+    @live_tool(annotations=ToolAnnotations(destructiveHint=True))
     def delete_cell(study_handle: str, expected_revision: str, cell_id: str, confirm: bool = False) -> dict:
         """Remove one cell. Set confirm after the user requests deletion. Assistant asks locally before deleting."""
         return assistant.request("delete_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_id=cell_id, confirm=confirm)
 
-    @server.tool()
+    @live_tool()
     def save_notebook(study_handle: str, expected_revision: str) -> dict:
         """Save the live notebook, including manual unsaved edits; requires user approval to save."""
         return assistant.request("save_notebook", handle=study_handle, expected_revision=expected_revision)
 
-    @server.tool()
+    @live_tool()
     def execute_cell(study_handle: str, expected_revision: str, cell_id: str, attempt_id: str) -> dict:
         """Run this code cell once. Generate a unique attempt ID for this request.
         If the outcome is unknown, repeat only with the same attempt ID and original revision
@@ -224,7 +239,7 @@ def serve(profile: Path, launch):
         return assistant.request("execute_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_id=cell_id, attempt_id=attempt_id)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_cell_outputs(study_handle: str, cell_id: str, output: int = 0, text_offset: int = 0):
         """Read one retained output, including bounded text or a PNG, without running anything.
         Follow next_output or next_text_offset. Outputs can be stale and do not represent live objects.
@@ -237,7 +252,7 @@ def serve(profile: Path, launch):
             content.append(ImageContent(type="image", data=png, mimeType="image/png"))
         return content
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def inspect_kernel(study_handle: str) -> dict:
         """Inspect a bounded list of live SpectroChemPy datasets and models in the notebook's idle kernel.
         Runs only a fixed read-only inspection. It never uses code or expressions supplied by the client.

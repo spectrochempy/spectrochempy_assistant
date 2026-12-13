@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
-const {bindNotebook, readNotebook} = require('./live-notebook.cjs');
+const {bindNotebook, readNotebook} = require('../editor-adapters/jupyterlab/live-notebook.cjs');
 
 test('reads long unsaved sources and outputs beyond the notebook preview', () => {
   const origin = 'http://127.0.0.1:8888';
