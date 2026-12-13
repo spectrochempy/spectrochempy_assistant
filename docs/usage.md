@@ -114,10 +114,63 @@ same environment. The project is optional. Only load studies you trust.
 
 Select **Record a trial** to keep a record of this save. You can identify
 previously saved inputs, describe the parameters and record an observation.
-These declarations are stored in the study's `study.json`. To review an entry,
+These declarations are stored in the study's `study.json`.
+
+**Link cells to this trial** offers a possible processing history for each
+selected dataset. For example, `C · [2] → [4] → [7]` lists three executions
+that may have contributed to `C`. The order follows the kernel, even if you
+rearranged the notebook. A later plot or an unrelated assignment is skipped.
+
+The Assistant examines up to 100 recent IPython inputs in the current session.
+It follows direct Python assignments and calls such as `model.fit(X)` before
+`C = model.C`. A new assignment replaces the previous binding for subsequent
+uses. Each proposed execution must match one open notebook cell by number
+and code hash, with no displayed error. If a required cell was edited, removed
+or re-executed, the link may be unavailable. Saving without links still works.
+
+When you use **Load** to restore a Project dataset and use it in a calculation,
+the input list shows which outputs may depend on it. Selecting **Link cells to
+this trial** also selects those inputs. Uncheck any you want to exclude.
+Manual input choices remain available. For example, after a kernel restart,
+load `run_001/St`, calculate `corrected = restored_run_001_St.copy()` in a new
+cell and save `corrected` as a trial. The trial can refer back to the exact
+saved key and the trial that produced it, even if a different run saved
+identical values.
+
+The link requires a restore in the current kernel and the same study. The
+Assistant checks that the original restored variable still points to the same
+dataset with the same fingerprint. A new kernel needs a fresh **Load**.
+Previously confirmed links remain in the study.
+
+Review the list before accepting. The history can be incomplete, especially
+with restored variables, branching, aliases, in-place changes or custom functions.
+A link records the researcher's choice, without certifying a successful run.
+The study stores each output's ordered cell IDs, execution numbers and SHA-256
+digests of the code without trailing line feeds. No source code is copied.
+If a linked cell changes during review, reopen the dialog and check again.
+
+To review an entry,
 choose **View trial…** under **Project** or the trial name under its workflow
 method. **Add to study notes** appends the reviewed entry in the live editor.
 JupyterLab autosave applies.
+
+## Explore trial history
+
+After recording a trial, open **Project → Trial history…**. Read the arrows
+from left to right. A saved input can lead to several trials, and one trial
+can combine results from several earlier trials. Numbers follow the order in
+which trials were recorded. A solid line marks a restored input confirmed
+during the save. A dashed line marks a manually declared input. Neither
+establishes scientific validity.
+
+Select a trial to see its parameters, observations and saved results. Select
+an input or a later trial in the details to follow a branch. If a link cannot
+be verified against the Project index, the graph reports the missing link.
+Browsing the graph does not run code or save changes.
+
+Choose **Load** beside a result to restore a verified copy in the study
+notebook. Run a new calculation and record another trial to explore a different
+branch. The earlier trial stays intact.
 
 ## Use an external agent
 

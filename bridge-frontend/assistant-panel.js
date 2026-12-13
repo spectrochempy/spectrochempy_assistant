@@ -2,8 +2,9 @@ import { ILayoutRestorer } from '@jupyterlab/application';
 import { Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser';
 import { IMainMenu } from '@jupyterlab/mainmenu';
-import { appendTrialNote, trialNote } from './trial-notes';
-import { projectAction, validProject } from './study-project';
+import { graphView } from './trial-graph';
+import { appendTrialNote, pathSummary, restoredSummary, trialNote } from './trial-notes';
+import { assignmentCandidate, projectAction, restoredInputs, validProject } from './study-project';
 import { ActiveGuides, blockKey, editSteps, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
@@ -220,7 +221,25 @@ export const assistantPlugin = {
     const saveDataset = element('button','scpy-quiet','+ Save datasets…');
     const projectNotice = element('p','scpy-assistant-muted');
     projectNotice.setAttribute('role','status');
-    projectCard.append(saveDataset, projectNotice, projectList);
+    const genealogy = element('button','scpy-quiet','Trial history…');
+    genealogy.title = 'Explore the trial graph, inputs and saved results';
+    projectCard.append(saveDataset, genealogy, projectNotice, projectList);
+    genealogy.onclick = async () => {
+      const study = selected();
+      const index = study?.project;
+      if (busy || !validProject(index) || !index?.trials?.length) return;
+      let requested;
+      const body = new Widget({node:graphView(index,key => {
+        requested = key;
+        historyDialog.resolve(0);
+      })});
+      const historyDialog = new Dialog({title:'Trial history · ' + study.title,body,
+        buttons:[Dialog.okButton({label:'Close'})]});
+      await historyDialog.launch();
+      if (requested && selected() === study && study.project === index) {
+        await transfer(study,requested);
+      }
+    };
     const projectViews = new Set();
     const messages = new WeakMap();
     workflowView.onclick = () => { projectViews.delete(selected().folder); render(); };
@@ -316,6 +335,9 @@ export const assistantPlugin = {
         const preview = element('div','');
         for (const [title,value] of [
           ['Focus at save',trial.workflow?.step],
+          ['Confirmed restored inputs', restoredSummary(trial)],
+          ['Linked cells', trial.cell_paths && pathSummary(trial.cell_paths)],
+          ['Linked cell', trial.cell && '[' + trial.cell.execution + '] · ' + trial.cell.id],
           ['Declared inputs',Object.keys(trial.inputs).join(', ')],
           ['Declared parameters',trial.parameters],
           ['Saved outputs',Object.keys(trial.outputs).join(', ')],
@@ -659,6 +681,8 @@ export const assistantPlugin = {
     const renderProject = study => {
       const index = study.project;
       saveDataset.disabled = busy || !study.study_id || !persistence.entries.get(study.folder)?.loaded;
+      genealogy.hidden = true;
+      genealogy.disabled = busy;
       projectList.replaceChildren();
       projectNotice.textContent = messages.get(study) || (index
         ? 'Saved copies · Load checks the file and creates a new variable.'
@@ -669,6 +693,7 @@ export const assistantPlugin = {
         saveDataset.disabled = true;
         return;
       }
+      genealogy.hidden = !index.trials?.length;
       const trials = new Map();
       for (const trial of index.trials || []) {
         for (const key of Object.keys(trial.outputs)) trials.set(key,trial);
@@ -717,13 +742,17 @@ export const assistantPlugin = {
       if (key) {
         Object.assign(request,{action:'restore',key});
       } else {
-        const live = await inspectDatasets(widget);
+        const live = await inspectDatasets(widget, null, request);
         if (live.status !== 'idle' || !live.objects.length) {
           throw new Error('No live datasets found. Create an NDDataset in the study notebook first.');
         }
-        const choice = await chooseSnapshots(live.objects, study);
+        const candidate = await assignmentCandidate(widget, live.assignment);
+        const choice = await chooseSnapshots(live.objects, study, candidate, live.origins);
         if (!choice) return;
         await persistence.flush(study.folder);
+        if (choice.trial?.cell_paths && !candidate.unchanged(choice.trial.cell_paths)) {
+          throw new Error('Cell changed. Review the trial again or save without a cell.');
+        }
         Object.assign(request,{action:'save', ...choice,
           context_revision:persistence.entries.get(study.folder).revision});
       }
@@ -740,7 +769,7 @@ export const assistantPlugin = {
       }
     });
     saveDataset.onclick = () => transfer(selected());
-    const chooseSnapshots = async (candidates, study) => {
+    const chooseSnapshots = async (candidates, study, candidate, origins) => {
       const body = new Widget({node:element('div','scpy-snapshot-form')});
       const field = element('label','scpy-study-field','Group name (optional)');
       const label = document.createElement('input');
@@ -773,11 +802,21 @@ export const assistantPlugin = {
       const focus = active && (targets[active.target]?.label || active.steps[Number(active.target.slice(5))]?.text);
       form.appendChild(element('p','scpy-assistant-muted', focus
         ? `Focus at save · ${methodName(active)} · ${focus}` : 'No workflow step selected.'));
+      const linkRow = element('label','scpy-record-trial');
+      const link = document.createElement('input');
+      link.type = 'checkbox';
+      linkRow.append(link,document.createTextNode('Link cells to this trial'));
+      const summary = element('div','scpy-cell-paths');
+      const explanation = element('p','scpy-assistant-muted',
+        'Possible dependencies in execution order. Check for missing steps. Saves cell IDs, execution numbers and code hashes.');
+      if (candidate) form.append(linkRow,summary,explanation);
+      let paths;
       const inputs = element('div','scpy-snapshot-list');
       inputs.setAttribute('role','group');
       inputs.setAttribute('aria-label','Inputs used from Project (optional)');
       inputs.appendChild(element('strong','','Inputs used from Project (optional)'));
       const available = Object.entries(study.project?.datasets || {});
+      const inputRows = [];
       for (const [key,entry] of available) {
         const row = element('label','');
         const box = document.createElement('input');
@@ -785,6 +824,9 @@ export const assistantPlugin = {
         box.value = key;
         box.setAttribute('aria-label','Input ' + key);
         row.append(box,element('strong','',key),element('span','scpy-assistant-muted',entry.shape.join(' × ')));
+        const hint = element('span','scpy-assistant-muted');
+        row.appendChild(hint);
+        inputRows.push({box,hint,key,manual:false});
         inputs.appendChild(row);
       }
       if (available.length) form.appendChild(inputs);
@@ -807,16 +849,41 @@ export const assistantPlugin = {
         buttons:[Dialog.cancelButton(), Dialog.okButton({label:'Save copies'})]});
       const submit = dialog.node.querySelector('.jp-mod-accept');
       const validate = () => { if (submit) submit.disabled = !boxes.some(box => box.checked); };
-      list.onchange = validate;
-      validate();
+      const suggestInputs = () => {
+        const proposed = restoredInputs(paths, origins, study.project?.datasets);
+        for (const row of inputRows) {
+          const names = Object.keys(proposed).filter(name => Object.hasOwn(proposed[name],row.key));
+          const parent = study.project?.trials?.find(item => Object.hasOwn(item.outputs,row.key));
+          row.hint.textContent = names.length
+            ? 'Restored for ' + names.join(', ') + (parent ? ' · ' + parent.label : '') : '';
+          row.hint.hidden = !names.length;
+          if (!row.manual) row.box.checked = link.checked && names.length > 0;
+        }
+      };
+      for (const row of inputRows) row.box.onchange = () => { row.manual = true; };
+      link.onchange = suggestInputs;
+      const updateSelection = () => {
+        validate();
+        link.checked = false;
+        const names = candidates.filter((_,i) => boxes[i].checked).map(item => item.name);
+        paths = candidate?.select(names);
+        linkRow.hidden = summary.hidden = explanation.hidden = !paths;
+        summary.textContent = paths ? pathSummary(paths) : '';
+        suggestInputs();
+      };
+      list.onchange = updateSelection;
+      updateSelection();
       const result = await dialog.launch();
       if (!result.button.accept) return null;
       const variables = candidates.filter((_,i) => boxes[i].checked)
         .map(({name, identity}) => ({variable:name, identity}));
       if (!variables.length) return null;
       const choice = {variables,label:label.value.trim()};
+      const selectedInputs = inputRows.filter(row => row.box.checked).map(row => row.key);
       if (toggle.checked) choice.trial = {
-        inputs:[...inputs.querySelectorAll('input:checked')].map(box => box.value),
+        inputs:selectedInputs,
+        ...(link.checked && paths ? {cell_paths:paths,
+          restored_inputs:restoredInputs(paths, origins, study.project?.datasets, selectedInputs)} : {}),
         parameters:parameters.value, observation:observation.value
       };
       return choice;

@@ -29,13 +29,20 @@ export async function resolveDataset(state, kernel, source) {
   state.datasetChoice = choice ? {source, kernel:kernel.id, name:choice.name, identity:choice.identity} : null;
 }
 
-export async function inspectDatasets(widget, source = null) {
+export async function inspectDatasets(widget, source = null, project = null) {
   const kernel = widget?.sessionContext?.session?.kernel;
   if (!kernel) return {id:null, status:'not_connected', objects:[]};
   const id = kernel.id;
   if (kernel.status !== 'idle') return {id, status:kernel.status, objects:[]};
+  const expressions = {scpy_context:datasetExpression(source)};
+  if (project) {
+    const payload = JSON.stringify(JSON.stringify(project));
+    expressions.scpy_assignment = "__import__('IPython.display', fromlist=['JSON']).JSON(" +
+      "__import__('scpy_installer_save_bridge.study_project', fromlist=['assignment_evidence']).assignment_evidence(" +
+      `get_ipython(), __import__('json').loads(${payload})))`;
+  }
   const reply = await kernel.requestExecute({code:'', silent:true, store_history:false,
-    user_expressions:{scpy_context:datasetExpression(source)}}).done;
+    user_expressions:expressions}).done;
   // execute_reply can arrive just before the matching IOPub idle notification.
   if (kernel.status === 'busy' && kernel.statusChanged) await new Promise(resolve => {
     const finish = () => {clearTimeout(timer); kernel.statusChanged.disconnect(changed); resolve();};
@@ -47,7 +54,9 @@ export async function inspectDatasets(widget, source = null) {
   if (widget.sessionContext.session?.kernel?.id !== id) throw new Error('The kernel changed during inspection. Retry your request.');
   const result = reply.content.user_expressions?.scpy_context;
   if (result?.status !== 'ok' || !result.data?.['application/json']) throw new Error('Could not inspect live kernel datasets.');
-  return {id, status:'idle', objects:result.data['application/json'].objects, matches:result.data['application/json'].matches || []};
+  const evidence = reply.content.user_expressions?.scpy_assignment?.data?.['application/json'];
+  const extra = project ? {assignment:evidence?.paths, origins:evidence?.origins} : {};
+  return {id, status:'idle', ...extra, objects:result.data['application/json'].objects, matches:result.data['application/json'].matches || []};
 }
 
 export const blockKey = guide => guide.instance || guide.id;
