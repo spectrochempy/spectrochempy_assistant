@@ -31,7 +31,6 @@ def _follow_statement(statement, execution, paths):
     value = statement.value
     if value is None:
         return
-    dependencies = {execution}
     for node in ast.walk(value):
         if isinstance(node, (ast.NamedExpr, ast.Lambda, ast.comprehension)) or (
             isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -39,8 +38,15 @@ def _follow_statement(statement, execution, paths):
         ):
             paths.clear()
             return
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-            dependencies.update(paths.get(node.id, ()))
+
+    def dependencies_of(expression):
+        dependencies = {execution}
+        for node in ast.walk(expression):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                dependencies.update(paths.get(node.id, ()))
+        return dependencies
+
+    dependencies = dependencies_of(value)
     # fit() often returns self or None. Later model.C and model.St still
     # depend on both model construction and the data supplied to fit.
     if (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
@@ -49,13 +55,22 @@ def _follow_statement(statement, execution, paths):
     if isinstance(statement, ast.Expr):
         return
     targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    # All right-hand expressions see the original bindings, including
+    # simultaneous swaps. A single call returning several values shares inputs.
+    bindings = {}
     for target in targets:
-        parts = target.elts if isinstance(target, (ast.List, ast.Tuple)) else [target]
-        for part in parts:
+        unpack = isinstance(target, (ast.List, ast.Tuple))
+        parts = target.elts if unpack else [target]
+        literal = unpack and isinstance(value, (ast.Tuple, ast.List))
+        if literal and (len(value.elts) != len(parts) or any(isinstance(v, ast.Starred) for v in value.elts)):
+            paths.clear()
+            return
+        for i, part in enumerate(parts):
             if not isinstance(part, ast.Name):
                 paths.clear()
                 return
-            paths[part.id] = dependencies
+            bindings[part.id] = dependencies_of(value.elts[i]) if literal else dependencies
+    paths.update(bindings)
 
 
 def _scope(request):
