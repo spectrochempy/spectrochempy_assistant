@@ -37,7 +37,7 @@ application and **SpectroChemPy docs** for scientific methods. The user guide is
 included with the application and remains available before choosing an installed
 workspace, including without a network connection.
 **What's new** is also included offline, starting with the concise feature
-overview for 0.1.0-beta.2. The application and Lab Help menus offer the same page.
+overview for this build. The application and Lab Help menus offer the same page.
 
 On first launch the application uses about 80% of your screen's available work
 area, with minimum usable dimensions. It remembers your resized window on normal

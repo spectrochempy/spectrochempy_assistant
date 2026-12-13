@@ -5,6 +5,9 @@ is the current experimental application preview, with Linux x64, Windows x64,
 macOS Apple Silicon and macOS Intel installers. See its GitHub release page for
 publication status, downloads, source revision and exact platform checks.
 
+[Beta 3 candidate notes](spectrochempy_assistant-v0.1.0-beta.3.md) describe
+the next preview under qualification.
+
 Guides and agent supervision remain experimental, without a stable scientific
 workflow promise. [What's new](../whatsnew.md) summarizes the main capabilities.
 
@@ -12,6 +15,7 @@ workflow promise. [What's new](../whatsnew.md) summarizes the main capabilities.
 :maxdepth: 1
 
 unreleased
+spectrochempy_assistant-v0.1.0-beta.3
 spectrochempy_assistant-v0.1.0-beta.2
 spectrochempy_assistant-v0.1.0-beta.1
 ```

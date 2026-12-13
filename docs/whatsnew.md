@@ -1,5 +1,16 @@
 # What's new
 
+## 0.1.0-beta.3
+
+- **Work on the live notebook with an external agent.** MCP clients can edit,
+  run and save cells in the selected study. Desktop grants editing and execution
+  separately. Agents can inspect outputs, figures and live scientific objects.
+- **Work with studies and guides directly in JupyterLab.** The panel keeps the
+  notebook, notes, data, selected source and guide steps together. Configure
+  optional MCP clients in **Settings → External agents**.
+- **Keep earlier workspace history.** Upgrades preserve existing notebooks,
+  data, conversation files, unsent draft records and provider settings.
+
 ## 0.1.0-beta.2
 
 - **Connect from your own agent.** Configure the local MCP connection once in
