@@ -216,3 +216,18 @@ def test_run_history_is_bound_read_only_and_preserves_expressions(workspace):
     path.symlink_to(deleted)
     with pytest.raises(ValueError):
         query("list_notebook_runs")
+
+
+def test_full_model_summary_beyond_compare_preview(workspace):
+    from scpy_installer.study_variants import code_variants
+
+    root = workspace / "workspace"
+    study = StudyContext(root, "studies/first-study")
+    payload = {**study.notebook_target(), "cell": "~"}
+    cells = [dict(id=str(i), count=i+1, source="model.fit(X, y)", outputs=[]) for i in range(17)]
+    cells[-1]["analysis"] = "PLS " + "x"*3000
+    revision = code_variants(root, dict(payload, action="run_index"))["revision"]
+    code_variants(root, dict(payload, action="snapshot", revision=revision, cells=cells))
+    key = study.run_history(dict(action="list_notebook_runs"))["runs"][0]["run_id"]
+    item = study.run_history(dict(action="read_notebook_run", run_id=key, cell_index=16))
+    assert item["analysis"] == cells[-1]["analysis"]

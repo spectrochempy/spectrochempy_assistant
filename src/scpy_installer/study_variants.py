@@ -296,6 +296,8 @@ def read_run_history(workspace, target, request):
             pass
     summary["output_count"] = len(cell["outputs"])
     summary.pop("cells")
+    if "analysis" in cell:
+        summary["analysis"] = cell["analysis"]
     summary["written_calls"] = _written_calls(cell["source"])
     return {**summary, "cell_index": index, "source": cell["source"], "output": output,
             "text": text[start:start+4000], "next_text_offset": start+4000 if start+4000 < len(text) else None,
