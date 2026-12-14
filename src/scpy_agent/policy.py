@@ -1,6 +1,7 @@
 """Project scientific MCP data into a bounded, single-study view."""
 
 import asyncio
+import hashlib
 import json
 import re
 
@@ -62,6 +63,10 @@ def next_page(data, key, current):
     return offset
 
 
+def printable_text(value):
+    return "".join(c for c in value if c.isprintable() or c in "\n\t")
+
+
 class StudyPolicy:
     """Keep the handle local. Only these reads are exposed as model tools."""
 
@@ -85,16 +90,17 @@ class StudyPolicy:
         self._text_cache = {}
 
     def _redact(self, value):
-        text = value if isinstance(value, str) else ""
+        text = printable_text(value) if isinstance(value, str) else ""
         private_values = ((self.secret, "[redacted]"), (self.handle, "[local reference]"),
                           (self.study_id, "[local reference]"), (self.notebook, "[path]"), (self.source_path, "[path]"))
         for private, replacement in private_values:
+            private = printable_text(private)
             if private:
                 text = text.replace(private, replacement)
         text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
         text = _AUTH_HEADER.sub("[redacted]", text)
         text = _PATH.sub("[path]", _QUOTED_PATH.sub("[path]", _SECRET.sub("[redacted]", text)))
-        return "".join(c for c in text if c.isprintable() or c in "\n\t")
+        return text
 
     def text(self, value, limit):
         clean = self._redact(value)
@@ -125,9 +131,11 @@ class StudyPolicy:
     async def verify(self):
         """Revalidate permissions and revisions before any inference or answer."""
         context = await self._read("get_study_context")
-        revision = context.get("context_revision")
-        if revision is None:
+        if context.get("context_revision") is None:
             raise AgentFailure("mcp_error", "The study has no readable context revision.")
+        fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode("utf-8")).digest()
+        if self.revisions is not None and fingerprint != self.revisions[0]:
+            raise AgentFailure("study_changed", "The saved context changed. Start a new session.")
         note_revision = None
         live_revision = None
         if self.notes:
@@ -144,9 +152,9 @@ class StudyPolicy:
         if self.live:
             if self.project:
                 await self._require_project_share()
-            elif self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
+            if self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
                 raise AgentFailure("study_changed", "The live notebook changed while checking the study.")
-        current = (revision, note_revision, live_revision)
+        current = (fingerprint, note_revision, live_revision)
         if self.revisions is not None and current != self.revisions:
             raise AgentFailure("study_changed", "An approved study revision changed. Start a new session.")
         self.revisions = current

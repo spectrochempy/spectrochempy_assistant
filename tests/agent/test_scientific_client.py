@@ -137,7 +137,8 @@ def test_native_provider_two_turn_dialogue_with_mock_http(provider, model, host,
             answer = await backend.run("What is selected?", policy, usage, Budget())
             assert "Check centering" in answer.text and "step:1.1" in answer.sources
             await backend.run("What would you check before PCA? Compare signal/noise at 1/100. "
-                              "Authorization: Basic c3ludGhldGljOnNlY3JldA==", policy, usage, Budget())
+                              "Authorization: Basic c3ludGhldGljOnNlY3JldA==\n"
+                              "Private literals: fa\u200bke-key and priva\u200bte-handle.", policy, usage, Budget())
 
     asyncio.run(scenario())
     assert len(incoming) == 3
@@ -293,21 +294,62 @@ def test_context_change_during_notes_verification_stops_next_model_request(monke
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("project", [True, False])
-def test_live_access_revoked_during_context_recheck_stops_provider_replay(monkeypatch, project):
+def test_saved_context_replaced_at_same_revision_stops_provider_replay(monkeypatch):
     monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
 
-    class RevokedStudy(ScientificMCP):
-        context_checks_until_revocation = None
+    class ReplacedContext(ScientificMCP):
+        replaced = False
 
         async def direct_call_tool(self, name, args):
             data = await super().direct_call_tool(name, args)
-            if name == "get_study_context" and self.context_checks_until_revocation:
-                self.context_checks_until_revocation -= 1
-                if self.context_checks_until_revocation == 0:
-                    self.shared = False
-            if name == "read_open_notebook" and not self.shared:
-                return {**STUDY, "status": "notebook_unbound"}
+            if name == "get_study_context" and self.replaced:
+                data["workflow"][0]["active_steps"][0]["text"] = "Restored step"
+            return data
+
+    server = ReplacedContext()
+    policy = StudyPolicy(server, STUDY)
+    usage = Usage()
+
+    def reply(_messages, _info):
+        assert not server.replaced
+        if usage.requests == 1:
+            return ModelResponse(parts=[ToolCallPart("study_context", {})])
+        return ModelResponse(parts=[TextPart("First answer [step:1.1]")])
+
+    async def scenario():
+        backend = PydanticAIBackend(FunctionModel(reply))
+        answer = await backend.run("Read the workflow", policy, usage, Budget())
+        assert "step:1.1" in answer.sources
+        server.replaced = True
+        with pytest.raises(AgentFailure) as reported:
+            await backend.run("Review the workflow again", policy, usage, Budget())
+        assert reported.value.code == "study_changed"
+        assert usage.requests == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("project", [True, False])
+@pytest.mark.parametrize("change", ["permission_revoked", "study_changed"])
+def test_live_access_or_revision_change_during_context_recheck_stops_replay(monkeypatch, project, change):
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+
+    class RevokedStudy(ScientificMCP):
+        context_checks_until_change = None
+        updated_notebook = False
+
+        async def direct_call_tool(self, name, args):
+            data = await super().direct_call_tool(name, args)
+            if name == "get_study_context" and self.context_checks_until_change:
+                self.context_checks_until_change -= 1
+                if self.context_checks_until_change == 0:
+                    self.shared = change != "permission_revoked"
+                    self.updated_notebook = change == "study_changed"
+            if name == "read_open_notebook":
+                if not self.shared:
+                    return {**STUDY, "status": "notebook_unbound"}
+                if self.updated_notebook:
+                    return {**data, "revision": "new-notebook-revision"}
             return data
 
     server = RevokedStudy()
@@ -315,7 +357,7 @@ def test_live_access_revoked_during_context_recheck_stops_provider_replay(monkey
     usage = Usage()
 
     def reply(_messages, _info):
-        assert server.shared
+        assert server.shared and not server.updated_notebook
         if usage.requests == 1:
             return ModelResponse(parts=[ToolCallPart("notebook_cell", {"cell": 0})])
         return ModelResponse(parts=[TextPart("First answer [cell:0]")])
@@ -324,10 +366,10 @@ def test_live_access_revoked_during_context_recheck_stops_provider_replay(monkey
         backend = PydanticAIBackend(FunctionModel(reply))
         answer = await backend.run("Read a cell", policy, usage, Budget())
         assert answer.sources == ("cell:0",)
-        server.context_checks_until_revocation = 2
+        server.context_checks_until_change = 2
         with pytest.raises(AgentFailure) as reported:
             await backend.run("Review the same cell", policy, usage, Budget())
-        assert reported.value.code == "permission_revoked"
+        assert reported.value.code == change
         assert usage.requests == 2
 
     asyncio.run(scenario())
