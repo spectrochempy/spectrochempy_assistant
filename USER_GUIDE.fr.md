@@ -56,6 +56,35 @@ peuvent partager une étape. **Visualization** indique que seuls les tracés de
 ce groupe ont été reconnus. Vérifie les liens dans **Review details…**, en
 particulier pour les boucles et les variables réutilisées.
 
+Un clic dans une cellule liée à une seule étape sélectionne cette étape
+pour les prochains essais. Si plusieurs étapes partagent la cellule,
+choisis **Show step**. Le passage automatique à la cellule suivante
+après exécution conserve l’étape choisie. Un clic sur une cellule sans
+lien replie les détails et désélectionne l’étape pour les prochains essais.
+
+Pour aérer une cellule Python de plusieurs lignes, sélectionne-la puis
+clique sur **Organize cell…** au-dessus des méthodes. Coche les débuts de
+cellule souhaités. Décoche une séparation pour réunir deux blocs. Le texte
+proposé apparaît en paragraphes ordinaires. Tu peux le modifier, laisser
+un champ vide ou décocher **Add Markdown text**.
+
+- **Cancel** ferme l’aperçu sans changement.
+- **Create a copy** ouvre un notebook indépendant dans le dossier de l’étude.
+- **Apply to notebook** remplace la cellule et étend ses liens à toutes les
+  cellules de code obtenues. Vérifie les liens après une annulation dans JupyterLab.
+
+Aucune cellule ne s’exécute. Le découpage efface les anciennes sorties
+de la cellule découpée dans le notebook obtenu. Les métadonnées comme les
+étiquettes restent sur la première partie. Relance le notebook avant
+d’interpréter les résultats.
+
+Dans une étape liée, déplie **Calls in this cell**. Un clic sur un appel
+sélectionne ses lignes sans les exécuter. **Definition** mène à la fonction
+locale quand elle est identifiable. Dans l’exemple MQMAS, tu peux ainsi
+retrouver séparément les ajustements `solo` et `joint`. La liste décrit le
+code et certains arguments. Elle ne compte pas les itérations. Un signe
+`+` après le nombre d’appels indique une liste tronquée.
+
 Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
 Pour cet exercice, garde les mêmes spectres et le même masque. Seule la
 façon de choisir le nombre de composantes va changer.

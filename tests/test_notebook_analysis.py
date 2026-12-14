@@ -123,3 +123,89 @@ def test_track_mask_and_chained_calls_in_source_order():
     assert [op["parents"] for op in ops] == [[], [0], [1], [2]]
     assert ops[1]["calls"] == ["mask"]
     assert ops[2]["calls"] == ["sp", "Experiment", "process"]
+
+
+def test_mqmas_alias_calls_keep_both_kernels_and_fits_in_one_cell():
+    result = analyze(["inv = scp.nmr.mqmas_inversion\n"
+                      "q = inv.build_kernel(x)\nm = inv.build_kernel(y)\n"
+                      "solo = inv.fit(x, q, regularization=0.001)\n"
+                      "joint = inv.fit(\n    x, q, mas=y, mas_kernel=m)"])
+    details = result["operations"][0]["details"]
+    assert [d["output"] for d in details] == ["q", "m", "solo", "joint"]
+    assert [d["name"] for d in details] == ["inv.build_kernel"] * 2 + ["inv.fit"] * 2
+    assert details[2]["arguments"] == "x, q, regularization=0.001"
+    assert details[3]["arguments"] == "x, q, mas=y, mas_kernel=m"
+    assert (details[3]["start"], details[3]["end"]) == (5, 6)
+    assert not result["fits"]  # No estimator identity inferred from a module call.
+
+
+def test_shared_local_function_links_without_running_or_exporting_the_body():
+    data = analyze(["def transfer(t, rf):\n    raise RuntimeError('private')",
+                    "a = scp.NDDataset([transfer(t, rf) for t in times])",
+                    "b = scp.NDDataset([transfer(200e-6, rf) for rf in fields])",
+                    "transfer = other", "c = scp.NDDataset(transfer(t, rf))"])
+    first, second, last = data["operations"]
+    for op in (first, second):
+        call, dataset = op["details"]
+        assert call["name"] == "transfer" and call["repeated"]
+        assert call["definition"] == {"index": 0, "start": 1, "end": 2}
+        assert "repeated" not in dataset
+    assert [d["name"] for d in last["details"]] == ["scp.NDDataset"]
+    assert "private" not in repr(data)
+
+
+def test_detailed_calls_are_bounded_and_do_not_leak_strings():
+    op = analyze(["x = scp.read('private/path')\n" + "x.plot(title='private')\n" * 100])["operations"][0]
+    assert len(op["details"]) == 80 and op["truncated"]
+    assert "private" not in repr(op)
+
+
+def test_organize_cell_keeps_decorators_comments_loops_and_multiline_calls():
+    from scpy_installer.notebook_analysis import organize_cell
+
+    source = """import spectrochempy as scp
+
+# use both inputs
+@cache
+def transfer(x, y):
+    return x + y
+
+for x in data:
+    if x:
+        transfer(
+            x, 1
+        )
+solo = inv.fit(a, b)
+joint = inv.fit(
+    a, b, mas=c
+)
+"""
+    sections = organize_cell(source)["sections"]
+    assert [s["start"] for s in sections] == [1, 3, 8, 13, 14]
+    assert [s["title"] for s in sections[-2:]] == ["Fit solo", "Fit joint"]
+    assert all(s["split"] for s in sections)
+
+
+def test_organize_groups_coordinates_and_retains_optional_boundaries():
+    from scpy_installer.notebook_analysis import organize_cell
+
+    plan = organize_cell("x=scp.Coord.arange(10)\ny=scp.Coord.arange(11)\na=1; b=2\nX=scp.zeros((2,3))")
+    assert [s["start"] for s in plan["sections"]] == [1, 2, 3, 4]
+    assert [s["split"] for s in plan["sections"]] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("source", ["%%time\nx=1", "x=(\n", "x=1; y=2", "from __future__ import annotations\nx=1"])
+def test_organize_rejects_unsafe_or_indivisible_code(source):
+    from scpy_installer.notebook_analysis import organize_cell
+
+    assert "reason" in organize_cell(source)
+
+
+def test_organize_points_to_invalid_line_without_echoing_source():
+    from scpy_installer.notebook_analysis import organize_cell
+
+    plan = organize_cell("response = inv.mqmas_response(\n    width=900,extra note isn't code\n)")
+    assert plan["line"] == 2 and "string" in plan["reason"]
+    assert "extra note" not in repr(plan)
+    magic = organize_cell("x = 1\n%time x")
+    assert magic["line"] == 2 and "IPython" in magic["reason"]

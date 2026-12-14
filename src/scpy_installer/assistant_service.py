@@ -472,10 +472,14 @@ class AssistantAnalysisHandler(APIHandler):
     @web.authenticated
     @authorized(action="read", resource="contents")
     async def post(self):
-        from .notebook_analysis import analyze
+        from .notebook_analysis import analyze, organize_cell
 
         try:
-            result = await asyncio.to_thread(analyze, self.get_json_body())
+            payload = self.get_json_body()
+            if isinstance(payload, dict) and set(payload) == {"organize"}:
+                result = await asyncio.to_thread(organize_cell, payload["organize"])
+            else:
+                result = await asyncio.to_thread(analyze, payload)
         except ValueError:
             raise web.HTTPError(400, "Unsupported notebook size or format.") from None
         self.finish(result)

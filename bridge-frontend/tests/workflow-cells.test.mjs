@@ -105,3 +105,16 @@ test('workflow numbers count code in document order regardless of execution hist
   const model={cells:{length:cells.length,get:i=>cells[i]}};
   assert.equal(cellLabels(model.cells)[locateCell({model},'plot')],'Code cell 2');
 });
+
+test('cell focus distinguishes unique, disabled, shared and named links',async()=>{
+  const {linkedSteps}=await import('../active-context.js');
+  const step={enabled:true,text:'Maps'};
+  const a={id:'custom',steps:[{...step,enabled:false},step],
+    cell_links:{'step-0':['maps'],'step-1':['maps','shared']}};
+  const b={id:'nmr-fid1d',steps:[step],cell_links:{phase:['shared','fid']}};
+  const find=id=>linkedSteps([a,b],[],{phase:{guide:b.id,label:'Phase'}},id);
+  assert.deepEqual(find('unlinked'),[]);
+  assert.deepEqual(find('maps').map(m=>m.key),['step-1']);
+  assert.deepEqual(find('shared').map(m=>m.key),['step-1','phase']);
+  assert.equal(find('fid')[0].block,b);
+});

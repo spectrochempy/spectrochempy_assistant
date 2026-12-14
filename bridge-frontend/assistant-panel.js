@@ -1,3 +1,4 @@
+import {organizationPreview,organizedCells,applyOrganization} from './organize-cell.js';
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
@@ -20,7 +21,7 @@ import { IMainMenu } from '@jupyterlab/mainmenu';
 import { graphView } from './trial-graph';
 import { appendTrialNote, pathSummary, restoredSummary, trialNote } from './trial-notes';
 import { assignmentCandidate, projectAction, restoredInputs, validProject } from './study-project';
-import { ActiveGuides, editSteps, workflowChoices, inspectDatasets, StudyContextPersistence } from './active-context';
+import { ActiveGuides, linkedSteps, editSteps, workflowChoices, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
 import { ServerConnection } from '@jupyterlab/services';
@@ -623,11 +624,41 @@ export const assistantPlugin = {
       const info = studySelection(study,widget,path,window.scpyDesktopNotebookStudies?.get(widget));
       return info.status === 'selected' && info.active_notebook === study?.notebook ? widget.content : null;
     };
+    // A deliberate click can change the trial target. Automatic cell advances,
+    // typing and programmatic navigation must leave a manual choice alone.
+    function followCell(event) {
+      if (event.button!==0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey ||
+          busy || dialog || editing || closingTabs || restoring || !blocks.getClientRects().length) return;
+      const study=selected();
+      const notebook=observedNotebook;
+      if (!study || !notebook || activeNotebook(study)!==notebook ||
+          !persistence.entries.get(study.folder)?.loaded) return;
+      const cell=notebook.activeCell;
+      const id=cell?.model.id;
+      if (!cell?.node.contains(event.target) || locateCell(notebook,id)<0) return;
+      const state=activeGuides.forStudy(study.folder);
+      const matches=linkedSteps(state.guides,guideInventory,targets,id);
+      if (!matches.length) {
+        activeGuides.clearTarget(study.folder);
+        renderActiveContext();
+        return;
+      }
+      if (matches.length!==1) return;
+      const [{block,key}]=matches;
+      if (block.target!==key || !expanded.has(block)) {
+        expanded.add(block);
+        activeGuides.focus(study.folder,block,key);
+        renderActiveContext();
+      }
+      blocks.querySelector('button[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+    }
     const observeNotebook = notebook => {
       if (observedNotebook === notebook) return;
+      observedNotebook?.node.removeEventListener('click',followCell,true);
       stopObserving?.();
       stopRestore?.();
       observedNotebook = notebook;
+      notebook?.node.addEventListener('click',followCell,true);
       stopRestore=notebook && observeRestore(app.shell.currentWidget.sessionContext,dismiss=>{
         dismissRestore=dismiss;
         updateRestore();
@@ -637,7 +668,7 @@ export const assistantPlugin = {
       });
     };
     panel.disposed.connect(() => observeNotebook(null));
-    const showCell = (study,id) => run(async () => {
+    const revealCell = async (study,id,range=null) => {
       if (selected() !== study) return;
       if (!activeNotebook(study)) await navigation.go(study,{notebook:true});
       const notebook = selected() === study && activeNotebook(study);
@@ -645,7 +676,80 @@ export const assistantPlugin = {
       if (index < 0) throw new Error('Cannot locate a unique linked cell in the study notebook.');
       notebook.activeCellIndex = index;
       await notebook.scrollToItem(index,'center');
+      if (!range) return;
+      const cell=notebook.widgets[index];
+      await cell?.ready;
+      if (activeNotebook(study)!==notebook || notebook.activeCell!==cell ||
+          cell.model.id!==id || cell.model.sharedModel.getSource()!==range.source)
+        throw Error('The cell changed. Review it again.');
+      const editor=cell.editor;
+      if (!editor) return;
+      const start={line:range.start-1,column:0};
+      const end={line:range.end-1,column:editor.getLine(range.end-1).length};
+      editor.setSelection({start,end});
+      editor.revealPosition(start);
+    };
+    const showCell = (study,id,range=null) => run(()=>revealCell(study,id,range));
+    const organizeCell = (study,notebook,cell) => run(async()=>{
+      const widget=app.shell.currentWidget;
+      const model=notebook.model;
+      const index=locateCell(notebook,cell.id);
+      if (index<0 || activeNotebook(study)!==notebook || model.cells.get(index)!==cell)
+        throw Error('Select the cell again.');
+      const original=cell.sharedModel.toJSON();
+      const source=cell.sharedModel.getSource();
+      const state=activeGuides.forStudy(study.folder);
+      const before=JSON.stringify(original);
+      const endpoint=settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis';
+      const plan=await request('POST',{organize:source},endpoint);
+      if (!plan.sections) {
+        const line=plan.line;
+        const buttons=[Dialog.cancelButton({label:'Close'})];
+        const node=element('div','scpy-notebook-preview');
+        if (line) {
+          node.append(element('strong','',cellLabels(model.cells)[index]+' · Line '+line),
+            element('pre','scpy-organize-error',source.split('\n')[line-1]));
+          buttons.push(Dialog.okButton({label:'Go to line '+line}));
+        }
+        node.append(element('p','',plan.reason || 'No split available.'));
+        const answer=await showDialog({title:'Organize cell',body:new Widget({node}),buttons});
+        if (line && answer.button.accept) await revealCell(study,cell.id,{source,start:line,end:line});
+        return;
+      }
+      const preview=organizationPreview(element,source,plan.sections);
+      const answer=await showDialog({title:'Organize cell · '+cellLabels(model.cells)[index],
+        body:new Widget({node:preview.node}),defaultButton:0,
+        buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Create a copy',actions:['copy']}),
+          Dialog.okButton({label:'Apply to notebook'})]});
+      if (!answer.button.accept) return;
+      if (selected()!==study || widget.isDisposed || app.shell.currentWidget!==widget ||
+          activeNotebook(study)!==notebook || widget.context.model!==model ||
+          locateCell(notebook,cell.id)!==index || model.cells.get(index)!==cell ||
+          before!==JSON.stringify(cell.sharedModel.toJSON()) || cell.executionState==='running' ||
+          widget.context.sessionContext?.session?.kernel?.status==='busy')
+        throw Error('Notebook changed or running. Wait and review the cell again.');
+      const cells=organizedCells({...original,source,id:cell.id},preview.parts());
+      if (answer.button.actions?.includes('copy')) {
+        const content=structuredClone(model.toJSON());
+        content.cells.splice(index,1,...cells);
+        const files=app.serviceManager.contents;
+        const copy=await files.newUntitled({path:study.folder,type:'notebook'});
+        await files.save(copy.path,{type:'notebook',format:'json',content});
+        status.textContent='Created '+copy.path+'. The study notebook is unchanged.';
+        await app.commands.execute('docmanager:open',{path:copy.path});
+        return;
+      }
+      if (model.readOnly || widget.context.contentsModel?.writable===false ||
+          cell.getMetadata('editable')===false || cell.getMetadata('deletable')===false)
+        throw Error('This cell is protected. Create a copy instead.');
+      if (applyOrganization(notebook,index,cells,state.guides)) {
+        activeGuides.changed(study.folder);
+        await persistence.flush(study.folder);
+      }
+      status.textContent='Cell organized. Review the links and rerun to check results.';
+      await notebook.scrollToItem(notebook.activeCellIndex,'center');
     });
+    let showOrganizationHelp=true;
     const renderCell = (study,state,notebook,locked,labels) => {
       cellContext.replaceChildren();
       const cell = notebook?.activeCell?.model;
@@ -665,19 +769,32 @@ export const assistantPlugin = {
         cellContext.appendChild(button);
       };
       const heading = element('strong','',labels[position]);
-      const steps = state.guides.map(block => workflowChoices(block,guideInventory.find(g=>g.id===block.id),targets));
-      state.guides.forEach((block,i) => {
-        for (const [key,step] of steps[i].choices) {
-          if (!block.cell_links?.[key]?.includes(cell.id)) continue;
-          entry(`Show step · ${i+1}. ${methodName(block)} · ${step.label}`,()=>{
-            expanded.add(block);
-            activeGuides.focus(study.folder,block,key);
-          });
-        }
-      });
+      for (const {block,index,key,step} of linkedSteps(state.guides,guideInventory,targets,cell.id)) {
+        entry(`Show step · ${index+1}. ${methodName(block)} · ${step.label}`,()=>{
+          expanded.add(block);
+          activeGuides.focus(study.folder,block,key);
+        });
+      }
       if (cellContext.childElementCount) {
         heading.textContent += ' · Linked';
         cellContext.prepend(heading);
+      } else {
+        heading.textContent+=' · No linked step';
+        cellContext.append(heading);
+      }
+      if (cell.type==='code' && cell.sharedModel.getSource().trim().includes('\n')) {
+        const card=element('div','scpy-organize-card');
+        const help=element('details','');
+        help.open=showOrganizationHelp;
+        help.append(element('summary','','Split this cell into steps'),
+          element('div','','Preview where to split the code and edit Markdown text. Try Create a copy to keep the original. No code runs.'));
+        help.ontoggle=()=>{if (help.isConnected) showOrganizationHelp=help.open;};
+        const organize=element('button','scpy-assistant-primary','Organize cell…');
+        organize.disabled=locked;
+        organize.title='Preview code splits and editable Markdown text for the active cell.';
+        organize.onclick=()=>organizeCell(study,notebook,cell);
+        card.append(help,organize);
+        heading.after(card);
       }
     };
     // Keep the last complete display while a user edits or reruns the fit.
@@ -1513,6 +1630,30 @@ export const assistantPlugin = {
             };
             row.append(go,remove);
             detail.appendChild(row);
+            const op=scan?.analysis?.operations?.find(item=>item.index===index);
+            if (!op?.details?.length) continue;
+            const group=element('details','scpy-operation-list');
+            group.append(element('summary','', 'Calls in this cell ('+op.details.length+(op.truncated?'+':'')+')'),
+              element('div','scpy-assistant-muted','Detected in code. Select a call to highlight its lines.'));
+            for (const call of op.details) {
+              const lines=call.start===call.end?'L'+call.start:'L'+call.start+'–'+call.end;
+              const caption=(call.output?call.output+' = ':'')+call.name+'('+call.arguments+')';
+              const jump=element('button','scpy-quiet',lines+' · '+caption);
+              jump.title='Show these lines without running the cell';
+              jump.disabled=locked;
+              jump.onclick=()=>showCell(study,id,{...call,source:scan.cells[index].source});
+              group.append(jump);
+              if (call.repeated) group.append(element('div','scpy-assistant-muted','Inside a comprehension'));
+              const def=call.definition;
+              const target=def && scan.cells[def.index];
+              if (target) {
+                const link=element('button','scpy-quiet','↳ Definition · '+labels[def.index]+' · L'+def.start);
+                link.disabled=locked;
+                link.onclick=()=>showCell(study,target.id,{...def,source:target.source});
+                group.append(link);
+              }
+            }
+            detail.appendChild(group);
           }
 
           const actions=element('div','scpy-method-actions scpy-trial-actions');
