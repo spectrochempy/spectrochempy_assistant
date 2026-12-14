@@ -88,7 +88,8 @@ class ScientificMCP:
                             "Inspect the baseline.\n"
                             f"Selected source is {self.source_path}.\n"
                             "MISTRAL_API_KEY: `EXAMPLE_FAKE_VALUE_1234`\n"
-                            "**Authorization**: Basic c3ludGhldGljOnNlY3JldA=="}
+                            "**Authorization**: Basic c3ludGhldGljOnNlY3JldA==\n"
+                            "Use $A /A_0$ for the normalization."}
         if name == "get_agent_capabilities":
             return {"live_notebook": True, "document": "shared" if self.shared else "unshared"}
         if name == "read_open_notebook":
@@ -335,7 +336,7 @@ def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evide
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     assert json.loads(output)["text"] == (
         "Check centering. [redacted]\nStudy folder: [path]\nPath: [path]\nNotebook: [path]. Inspect the baseline."
-        "\nSelected source is [path].\n[redacted]\n[redacted]"
+        "\nSelected source is [path].\n[redacted]\n[redacted]\nUse $A /A_0$ for the normalization."
     )
     follow_up = json.dumps(received[2])
     assert "Read the saved notes." in follow_up
@@ -362,8 +363,16 @@ def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_pat
     asyncio.run(scenario())
 
 
-def test_live_code_is_redacted_without_altering_calculations_in_provider_payload():
+@pytest.mark.parametrize("shell", [False, True])
+def test_live_code_is_redacted_without_altering_calculations_in_provider_payload(shell):
     received = []
+
+    class CellFixture(ScientificMCP):
+        async def direct_call_tool(self, name, args):
+            page = await super().direct_call_tool(name, args)
+            if shell and name == "read_notebook_cell":
+                page["text"] = "%%bash\nscp-reader /Users/chemist/measurements/PrivateBatch.spc\n"
+            return page
 
     def respond(request):
         body = json.loads(request.content)
@@ -374,12 +383,13 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
         return httpx2.Response(200, json=response)
 
     async def scenario():
-        server = ScientificMCP()
+        server = CellFixture()
         server.source_path = "/Users/synthetic/measurements/Patient A 003.spc"
         server.extra_cell_source = (
             '\nos.environ["MISTRAL_API_KEY"] = "DEMO_OTHER_MISTRAL_KEY_1234"\n'
             'mistral_api_key: str = "DEMO_OTHER_TYPED_KEY_1234"\n'
-            'selected = scp.read("Patient A 003.spc")'
+            'selected = scp.read("Patient A 003.spc")\n'
+            'url = "postgresql://analyst:DEMO_CONFIDENTIAL@lab.example:5432/db"'
         )
         policy = StudyPolicy(server, STUDY, live=True)
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
@@ -389,10 +399,14 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     assert len(received) == 2
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     text = json.loads(output)["text"]
+    if shell:
+        assert text == "%%bash\nscp-reader [path]\n"
+        return
     assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
     assert "DEMO_OTHER_MISTRAL_KEY_1234" not in text
     assert "DEMO_OTHER_TYPED_KEY_1234" not in text
     assert "Patient A 003.spc" not in text
+    assert "DEMO_CONFIDENTIAL" not in text
     assert "confidential sample.spc" not in text
     assert "Batch 37" not in text and "Private Study" not in text
     assert "scaled = sample/reference/integration_time" in text

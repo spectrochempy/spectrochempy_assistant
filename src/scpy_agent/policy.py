@@ -33,9 +33,11 @@ _AUTH_HEADER = re.compile(
     r"""(?i)(?:\*{1,2}|__|["'\x60])?\bauthorization(?:\*{1,2}|__|["'\x60])?\s*[:=]\s*"""
     r"""(?:basic|bearer)\s+[^\s'"\x60,;]+"""
 )
+_CREDENTIAL_URI = re.compile(r"""(?i)\b[a-z][\w+.-]*://[^/\s'"<>@]+@[^\s'"<>]+""")
 _PATH_COMPONENT = r"""(?:(?!\.(?:\s|$))[^\r\n\t'"<>|,;:\[\]{}\\/])+"""
 _ABSOLUTE_PATH = re.compile(
-    r"""(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/(?=[^\W\d_]|[._~]))"""
+    r"""(?i)(?:file://|[a-z]:[\\/]|\\\\(?=[\w.-]+[/\\])|(?<![\w:)\]}])"""
+    r"""(?:(?:~|\.{1,2})/|/(?=[\w.-]+/|(?:Users|home|Volumes|mnt|media|private|var|tmp|etc|opt|srv|root|run)\b)))"""
     rf"(?:{_PATH_COMPONENT}[/\\])*(?:\[path\]|{_PATH_COMPONENT}?\.[\w-]+(?=\.(?:\s|$)|[^\w./\\-]|$)|{_PATH_COMPONENT})"
 )
 _PATH = re.compile(
@@ -49,6 +51,7 @@ _LITERAL_PATH = re.compile(
     r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
 )
 _RELATIVE_FOLDER = re.compile(r"(?:[\w .()-]+[/\\])+[\w .()-]+[/\\]?")
+_SHELL_CELL = re.compile(r"\A[ \t\n]*%%(?:bash|sh|zsh|fish|cmd|powershell|script)\b", re.IGNORECASE)
 _MARKDOWN_CODE = re.compile(
     r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
     r"|(?P<tick>`+)(?!`)(?P<inline>[^\n]*?)(?P=tick)(?!`)",
@@ -94,7 +97,9 @@ def printable_text(value):
 
 
 def redact_credentials(value):
-    return _SECRET.sub("[redacted]", _AUTH_HEADER.sub("[redacted]", _QUOTED_CREDENTIAL.sub("[redacted]", value)))
+    value = _CREDENTIAL_URI.sub("[redacted]", value)
+    value = _QUOTED_CREDENTIAL.sub("[redacted]", value)
+    return _SECRET.sub("[redacted]", _AUTH_HEADER.sub("[redacted]", value))
 
 
 def redact_quoted_path(match, *, code=False):
@@ -151,7 +156,7 @@ class StudyPolicy:
                 text = text.replace(f"{quote}{source_name}{quote}", f"{quote}[path]{quote}")
             if "." in source_name:
                 text = re.sub(rf"(?<![\w.-]){re.escape(source_name)}(?![\w-]|\.[\w-])", "[path]", text)
-        if code:
+        if code and not _SHELL_CELL.match(text):
             return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
         return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
 
