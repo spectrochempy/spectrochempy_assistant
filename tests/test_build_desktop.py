@@ -29,6 +29,7 @@ def builder(tmp_path, monkeypatch):
     monkeypatch.setattr(module.subprocess, "check_output", lambda command, **kwargs:
                         "" if "status" in command else module.REVISION)
     monkeypatch.setattr(module.shutil, "which", lambda name: "/build/uv")
+    monkeypatch.setattr(module, "collect_licenses", lambda root, source, target: target.mkdir())
     return module, upstream
 
 
@@ -80,8 +81,38 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
                 "linux": "preview.AppImage" if appimage else "preview.rpm" if rpm else "preview.deb"}[platform]
     module.build(upstream, tmp_path / "work", output, appimage=appimage, rpm=rpm)
     assert (output / (filename + ".sha256")).read_text().endswith(f"  {filename}\n")
+    assert (tmp_path / "work/app/licenses").is_dir()
     record = json.loads((output / "desktop-build.json").read_text())
     assert bool(calls) is (platform == "darwin")
     assert record["signed"] is (platform == "darwin")
     assert record["publisher_signed"] is False and record["notarized"] is False
     assert (record["macos_signing"] is not None) is (platform == "darwin")
+
+
+def test_credits_collect_build_inputs_and_reject_missing_terms(builder, tmp_path, monkeypatch):
+    import desktop_licenses as credits
+
+    module, upstream = builder
+    electron = upstream / "node_modules/electron/dist"
+    electron.mkdir()
+    for name in ("LICENSE", "LICENSES.chromium.html"):
+        (electron / name).write_text(name)
+    monkeypatch.setattr(credits, "python_license", lambda: upstream / "LICENSE")
+
+    def dist(name):
+        item = Path(f"{name}.dist-info/licenses/LICENSE-MIT")
+        source = tmp_path / item
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(name)
+        return SimpleNamespace(version="1.2", files=[item], locate_file=lambda path: tmp_path / path)
+
+    monkeypatch.setattr(credits, "distribution", dist)
+    folder = tmp_path / "credits"
+    credits.collect_licenses(module.ROOT, upstream, folder)
+    assert (folder / "Electron.txt").read_text() == "LICENSE"
+    assert (folder / "JupyterLab-Desktop.txt").read_text() == "fixture"
+    assert (folder / "LICENSE").read_bytes() == (module.ROOT / "LICENSE").read_bytes()
+    assert (folder / "uv-1.2/licenses/LICENSE-MIT").read_text() == "uv"
+    monkeypatch.setattr(credits, "distribution", lambda _: SimpleNamespace(version="1", files=[]))
+    with pytest.raises(FileNotFoundError, match="Missing license for uv"):
+        credits.collect_licenses(module.ROOT, upstream, tmp_path / "incomplete")

@@ -179,6 +179,16 @@ checkout can be selected for a new workspace. A 1.5 development installation
 must report the actual installed revision; this prototype does not relabel 1.4.
 The Assistant application version is independent of the scientific package versions.
 
+## License and acknowledgements
+
+SpectroChemPy Assistant is released under [CeCILL-B](LICENSE). We thank the
+Project Jupyter contributors for [JupyterLab Desktop](https://github.com/jupyterlab/jupyterlab-desktop),
+whose LabView component powers our notebook window under BSD-3-Clause.
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for credits and license
+texts. In Desktop builds after alpha 1, choose **Help → About SpectroChemPy
+Assistant → Show licenses** to find them offline.
+
 ## Documentation
 
 Repository documentation follows `main`. Use the downloadable preview's release
