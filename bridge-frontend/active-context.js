@@ -124,7 +124,14 @@ export class ActiveGuides {
         if (index < 0 || guides[index] !== block || JSON.stringify(guides) !== original) return false;
         if (!draft.remove && draft.position === index && JSON.stringify(draft.guide) === JSON.stringify(block)) return true;
         guides.splice(index, 1);
-        if (!draft.remove) guides.splice(draft.position, 0, draft.guide);
+        if (!draft.remove) {
+          // Import controls keep unsaved settings keyed by the live block.
+          for (const key of Object.keys(block)) {
+            if (!Object.hasOwn(draft.guide, key)) delete block[key];
+          }
+          Object.assign(block, draft.guide);
+          guides.splice(draft.position, 0, block);
+        }
         this.changed(study);
         return true;
       }

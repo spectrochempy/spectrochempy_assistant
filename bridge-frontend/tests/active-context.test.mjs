@@ -254,3 +254,24 @@ test('applying a stale draft cannot overwrite newer workflow changes',()=>{
   assert.equal(draft.apply(),false);
   assert.equal(plans.forStudy('study').guides[0].title,'Updated elsewhere');
 });
+
+test('cancel and apply preserve unsaved import controls across method reordering',()=>{
+  const plans = new ActiveGuides();
+  const block = plans.append('study',{id:'import',title:'Import',steps:['Read']});
+  plans.append('study',{id:'custom',title:'Analysis',steps:['Fit']});
+  const settings = {path:'/data/first.spa',reader:'omnic',variable:'X',filename:'first.scp'};
+  const drafts = new WeakMap([[block,settings]]);
+  const {guides} = plans.forStudy('study');
+  block.target = 'step-0';
+  const cancelled = plans.editMethod('study',block);
+  cancelled.position = 1;
+  delete cancelled.guide.target;
+  assert.equal(drafts.get(guides[0]),settings);
+  assert.equal(block.target,'step-0');
+  const move = plans.editMethod('study',block);
+  move.position = 1;
+  delete move.guide.target;
+  assert.equal(move.apply(),true);
+  assert.equal(drafts.get(guides[1]),settings);
+  assert.equal(Object.hasOwn(guides[1],'target'),false);
+});
