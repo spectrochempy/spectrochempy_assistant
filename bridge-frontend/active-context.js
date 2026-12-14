@@ -82,6 +82,16 @@ export function workflowChoices(block, source, targets) {
   return {original,choices};
 }
 
+// Only enabled steps and visible named shortcuts can receive notebook focus.
+export function linkedSteps(guides,inventory,targets,id) {
+  return guides.flatMap((block,index)=>{
+    const source=inventory.find(item=>item.id===block.id);
+    return workflowChoices(block,source,targets).choices
+      .filter(([key])=>block.cell_links?.[key]?.includes(id))
+      .map(([key,step])=>({block,index,key,step}));
+  });
+}
+
 // A numbered focus refers to an editable step. Follow the same object on reorder.
 export function editSteps(guide, edit) {
   const index = guide.target?.match(/^step-(\d+)$/)?.[1];

@@ -239,8 +239,35 @@ These templates work without AI and apply only to the original import steps.
 In the study notebook, select a code or Markdown cell, choose a workflow
 step and click **Link current**. You can link several cells to a step,
 including a note explaining your choice. **Go to Code cell** returns to the cell
-even after you move it. Selecting a linked cell offers **Show step**.
+even after you move it. Clicking a cell linked to one step selects that step for
+new trials and keeps the cursor in the notebook. If several steps share
+the cell, choose **Show step**. Running a cell and advancing automatically
+leaves the selected step unchanged. Clicking a cell without a link closes
+the step details and clears the current step for future trials.
+
+For multiline Python, select the cell and choose **Organize cell…** above
+the workflow methods. Check a statement to start a new cell or uncheck it
+to merge it with the preceding code. The suggested text appears as ordinary
+Markdown paragraphs. Edit it, leave individual fields blank or uncheck
+**Add Markdown text**. **Cancel** discards
+the preview. **Create a copy** opens a separate notebook in the study folder
+and leaves the study workflow unchanged. **Apply to notebook** replaces
+the selected cell. Each linked step then points to all the resulting code
+cells. Review those links after splitting or undoing in JupyterLab.
+
+The preview uses Python syntax and does not run code. It keeps compound
+statements together. A split can change visible outputs and cell metadata
+such as tags stays on the first part. Splitting clears that cell's saved
+outputs and execution count in the resulting notebook. Check later outputs
+with a fresh run before relying on them.
 **Unlink** removes the bookmark and keeps the cell.
+
+Expand a linked step and choose **Calls in this cell** to inspect detected
+calls, selected arguments and output names. Select a call to highlight its
+lines. **Definition** takes you to a local function when its definition
+can be identified. No code runs. The list shows call sites, even for
+repeated calls in a comprehension. Loops, dynamic code and reassignments
+can leave gaps. A plus sign after the count indicates a partial list.
 
 **Detected workflow** can recognize a fit on a variable assigned in the
 notebook, including a model from a plugin such as `scp.iris.IRIS(...)`.

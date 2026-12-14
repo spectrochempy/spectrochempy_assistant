@@ -435,3 +435,15 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 }
 .scpy-detected-workflow ol { margin: 6px 0; padding-left: 1.5em; }
 .scpy-assistant-panel .scpy-detected-workflow button { width: 100%; margin-top: 5px; }
+
+.scpy-operation-list {margin:4px 0 8px; padding:4px 6px; background:var(--jp-layout-color2);}
+.scpy-operation-list summary {cursor:pointer; font-weight:600;}
+.scpy-operation-list button.scpy-quiet {white-space:normal; overflow-wrap:anywhere; line-height:1.35; font-size:12px;}
+.scpy-organize .scpy-preview-list {max-height:52vh;}
+.scpy-organize-heading {width:100%;box-sizing:border-box;padding:5px;color:inherit;background:var(--jp-layout-color0);border:1px solid var(--jp-border-color1);}
+.scpy-organize-heading[hidden] {display:none;}
+.scpy-organize-card {margin:6px 0;padding:8px 10px;border-left:3px solid var(--jp-brand-color1);background:color-mix(in srgb,var(--jp-brand-color1) 9%,var(--jp-layout-color1));line-height:1.45;}
+.scpy-organize-card summary {cursor:pointer;font-weight:600;}
+.scpy-organize-card details div {margin-top:4px;}
+.scpy-assistant-panel .scpy-organize-card button {width:100%;margin-top:7px;padding:6px;font-weight:600;}
+.scpy-organize-error {white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid var(--jp-error-color1);padding:8px;background:var(--jp-layout-color2);}
