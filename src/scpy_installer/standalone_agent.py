@@ -130,6 +130,8 @@ class ProjectAgent:
         if not isinstance(request, dict):
             raise ValueError("Invalid MCP request.")
         action = request.get("action")
+        if action == "get_study_context" and request.get("include_live_revision") is True:
+            raise ValueError("Live notebook context requires the running JupyterLab project.")
         if action == "connect":
             return {"status": "connected", "workspace_selected": True,
                     "mode": "jupyterlab" if self.notebook_relay else "saved",
@@ -200,6 +202,16 @@ class ProjectAgent:
         if not isinstance(request, dict):
             raise ValueError("Invalid MCP request.")
         action = request.get("action")
+        if action == "get_study_context" and request.get("include_live_revision") is True:
+            handle = request.get("handle")
+            live = await self.dispatch({"action": "read_open_notebook", "handle": handle, "offset": 0}, grant)
+            saved = self.dispatch_saved({**request, "include_live_revision": False}, grant)
+            binding, notebook = self.study_binding(request)
+            shared = self.notebook_relay and self.capabilities(grant, binding, notebook).get("document") == "shared"
+            current_grant = self.current_grant()
+            if not shared or current_grant is None or current_grant.get("token") != grant.get("token"):
+                return {**saved, "live_status": "unavailable"}
+            return {**saved, "live_status": live.get("status"), "live_revision": live.get("revision")}
         edit = ("insert_cell", "update_cell", "delete_cell", "save_notebook")
         live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel",
                 "read_open_notebook", "read_notebook_cell")

@@ -44,6 +44,7 @@ def block_network(monkeypatch):
 class ScientificMCP:
     revision = "revision-a"
     notes_revision = "sha256-test"
+    source_path = "/Users/private/spectra.csv"
     shared = True
 
     def __init__(self):
@@ -66,9 +67,13 @@ class ScientificMCP:
             return STUDY.copy()
         assert args["study_handle"] == STUDY["study_handle"]
         if name == "get_study_context":
+            live = {}
+            if args.get("include_live_revision"):
+                page = await self.direct_call_tool("read_open_notebook", {"study_handle": STUDY["study_handle"], "offset": 0})
+                live = {"live_status": page["status"], "live_revision": page.get("revision")}
             notes = {"notes_revision": self.notes_revision} if args.get("include_notes_revision") else {}
-            return {**STUDY, **notes, "context_revision": self.revision,
-                    "selected_source": {"path": "/Users/private/spectra.csv"},
+            return {**STUDY, **notes, **live, "context_revision": self.revision,
+                    "selected_source": {"path": self.source_path},
                     "workflow": [{"id": "pca", "title": "PCA", "active_steps": [
                         {"index": 0, "text": "Check centering and residuals using /Users/private/spectra.csv. "
                                              "Inspect isotropic/direct axes and the callable/matrix contract. "
@@ -79,10 +84,15 @@ class ScientificMCP:
                     "text": "Check centering. OPENAI_API_KEY=very-private-value\n"
                             "Study folder: studies/Private Study\nPath: studies\\Private Study\\notes.md\n"
                             "Notebook: /Users/chemist/Work/Private Trial/workspace/studies/Private Study/a.ipynb. "
-                            "Inspect the baseline."}
+                            "Inspect the baseline.\n"
+                            f"Selected source is {self.source_path}.\n"
+                            "MISTRAL_API_KEY: `EXAMPLE_FAKE_VALUE_1234`\n"
+                            "**Authorization**: Basic c3ludGhldGljOnNlY3JldA=="}
         if name == "get_agent_capabilities":
             return {"live_notebook": True, "document": "shared" if self.shared else "unshared"}
         if name == "read_open_notebook":
+            if not self.shared:
+                return {**STUDY, "status": "notebook_unbound"}
             return {**STUDY, "status": "open", "revision": "notebook-revision", "next_offset": None,
                     "cells": [{"index": 0, "type": "code", "source": {"text": "import spectrochempy as scp"},
                                "outputs": ["private numerical dump"]}]}
@@ -300,7 +310,7 @@ def test_truncated_provider_answer_is_reported_with_usage(provider, model):
     assert not usage.incomplete
 
 
-def test_unquoted_known_study_paths_are_removed_from_provider_notes_payload():
+def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evidence():
     received = []
 
     def respond(request):
@@ -311,15 +321,25 @@ def test_unquoted_known_study_paths_are_removed_from_provider_notes_payload():
         return httpx2.Response(200, json=response)
 
     async def scenario():
-        policy = StudyPolicy(ScientificMCP(), STUDY, notes=True)
+        server = ScientificMCP()
+        server.source_path = "/Users/chemist/Work (Internal)/Private Cohort.raw"
+        policy = StudyPolicy(server, STUDY, notes=True)
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
-            await backend.run("Read the saved notes.", policy, Usage(), Budget())
+            usage = Usage()
+            await backend.run("Read the saved notes.", policy, usage, Budget())
+            await backend.run("What else should I check?", policy, usage, Budget())
 
     asyncio.run(scenario())
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     assert json.loads(output)["text"] == (
         "Check centering. [redacted]\nStudy folder: [path]\nPath: [path]\nNotebook: [path]. Inspect the baseline."
+        "\nSelected source is [path].\n[redacted]\n[redacted]"
     )
+    follow_up = json.dumps(received[2])
+    assert "Read the saved notes." in follow_up
+    assert "What else should I check?" in follow_up
+    assert "Inspect the baseline." not in follow_up
+    assert "Check centering [step:1.1]" not in follow_up
 
 
 def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_paths():
@@ -432,7 +452,7 @@ def test_read_only_policy_strips_private_data_and_enforces_revocation():
     server = ScientificMCP()
 
     async def scenario():
-        policy = StudyPolicy(server, STUDY, live=True, notes=True, project=True)
+        policy = StudyPolicy(server, STUDY, live=True, notes=True)
         assert "very-private-value" not in (await policy.study_notes())["text"]
         page = await policy.notebook_cells()
         assert page["cells"] == [{"index": 0, "kind": "code"}]
@@ -522,9 +542,8 @@ def test_saved_context_replaced_at_same_revision_stops_provider_replay(monkeypat
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("project", [True, False])
 @pytest.mark.parametrize("change", ["permission_revoked", "study_changed"])
-def test_live_access_or_revision_change_during_saved_context_check_stops_replay(monkeypatch, project, change):
+def test_live_access_or_revision_change_stops_replay(monkeypatch, change):
     monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
 
     class RevokedStudy(ScientificMCP):
@@ -532,12 +551,12 @@ def test_live_access_or_revision_change_during_saved_context_check_stops_replay(
         updated_notebook = False
 
         async def direct_call_tool(self, name, args):
-            data = await super().direct_call_tool(name, args)
             if name == "get_study_context" and self.context_checks_until_change:
                 self.context_checks_until_change -= 1
                 if self.context_checks_until_change == 0:
                     self.shared = change != "permission_revoked"
                     self.updated_notebook = change == "study_changed"
+            data = await super().direct_call_tool(name, args)
             if name == "read_open_notebook":
                 if not self.shared:
                     return {**STUDY, "status": "notebook_unbound"}
@@ -546,7 +565,7 @@ def test_live_access_or_revision_change_during_saved_context_check_stops_replay(
             return data
 
     server = RevokedStudy()
-    policy = StudyPolicy(server, STUDY, live=True, project=project)
+    policy = StudyPolicy(server, STUDY, live=True)
     usage = Usage()
 
     def reply(_messages, _info):
@@ -563,6 +582,41 @@ def test_live_access_or_revision_change_during_saved_context_check_stops_replay(
         with pytest.raises(AgentFailure) as reported:
             await backend.run("Review the same cell", policy, usage, Budget())
         assert reported.value.code == change
+        assert usage.requests == 2
+
+    asyncio.run(scenario())
+
+
+def test_notes_change_during_combined_live_scope_prevents_provider_replay(monkeypatch):
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+
+    class ChangingNotes(ScientificMCP):
+        change_on_live_read = False
+
+        async def direct_call_tool(self, name, args):
+            page = await super().direct_call_tool(name, args)
+            if name == "read_open_notebook" and self.change_on_live_read:
+                self.notes_revision = "notes-now-removed"
+            return page
+
+    server = ChangingNotes()
+    policy = StudyPolicy(server, STUDY, notes=True, live=True)
+    usage = Usage()
+
+    def reply(_messages, _info):
+        assert not server.change_on_live_read
+        if usage.requests == 1:
+            return ModelResponse(parts=[ToolCallPart("study_notes", {})])
+        return ModelResponse(parts=[TextPart("First answer [notes:0]")])
+
+    async def scenario():
+        backend = PydanticAIBackend(FunctionModel(reply))
+        answer = await backend.run("Read the notes", policy, usage, Budget())
+        assert answer.sources == ("notes:0",)
+        server.change_on_live_read = True
+        with pytest.raises(AgentFailure) as reported:
+            await backend.run("Review the notes", policy, usage, Budget())
+        assert reported.value.code == "study_changed"
         assert usage.requests == 2
 
     asyncio.run(scenario())

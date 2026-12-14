@@ -280,6 +280,36 @@ def test_scoped_live_study_reads_cell_source_without_outputs(tmp_path):
     asyncio.run(scenario())
 
 
+def test_scoped_context_reads_note_revision_after_live_round_trip(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_installer.standalone_agent import ProjectAgent, project_directory, write_record
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    config = project_directory(workspace.parent)
+    write_record(config / "mcp-access.json", {"token": "synthetic-project-token"})
+
+    async def read(_binding, _notebook, _request, _grant):
+        notes.write_text("Updated during live read", encoding="utf-8")
+        return {"status": "open", "revision": "live-revision"}
+
+    relay = SimpleNamespace(request=read, shared_status=lambda *_: "shared")
+    agent = ProjectAgent(workspace.parent, config, relay)
+    grant = agent.current_grant()
+    scoped = agent.dispatch_saved({"action": "bind_study", "study_id": study["study_id"]}, grant)["study_handle"]
+    initial = agent.dispatch_saved({"action": "read_study_notes", "handle": scoped}, grant)
+    result = asyncio.run(agent.dispatch({"action": "get_study_context", "handle": scoped,
+                                         "include_notes_revision": True, "include_live_revision": True}, grant))
+    updated = agent.dispatch_saved({"action": "read_study_notes", "handle": scoped}, grant)
+    assert result["live_revision"] == "live-revision"
+    assert result["live_status"] == "open"
+    assert result["notes_revision"] == updated["notes_revision"] != initial["notes_revision"]
+    assert "Updated during live read" not in str(result)
+
+
 def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
     import asyncio
     from types import SimpleNamespace

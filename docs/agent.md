@@ -84,6 +84,9 @@ ends the session.
 The model can list cell indices and request a cell's source separately. Notes and
 cell source use continuation offsets into redacted text. The client omits files
 or cells that exceed its local redaction limit.
+When notes or live source are enabled, the conversation retains earlier questions
+and reads any optional evidence again as needed. This limits the reuse of
+material quoted in tool replies or answers to the turn that requested it.
 
 Use `/usage` for API attempts and reported tokens, `/reset` to clear the message
 history and `/quit` to end the session. Resetting history preserves session usage.

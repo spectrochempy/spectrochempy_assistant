@@ -106,6 +106,7 @@ class PydanticAIBackend:
     async def run(self, question: str, study: StudyPolicy, usage: Usage, budget: Budget) -> Answer:
         from pydantic_ai import Agent, RunUsage, UsageLimits
         from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
+        from pydantic_ai.messages import ModelRequest, UserPromptPart
         from pydantic_ai.models.wrapper import WrapperModel
         from pydantic_ai.toolsets import FunctionToolset
 
@@ -149,12 +150,13 @@ class PydanticAIBackend:
         agent.instrument = False
         turn_usage = RunUsage()
         history = [message for messages, _sources in self._turns for message in messages]
+        prompt = study.text(question, 8192)
         requests_before = usage.requests
         failed_with_usage = False
         try:
             async with asyncio.timeout(180):
                 result = await agent.run(
-                    study.text(question, 8192), message_history=history, usage=turn_usage,
+                    prompt, message_history=history, usage=turn_usage,
                     usage_limits=UsageLimits(request_limit=min(8, budget.requests - usage.requests),
                                              tool_calls_limit=12, total_tokens_limit=min(32_000, remaining)),
                 )
@@ -187,6 +189,10 @@ class PydanticAIBackend:
         known_sources = study.sources.union(*(sources for _messages, sources in self._turns))
         text = SOURCE_REFERENCE.sub(lambda match: match[0] if match[1] in known_sources else "[unverified reference]",
                                     study.text(result.output, 8192, markdown=True))
-        self._turns.append((result.new_messages(), set(study.sources)))
+        if study.notes or study.live:
+            # Reacquire optional evidence in each turn. Answers may quote that evidence.
+            self._turns.append(([ModelRequest(parts=[UserPromptPart(prompt)])], set()))
+        else:
+            self._turns.append((result.new_messages(), set(study.sources)))
         self._turns = self._turns[-3:]
         return Answer(text, tuple(sorted(study.sources)))

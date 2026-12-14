@@ -549,6 +549,9 @@ async function dispatchAgent(request) {
     throw new Error('This study handle only permits reading cell source.');
   }
   const context = (action = 'agent-study', extra = [], input) => metadataBackend(action, root, ['--study', folder, '--study-id', studyId, ...extra], input);
+  const liveContext = action === 'get_study_context' && request.include_live_revision === true
+    ? await dispatchAgent({action:'read_open_notebook', handle, offset:0})
+    : null;
   let verified;
   if (runHistory) {
     verified = await context('agent-runs', [], request);
@@ -569,6 +572,7 @@ async function dispatchAgent(request) {
     verified = await context(savedContext ? 'agent-context' : 'agent-study', extra);
   }
   if (scopeChanged() || agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
+  if (liveContext) return {...verified, study_handle:handle, live_status:liveContext.status, live_revision:liveContext.revision};
   if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;

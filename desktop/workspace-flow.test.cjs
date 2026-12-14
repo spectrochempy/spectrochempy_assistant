@@ -358,6 +358,12 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).notes_revision, undefined);
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle,
     include_notes_revision:true})).notes_revision, 'sha256-test');
+  const liveContext = await dispatch({action:'get_study_context', handle:binding.study_handle,
+    include_notes_revision:true, include_live_revision:true});
+  assert.equal(liveContext.notes_revision, 'sha256-test');
+  assert.equal(liveContext.live_revision, 'latest');
+  assert.equal(liveContext.live_status, 'open');
+  assert.equal(liveContext.cells, undefined);
   await assert.rejects(dispatch({...request, study_id:'synthetic-id'}), /exact study ID/);
   await assert.rejects(dispatch({action:'execute_cell', handle:binding.study_handle}), /only permits scientific reading/);
   await assert.rejects(dispatch({action:'read_notebook_cell', handle:binding.study_handle, output:0}), /only permits reading cell source/);

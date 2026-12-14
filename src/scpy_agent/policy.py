@@ -13,21 +13,23 @@ SOURCE_BYTES = 128 * 1024
 SOURCE_PAGES = 24
 EXCERPT_BYTES = 5500
 MAX_OFFSET = 1_000_000_000
-_SECRET = re.compile(
-    r"(?i)\b(?:sk-[a-z0-9_-]{8,}|(?:bearer\s+|(?:[\w-]*(?:api[_-]?key|token|password|secret))"
-    r"\s*[:=]\s*['\"]?)[^\s'\"`,;]+)"
-)
-_QUOTED = r"""(?P<quote>\"\"\"|'''|"|')(?:\\[\s\S]|(?!(?P=quote))[^\\])*(?P=quote)"""
+_CREDENTIAL_KEY = r"""(?:\*{1,2}|__|["'\x60])?[\w-]*(?:api[_-]?key|token|password|secret|authorization)(?:\*{1,2}|__|["'\x60])?"""
+_SECRET = re.compile(rf"(?i)(?<![\w-])(?:sk-[a-z0-9_-]{{8,}}|(?:bearer\s+|{_CREDENTIAL_KEY}"
+                     r"""\s*[:=]\s*['"]?)[^\s'"\x60,;]+)""")
+_QUOTED = r"""(?P<quote>\"\"\"|'''|"|'|\x60)(?:\\[\s\S]|(?!(?P=quote))[^\\])*(?P=quote)"""
 _QUOTED_CREDENTIAL = re.compile(
-    r"""(?i)(?<![\w-])["']?[\w-]*(?:api[_-]?key|token|password|secret|authorization)["']?\s*[:=]\s*"""
+    rf"(?i)(?<![\w-]){_CREDENTIAL_KEY}\s*[:=]\s*"
     r"""(?:[rubf]{1,3})?(?:(?P<block>\"\"\"|''')(?:\\[\s\S]|(?!(?P=block))[^\\]|\\(?=\Z))*(?:(?P=block)|\Z)"""
     r"|" + _QUOTED + ")"
 )
-_AUTH_HEADER = re.compile(r"""(?i)\bauthorization\s*[:=]\s*(?:basic|bearer)\s+[^\s'"`,;]+""")
-_PATH_COMPONENT = r"""(?:(?!\.(?:\s|$))[^\r\n\t'"<>|,;:()\[\]{}\\/])+"""
+_AUTH_HEADER = re.compile(
+    r"""(?i)(?:\*{1,2}|__|["'\x60])?\bauthorization(?:\*{1,2}|__|["'\x60])?\s*[:=]\s*"""
+    r"""(?:basic|bearer)\s+[^\s'"\x60,;]+"""
+)
+_PATH_COMPONENT = r"""(?:(?!\.(?:\s|$))[^\r\n\t'"<>|,;:\[\]{}\\/])+"""
 _ABSOLUTE_PATH = re.compile(
     r"""(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/(?=[^\W\d_]|[._~]))"""
-    rf"(?:{_PATH_COMPONENT}[/\\])*(?:{_PATH_COMPONENT}?\.[\w-]+(?=\.(?:\s|$)|[^\w./\\-]|$)|{_PATH_COMPONENT})"
+    rf"(?:{_PATH_COMPONENT}[/\\])*(?:\[path\]|{_PATH_COMPONENT}?\.[\w-]+(?=\.(?:\s|$)|[^\w./\\-]|$)|{_PATH_COMPONENT})"
 )
 _PATH = re.compile(
     r"\b(?:[\w.-]+[/\\])+[\w-]+\.[a-zA-Z][\w.-]*(?![\w./\\(-])"
@@ -84,6 +86,10 @@ def printable_text(value):
     return "".join(c for c in value if c.isprintable() or c in "\n\t")
 
 
+def redact_credentials(value):
+    return _SECRET.sub("[redacted]", _AUTH_HEADER.sub("[redacted]", _QUOTED_CREDENTIAL.sub("[redacted]", value)))
+
+
 def redact_quoted_path(match, *, code=False):
     fragment = match[0]
     quote = match.group("quote")
@@ -99,7 +105,7 @@ def redact_quoted_path(match, *, code=False):
 class StudyPolicy:
     """Keep the handle local. Only these reads are exposed as model tools."""
 
-    def __init__(self, mcp, target, *, notes=False, live=False, project=False, secret=""):
+    def __init__(self, mcp, target, *, notes=False, live=False, secret=""):
         self.mcp = mcp
         self.handle = target["study_handle"]
         self.study_id = target["study_id"]
@@ -108,7 +114,6 @@ class StudyPolicy:
                                  if isinstance(target.get(key), str) and target[key])
         self.notes = notes
         self.live = live
-        self.project = project
         self.secret = secret
         self.source_path = ""
         self.revisions = None
@@ -121,12 +126,7 @@ class StudyPolicy:
         self._text_cache = {}
 
     def _redact(self, value, *, code=False):
-        text = printable_text(value) if isinstance(value, str) else ""
-        text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
-        text = _AUTH_HEADER.sub("[redacted]", text)
-        text = _SECRET.sub("[redacted]", text)
-        if not code:
-            text = _ABSOLUTE_PATH.sub("[path]", text)
+        text = redact_credentials(printable_text(value)) if isinstance(value, str) else ""
         paths = {
             variant for path in (*self.study_paths, self.source_path) if path
             for variant in (path, path.replace("/", "\\"), path.replace("\\", "/"))
@@ -140,10 +140,11 @@ class StudyPolicy:
                 text = text.replace(private, replacement)
         if code:
             return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
-        return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text))
+        return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
 
     def text(self, value, limit, *, markdown=False):
         if markdown and isinstance(value, str):
+            value = redact_credentials(printable_text(value))
             parts = []
             offset = 0
             for match in _MARKDOWN_CODE.finditer(value):
@@ -177,19 +178,11 @@ class StudyPolicy:
             raise AgentFailure("permission_revoked", "The approved live notebook is no longer available.")
         return revision
 
-    async def _require_project_share(self):
-        caps = await local_call(self.mcp, "get_agent_capabilities", {"study_handle": self.handle})
-        if caps.get("live_notebook") is not True or caps.get("document") != "shared":
-            raise AgentFailure("permission_revoked", "Share the bound notebook locally and start a new session.")
-
     async def verify(self):
         """Revalidate permissions and revisions before any inference or answer."""
-        live_revision = None
-        if self.live:
-            if self.project:
-                await self._require_project_share()
-            live_revision = self._live_revision(await self._read("read_open_notebook", offset=0))
         flags = {"include_notes_revision": True} if self.notes else {}
+        if self.live:
+            flags["include_live_revision"] = True
         context = await self._read("get_study_context", **flags)
         if context.get("context_revision") is None:
             raise AgentFailure("mcp_error", "The study has no readable context revision.")
@@ -197,11 +190,11 @@ class StudyPolicy:
         note_revision = context.get("notes_revision") if self.notes else None
         if self.notes and (not isinstance(note_revision, str) or not note_revision):
             raise AgentFailure("mcp_error", "The notes have no readable revision.")
+        live_revision = self._live_revision({"status": context.get("live_status"),
+                                             "revision": context.get("live_revision")}) if self.live else None
         current = (fingerprint, note_revision, live_revision)
         if self.revisions is not None and current != self.revisions:
             raise AgentFailure("study_changed", "An approved study revision changed. Start a new session.")
-        if self.live and self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
-            raise AgentFailure("study_changed", "The live notebook changed while checking the study.")
         self.revisions = current
         selection = context.get("selected_source")
         path = selection.get("path") if isinstance(selection, dict) else None

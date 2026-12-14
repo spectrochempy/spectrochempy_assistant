@@ -30,8 +30,6 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
         required.add("read_study_notes")
     if options.live:
         required.update({"read_open_notebook", "read_notebook_cell"})
-        if mode == "project-live":
-            required.add("get_agent_capabilities")
     if len(tools) != len(inventory) or not required <= tools.keys():
         raise AgentFailure("mcp_error", "Update the local Assistant MCP launcher or check the selected data categories.")
     connect_args = {}
@@ -99,7 +97,7 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
     key = os.environ.get(KEY_NAMES[options.provider])
     if not key:
         raise AgentFailure("authentication_failed", f"Set {KEY_NAMES[options.provider]} in the agent process.")
-    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, project=mode != "desktop", secret=key)
+    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, secret=key)
     await policy.verify()
     usage = Usage()
     async with make_backend(options.provider, options.model, key) as backend:
