@@ -48,7 +48,7 @@ cell. You can use these controls without an AI service.
 
 **Edit method…** lets you move or remove the method and edit, reorder, disable
 or add steps. **Apply changes** saves the edits together. **Cancel** or
-**Esc** discards everything changed in this dialog, including a pending removal.
+**Esc** discards workflow edits, including a pending removal. **Adapt in study** saves a separate guide copy immediately.
 **Open guide** displays the reference. **Adapt in study** opens
 a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.
 

@@ -1630,7 +1630,6 @@ export const assistantPlugin = {
       copyContext.disabled = !item || busy;
       trashStudy.disabled=resetWorkflow.disabled=busy || !item?.study_id || !persistence.entries.get(item.folder)?.loaded;
       renderActiveContext();
-      open.hidden = !item || !!activeNotebook(item);
       trashStudy.hidden = notes.hidden = data.hidden = !item;
       create.disabled = refresh.disabled = select.disabled = busy;
       renderGuide();
@@ -1718,6 +1717,7 @@ export const assistantPlugin = {
       const study = selected();
       if (dialog && study?.folder !== dialogStudy) dialog.resolve(0);
       bindStudyNotebook(study ? activeNotebook(study) : null);
+      open.hidden = !study || !!shortcutNotebook;
       guideSection.hidden = datasetOptions.hidden = !study;
       if (!study) {
         executionTools.hidden=true;
@@ -1770,7 +1770,7 @@ export const assistantPlugin = {
         }
         details.append(element('p','scpy-assistant-muted',
           'Apply changes updates the workflow only. Review notebook cell order separately above the Workflow tab.'));
-        details.appendChild(element('p','',`Method ${position+1} of ${state.guides.length} · Cancel discards all edits in this window.`));
+        details.appendChild(element('p','',`Method ${position+1} of ${state.guides.length} · Cancel discards workflow edits.`));
         for (const [label, offset] of [['Move up',-1],['Move down',1]]) {
           const button = element('button','',label);
           button.disabled = position+offset < 0 || position+offset >= state.guides.length;

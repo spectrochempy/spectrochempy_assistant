@@ -1,3 +1,3 @@
 # Unreleased
 
-Development changes after the [beta 3 candidate](spectrochempy_assistant-v0.1.0-beta.3.md) will be listed here.
+See [0.2.0-alpha.1](spectrochempy_assistant-v0.2.0-alpha.1.md) for the latest preview.

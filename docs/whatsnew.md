@@ -1,6 +1,16 @@
 # What's new
 
-## Unreleased
+## 0.2.0-alpha.1
+
+**Workflow remains experimental.** Use copies of your data for evaluation.
+The 0.2 series starts at alpha while workflow design evolves.
+
+- **Follow long operations.** See elapsed time, installation steps and
+  diagnostics. The Home banner shows the installed version.
+- **Start a study from JupyterLab.** Choose a blank notebook or a gallery
+  example. In the workflow editor, cancel changes or apply them together.
+- **Check workspace updates.** Packaged Desktop now loads bundled HTTPS
+  certificates for version checks and gallery requests.
 
 - **Delegate a scientific question from Codex.** The optional MCP Gateway
   uses a locally approved study, provider, model and session budget.

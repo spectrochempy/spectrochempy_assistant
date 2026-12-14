@@ -10,10 +10,10 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
-In beta 3, a new Desktop workspace defaults to **RC** under **SpectroChemPy
+In alpha 1, a new Desktop workspace defaults to **RC** under **SpectroChemPy
 source**. This installs the newest published release candidate. You can
 select **Stable** or choose **Pinned published version** and enter
-`1.5.0rc2` to reproduce the recommended beta 3 setup. Existing workspaces
+`1.5.0rc2` to reproduce the recommended alpha 1 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.
 
@@ -256,7 +256,7 @@ cell. You can use these controls without an AI service.
 
 **Edit method…** lets you move or remove the method and edit, reorder, disable
 or add steps. **Apply changes** saves the edits together. **Cancel** or
-**Esc** discards everything changed in this dialog, including a pending removal.
+**Esc** discards workflow edits, including a pending removal. **Adapt in study** saves a separate guide copy immediately.
 Enter a **Method name** to rename a custom method. Workflow
 numbers count code cells in notebook order, skipping Markdown and raw cells.
 Rerunning a cell changes its execution count independently.

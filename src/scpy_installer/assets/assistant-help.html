@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="e1c366460dcc0388a288c0f09add4e03e144e0f5306afc3424de908eb3409342">
+<meta name="scpy-help-source-sha256" content="a50d5f8fe716fc9df716a5e69b5805703cf43d8665ea339ee5d263a0e267e809">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -15,10 +15,10 @@ the JupyterLab extension keeps the current study, data and guides together. This
 <p>Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.</p>
-<p>In beta 3, a new Desktop workspace defaults to <strong>RC</strong> under <strong>SpectroChemPy
+<p>In alpha 1, a new Desktop workspace defaults to <strong>RC</strong> under <strong>SpectroChemPy
 source</strong>. This installs the newest published release candidate. You can
 select <strong>Stable</strong> or choose <strong>Pinned published version</strong> and enter
-<code>1.5.0rc2</code> to reproduce the recommended beta 3 setup. Existing workspaces
+<code>1.5.0rc2</code> to reproduce the recommended alpha 1 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.</p>
 <p><strong>Workspaces…</strong> offers <strong>New workspace…</strong>, <strong>Open existing workspace…</strong> and
@@ -229,7 +229,7 @@ marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.</p>
 <p><strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
 or add steps. <strong>Apply changes</strong> saves the edits together. <strong>Cancel</strong> or
-<strong>Esc</strong> discards everything changed in this dialog, including a pending removal.
+<strong>Esc</strong> discards workflow edits, including a pending removal. <strong>Adapt in study</strong> saves a separate guide copy immediately.
 Enter a <strong>Method name</strong> to rename a custom method. Workflow
 numbers count code cells in notebook order, skipping Markdown and raw cells.
 Rerunning a cell changes its execution count independently.</p>
