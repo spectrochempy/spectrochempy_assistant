@@ -80,6 +80,9 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
             or target["notebook"] != matches[0].get("notebook")
             or not isinstance(target.get("study_handle"), str) or not target["study_handle"]):
         raise AgentFailure("study_changed", "The selected study changed. Connect again.")
+    key = os.environ.get(KEY_NAMES[options.provider])
+    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, secret=key or "")
+    await policy.verify()
     budget = Budget(options.request_budget, options.token_budget)
     categories = ["saved workflow and source alias"]
     if options.notes:
@@ -95,10 +98,8 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
          "A final response can exceed the token limit. The provider may charge for requests.")
     if read("Type SEND to approve this transfer and API usage: ") != "SEND":
         raise AgentFailure("consent_required", "No provider request was authorized.")
-    key = os.environ.get(KEY_NAMES[options.provider])
     if not key:
         raise AgentFailure("authentication_failed", f"Set {KEY_NAMES[options.provider]} in the agent process.")
-    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, secret=key)
     await policy.verify()
     usage = Usage()
     async with make_backend(options.provider, options.model, key) as backend:

@@ -9,12 +9,18 @@ ENDPOINTS = {"openai": "https://api.openai.com/v1", "mistral": "https://api.mist
 KEY_NAMES = {"openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY"}
 
 
-def normalize_mistral_usage(measured, tokens):
+def normalize_usage(measured, tokens, *, input_field="input_tokens", output_field="output_tokens"):
     """Keep the provider total even if its input/output breakdown is incomplete."""
     fields = measured.model_fields_set
-    total = measured.total_tokens if "total_tokens" in fields else None
-    missing_input = "prompt_tokens" not in fields or measured.prompt_tokens is None
-    missing_output = "completion_tokens" not in fields or measured.completion_tokens is None
+    total = getattr(measured, "total_tokens", None) if "total_tokens" in fields else None
+    reported_input = getattr(measured, input_field, None) if input_field in fields else None
+    reported_output = getattr(measured, output_field, None) if output_field in fields else None
+    if reported_input is not None:
+        tokens.input_tokens = reported_input
+    if reported_output is not None:
+        tokens.output_tokens = reported_output
+    missing_input = reported_input is None
+    missing_output = reported_output is None
     if total is not None and total >= tokens.total_tokens:
         remainder = total - tokens.total_tokens
         if missing_input and not missing_output:
@@ -34,6 +40,7 @@ def native_model(provider, model, key, http):
         from pydantic_ai.exceptions import ModelAPIError
         from pydantic_ai.models.openai import OpenAIResponsesModel
         from pydantic_ai.providers.openai import OpenAIProvider
+        from pydantic_ai.usage import RequestUsage
 
         class ResponsesWithFailedUsage(OpenAIResponsesModel):
             def _process_response(self, response, model_settings, model_request_parameters):
@@ -42,8 +49,10 @@ def native_model(provider, model, key, http):
                 except ModelAPIError as error:
                     # The error prevents Pydantic AI from recording the response's usage.
                     if response.usage is not None:
-                        error.scpy_reported_usage = self._map_usage(response)
+                        error.scpy_reported_usage = normalize_usage(response.usage, RequestUsage())
                     raise
+                if response.usage is not None:
+                    normalize_usage(response.usage, result.usage)
                 if response.status == "incomplete":
                     result.state = "interrupted"
                 return result
@@ -64,12 +73,13 @@ def native_model(provider, model, key, http):
                     result = super()._process_response(response)
                 except ModelAPIError as error:
                     if measured is not None:
-                        totals = RequestUsage(input_tokens=measured.prompt_tokens or 0,
-                                              output_tokens=measured.completion_tokens or 0)
-                        error.scpy_reported_usage = normalize_mistral_usage(measured, totals)
+                        error.scpy_reported_usage = normalize_usage(
+                            measured, RequestUsage(), input_field="prompt_tokens", output_field="completion_tokens",
+                        )
                     raise
                 if measured is not None:
-                    normalize_mistral_usage(measured, result.usage)
+                    normalize_usage(measured, result.usage,
+                                    input_field="prompt_tokens", output_field="completion_tokens")
                 return result
 
         return MistralWithPartialUsage(

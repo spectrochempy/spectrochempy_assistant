@@ -212,12 +212,15 @@ def test_provider_limits_are_classified_without_retrying(provider, model, http_s
     assert usage.incomplete
 
 
-def test_openai_responses_failed_payload_preserves_rate_limit():
+@pytest.mark.parametrize("partial", [False, True])
+def test_openai_responses_failed_payload_preserves_rate_limit_and_usage(partial):
     usage = Usage()
 
     def respond(_request):
         body = openai_reply(False, 1)
         body.update(status="failed", output=[], error={"code": "rate_limit_exceeded", "message": "private error"})
+        if partial:
+            body["usage"] = {"output_tokens": 4, "total_tokens": 13}
         return httpx2.Response(200, json=body)
 
     async def scenario():
@@ -230,27 +233,37 @@ def test_openai_responses_failed_payload_preserves_rate_limit():
     assert "private error" not in str(reported.value)
     assert usage.requests == 1
     assert (usage.input_tokens, usage.output_tokens) == (9, 4)
-    assert not usage.incomplete
+    assert usage.incomplete is partial
 
 
-@pytest.mark.parametrize(("reported", "expected"), [
-    ({"completion_tokens": 4, "total_tokens": 13}, (9, 4, 0)),
-    ({"total_tokens": 13}, (0, 0, 13)),
-    ({"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 13}, (5, 4, 4)),
+@pytest.mark.parametrize(("provider", "model", "make_reply", "input_field", "output_field"), [
+    ("openai", "gpt-4.1-mini", openai_reply, "input_tokens", "output_tokens"),
+    ("mistral", "mistral-small-latest", mistral_reply, "prompt_tokens", "completion_tokens"),
 ])
-def test_mistral_counts_partial_usage_against_total_budget(reported, expected):
+@pytest.mark.parametrize(("input_count", "output_count", "expected"), [
+    (None, 4, (9, 4, 0)),
+    (None, None, (0, 0, 13)),
+    (5, 4, (5, 4, 4)),
+])
+def test_provider_counts_partial_usage_against_total_budget(
+    provider, model, make_reply, input_field, output_field, input_count, output_count, expected,
+):
     sent = []
     usage = Usage()
 
     def respond(request):
         sent.append(request)
-        body = mistral_reply(False, 1)
-        body["usage"] = reported
+        body = make_reply(False, 1)
+        body["usage"] = {"total_tokens": 13}
+        if input_count is not None:
+            body["usage"][input_field] = input_count
+        if output_count is not None:
+            body["usage"][output_field] = output_count
         return httpx2.Response(200, json=body)
 
     async def scenario():
         policy = StudyPolicy(ScientificMCP(), STUDY)
-        async with provider_backend("mistral", "mistral-small-latest", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
+        async with provider_backend(provider, model, "fake-key", transport=httpx2.MockTransport(respond)) as backend:
             budget = Budget(tokens=13)
             await backend.run("Review the study", policy, usage, budget)
             with pytest.raises(AgentFailure) as reported_failure:
@@ -779,6 +792,27 @@ def test_no_provider_before_explicit_data_consent(capsys):
                              make_backend=forbidden))
     assert reported.value.code == "consent_required"
     assert "api.openai.com" in capsys.readouterr().out
+
+
+def test_study_change_during_consent_requires_new_session(monkeypatch):
+    server = ScientificMCP()
+    options = SimpleNamespace(provider="openai", model="gpt-4.1-mini", study_id=STUDY["study_id"],
+                              live=False, notes=True, request_budget=2, token_budget=100)
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-key")
+
+    def approve(_prompt):
+        server.notes_revision = "notes-changed-after-review"
+        return "SEND"
+
+    @asynccontextmanager
+    async def forbidden(*_args):
+        pytest.fail("The provider must not be constructed for a changed study.")
+        yield
+
+    with pytest.raises(AgentFailure) as reported:
+        asyncio.run(run_chat(server, "project-saved", options, read=approve, echo=lambda _: None,
+                             make_backend=forbidden))
+    assert reported.value.code == "study_changed"
 
 
 def test_cli_requires_explicit_api_opt_in():
