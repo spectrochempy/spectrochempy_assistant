@@ -330,3 +330,24 @@ test('run archives are routed to the bound study without opening a live notebook
   binding.notebook='studies/a/changed.ipynb';
   await assert.rejects(read(),/notebook changed/);
 });
+test('scientific MCP binds an exact ID without navigation and rejects writes and workspace changes', async () => {
+  const state = {root:'/selected', agentConnectionEnabled:true};
+  const study = {name:'original', study_id:' synthetic-id ', title:'PCA', notebook:'studies/original/study.ipynb'};
+  const context = vm.createContext({state, win:{isDestroyed:()=>false}, rootRequired:()=>state.root,
+    crypto:require('node:crypto'), agentStudies:new Map(), operations:{execute_cell:'execute'},
+    metadataBackend:async action => action === 'agent-studies' ? {studies:[study]} :
+      {study:'studies/original', study_id:study.study_id, notebook:study.notebook},
+    openStudy:()=>assert.fail('The read-only binding must not open a notebook')});
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('), main.indexOf('function register(')), context);
+  const dispatch = vm.runInContext('dispatchAgent', context);
+  const listing = await dispatch({action:'list_studies'});
+  const request = {action:'bind_study', study_id:study.study_id, workspace_id:listing.workspace_id};
+  const binding = await dispatch(request);
+  assert.equal((await dispatch(request)).study_handle, binding.study_handle);
+  assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).study_id, study.study_id);
+  await assert.rejects(dispatch({...request, study_id:'synthetic-id'}), /exact study ID/);
+  await assert.rejects(dispatch({action:'execute_cell', handle:binding.study_handle}), /only permits scientific reading/);
+  state.root = '/other';
+  await assert.rejects(dispatch(request), /workspace changed/);
+  await assert.rejects(dispatch({action:'get_study_context', handle:binding.study_handle}), /workspace changed/);
+});

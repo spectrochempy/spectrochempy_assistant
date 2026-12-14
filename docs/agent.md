@@ -49,3 +49,46 @@ active notebook. In independent live mode, the diagnostic reports whether the
 notebook is uniquely shared, unshared, or shared in multiple views. Use a current
 Lab extension for this per-study sharing check. The diagnostic reads neither
 notebook cells nor kernel state. Ctrl-C closes the diagnostic and its MCP subprocess.
+
+## Read-only scientific chat
+
+Set `OPENAI_API_KEY` for OpenAI Responses or `MISTRAL_API_KEY` for Mistral in the
+agent's environment. Choose a provider and a model that supports function calls.
+The provider, model and study are fixed for the session. Use current Assistant
+and Lab launchers that advertise `bind_study`.
+
+```sh
+spectrochempy-agent chat --project '/path/to/project' --saved-only \
+  --provider openai --model "$OPENAI_MODEL" --allow-api
+```
+
+Without `--study-id`, the CLI lists studies locally and asks which one to bind.
+With `--mcp-config`, open Desktop and select the workspace before connecting.
+For `--live` in either mode, already open the study notebook and, in independent
+JupyterLab, share it with the local agent.
+
+`--allow-api` enables a separate confirmation. The CLI shows the study,
+destination, model, data categories and budgets. Type `SEND` only if you approve
+transmission and API usage for that session. `--yes` only approves launching the
+local executable. The API key stays in the client process and authenticates
+requests to the selected provider. OpenAI Responses requests use `store: false`.
+
+By default the model can request the saved workflow and an alias for the selected
+source. `--notes` adds saved study notes. `--live` adds cell source, including
+unsaved edits. The client projects and bounds replies and masks common path and
+secret formats. Review free text before opting in to share it. The model receives
+no notebook outputs, raw datasets, workspace paths or study handles. It cannot
+edit the study, run code or inspect the kernel. A change to the authorized study
+revision or loss of access ends the session.
+
+Use `/usage` for API attempts and reported tokens, `/reset` to clear the message
+history and `/quit` to end the session. Resetting history preserves session usage.
+The defaults are 16 API attempts and 64,000 reported tokens per session, adjustable
+with `--request-budget` and `--token-budget`. A turn uses at most eight model
+requests, 12 tool calls and 32,000 reported tokens. A response can cross a token
+limit before its usage is known. Missing or partial provider usage is identified
+in the summary. Credit or quota exhaustion and temporary rate limiting end the
+session with distinct messages. No failed request is retried automatically.
+
+Responses identify the evidence read. A suggested analysis still needs scientific
+review. The provider adapters were checked against simulated HTTP exchanges.

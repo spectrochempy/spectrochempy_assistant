@@ -240,6 +240,11 @@ def test_project_capabilities_match_opaque_study_ids_without_trimming(tmp_path):
     assert agent.dispatch_saved({**request, "study_id": opaque_id}, grant)["document"] == "shared"
     assert agent.dispatch_saved({**request, "study_id": opaque_id.strip()}, grant)["document"] == "unshared"
     assert not agent.handles
+    bound = agent.dispatch_saved({"action": "bind_study", "study_id": opaque_id}, grant)
+    assert bound["study_id"] == opaque_id
+    assert agent.dispatch_saved({"action": "bind_study", "study_id": opaque_id}, grant) == bound
+    with pytest.raises(ValueError, match="only permits scientific reading"):
+        agent.dispatch_saved({"action": "propose_study_note", "handle": bound["study_handle"]}, grant)
     legacy = agent.dispatch_saved({"action": "open_study", "study": opaque_id, "selector": "id"}, grant)
     assert legacy["study_id"] == opaque_id.strip()
 

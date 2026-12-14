@@ -61,6 +61,7 @@ class ProjectAgent:
         self.workspace = project / "workspace"
         self.config = config
         self.handles = {}
+        self.readonly_handles = set()
         self.notebook_relay = notebook_relay
         self.token = None
 
@@ -75,6 +76,7 @@ class ProjectAgent:
             token = None
         if token != self.token:
             self.handles.clear()
+            self.readonly_handles.clear()
             self.token = token
         return grant if token else None
 
@@ -142,15 +144,31 @@ class ProjectAgent:
         if action == "list_studies":
             return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")}
                                 for study in self._studies()]}
-        if action == "open_study":
-            item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
+        if action in ("open_study", "bind_study"):
+            if action == "bind_study":
+                item, binding = self._select_study(request.get("study_id"), "id")
+                target = binding.notebook_target()
+                for existing, (bound, notebook) in self.handles.items():
+                    if (existing in self.readonly_handles and bound.identity == binding.identity
+                            and bound.study == binding.study and notebook == target["notebook"]):
+                        return {**target, "title": item["title"], "study_handle": existing}
+                if len(self.handles) >= 512:
+                    raise ValueError("Too many study handles. Restart the local project MCP session.")
+            else:
+                item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
             if len(self.handles) >= 512:
-                self.handles.pop(next(iter(self.handles)))
+                oldest = next(iter(self.handles))
+                self.handles.pop(oldest)
+                self.readonly_handles.discard(oldest)
             handle = uuid4().hex
             self.handles[handle] = (binding, item["notebook"])
+            if action == "bind_study":
+                self.readonly_handles.add(handle)
             return {**binding.notebook_target(), "title": item["title"], "study_handle": handle}
         binding, notebook = self.study_binding(request)
         handle = request["handle"]
+        if handle in self.readonly_handles and action not in ("get_agent_capabilities", "get_study_context", "read_study_notes"):
+            raise ValueError("This study handle only permits scientific reading.")
         if action == "get_agent_capabilities":
             return self.capabilities(grant, binding, notebook)
         if action in ("list_notebook_runs", "read_notebook_run", "compare_notebook_runs"):
@@ -187,6 +205,8 @@ class ProjectAgent:
         if action not in live:
             return self.dispatch_saved(request, grant)
         binding, notebook = self.study_binding(request)
+        if request["handle"] in self.readonly_handles and action not in ("read_open_notebook", "read_notebook_cell"):
+            raise ValueError("This study handle only permits scientific reading.")
         right = "edit" if action in edit else "execute" if action == "execute_cell" else None
         if right and grant.get(right) is not True:
             raise ValueError(f"This operation requires explicit {right} permission for the project.")

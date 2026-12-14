@@ -414,7 +414,34 @@ async function dispatchAgent(request) {
         active === lab && sessions.get(root) === lab,
       (command, args) => metadataBackend(command, root, args));
   }
-  if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
+  if (action === 'list_studies') {
+    const root = rootRequired();
+    const listing = await metadataBackend('agent-studies', root);
+    if (state.root !== root || !state.agentConnectionEnabled) throw new Error('The active workspace changed.');
+    return {...listing, workspace_id: crypto.createHash('sha256').update(root).digest('hex')};
+  }
+  if (action === 'bind_study') {
+    const root = rootRequired();
+    if (request.workspace_id !== crypto.createHash('sha256').update(root).digest('hex')) {
+      throw new Error('The active workspace changed. List the studies again.');
+    }
+    const {study_id: studyId} = request;
+    if (typeof studyId !== 'string' || !studyId) throw new Error('Provide an exact study ID.');
+    const {studies} = await metadataBackend('agent-studies', root);
+    const matches = studies.filter(item => item.study_id === studyId);
+    if (matches.length !== 1) throw new Error('Choose one exact study ID from list_studies.');
+    const item = matches[0];
+    const folder = 'studies/' + item.name;
+    const target = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', studyId]);
+    if (state.root !== root || !state.agentConnectionEnabled || target.notebook !== item.notebook) {
+      throw new Error('The active workspace or study changed. Connect again.');
+    }
+    const previous = [...agentStudies].find(([, binding]) => binding.scoped && binding.root === root &&
+      binding.studyId === studyId && binding.folder === folder && binding.notebook === target.notebook);
+    const studyHandle = previous?.[0] ?? crypto.randomUUID();
+    if (!previous) agentStudies.set(studyHandle, {root, folder, studyId, notebook: target.notebook, scoped: true});
+    return {...target, title: item.title, study_handle: studyHandle};
+  }
   if (action === 'get_workspace_diagnostics') {
     const root = rootRequired();
     const diagnostics = await metadataBackend('agent-diagnostics', root);
@@ -480,7 +507,7 @@ async function dispatchAgent(request) {
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
       if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
-      const previous = [...agentStudies].find(([, binding]) =>
+      const previous = [...agentStudies].find(([, binding]) => !binding.scoped &&
         binding.root === root && binding.studyId === current.study_id && binding.notebook === current.notebook);
       const studyHandle = previous?.[0] ?? crypto.randomUUID();
       if (!previous) agentStudies.set(studyHandle, {root, folder, studyId: current.study_id, notebook: current.notebook});
@@ -498,6 +525,11 @@ async function dispatchAgent(request) {
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
+  const scopeChanged = () => binding.scoped && (root !== state.root || !state.agentConnectionEnabled);
+  if (scopeChanged()) throw new Error('The active workspace changed. Bind the study again.');
+  if (binding.scoped && !['get_study_context', 'read_study_notes', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+    throw new Error('This study handle only permits scientific reading.');
+  }
   const context = (action = 'agent-study', extra = [], input) => metadataBackend(action, root, ['--study', folder, '--study-id', studyId, ...extra], input);
   let verified;
   if (runHistory) {
@@ -516,7 +548,7 @@ async function dispatchAgent(request) {
   } else {
     verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
   }
-  if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
+  if (scopeChanged() || agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
@@ -587,7 +619,7 @@ Cell ID: ${args.cell_id}`,
   const page = await withTimeout(contents.executeJavaScript(
     `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(acting || detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)}, ${operation})`
   ), acting ? 17000 : 5000, acting ? 'Notebook outcome is unknown. Reread before acting and reuse the same execution attempt ID.' : 'Notebook did not respond');
-  if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
+  if ((await context()).notebook !== notebook || agentStudies.get(handle) !== binding || scopeChanged()) {
     throw new Error('The study notebook changed. Reopen the study.');
   }
   return {...page, study: folder, study_handle: handle, notebook};
