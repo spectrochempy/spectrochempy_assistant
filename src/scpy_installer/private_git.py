@@ -5,13 +5,14 @@ import json
 import os
 import platform
 import shutil
-import ssl
 import subprocess
 import tarfile
 import tempfile
 import urllib.request
 from contextlib import suppress
 from pathlib import Path
+
+from scpy_installer.https import https_context
 
 PROFILE = json.loads((Path(__file__).parent / "assets" / "private-git.json").read_text(encoding="utf-8"))
 KIND = "spectrochempy-private-git-v1"
@@ -49,7 +50,7 @@ def _download(url, path):
         raise ValueError("Private Git must come from the GitHub Desktop release endpoint")
     request = urllib.request.Request(url, headers={"User-Agent": "SpectroChemPy-Workspace-Setup/0.1"})  # noqa: S310
     with (
-        urllib.request.urlopen(request, context=ssl.create_default_context(), timeout=120) as response,  # noqa: S310
+        urllib.request.urlopen(request, context=https_context(), timeout=120) as response,  # noqa: S310
         path.open("wb") as handle,
     ):
         shutil.copyfileobj(response, handle)

@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SpectroChemPy Assistant</title>
   <link rel="stylesheet" href="home.css">
+  <script defer src="progress.js"></script>
   <script defer src="home.js"></script>
   <script defer src="plugin-update.js"></script>
   <script defer src="settings.js"></script>
@@ -25,7 +26,7 @@
   </div>
   <header class="brand">
     <img class="logo" src="../src/scpy_installer/assets/scpy.png" alt="">
-    <h1>SpectroChemPy Assistant</h1>
+    <h1>SpectroChemPy Assistant <span id="app-version"></span></h1>
     <label class="theme-label">Theme
       <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
     </label>
@@ -237,5 +238,24 @@
     <details id="operation-log" hidden><summary>Operation details</summary><pre id="operation-output" tabindex="0"></pre></details>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
+  <button type="button" id="progress-banner" hidden></button>
+  <dialog id="progress-window" aria-labelledby="progress-title" aria-describedby="progress-description">
+    <h2 id="progress-title"></h2>
+    <div id="progress-description">
+      <p id="progress-stage" role="status"></p>
+      <p id="progress-startup" role="status" hidden>JupyterLab can take a little longer to start the first time you open a study. Your notebook will open automatically.</p>
+    </div>
+    <progress id="progress-meter" aria-label="Completed steps"></progress>
+    <p id="progress-error" role="alert" hidden></p>
+    <details id="progress-details">
+      <summary>Operation details</summary>
+      <pre id="progress-output" tabindex="0"></pre>
+    </details>
+    <div class="actions">
+      <span class="muted" id="progress-time"></span>
+      <button type="button" id="progress-copy" hidden>Copy diagnostic</button>
+      <button type="button" id="progress-toggle" autofocus>Minimize</button>
+    </div>
+  </dialog>
 </body>
 </html>

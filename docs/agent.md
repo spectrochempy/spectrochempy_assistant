@@ -50,7 +50,7 @@ notebook is uniquely shared, unshared, or shared in multiple views. Use a curren
 Lab extension for this per-study sharing check. The diagnostic reads neither
 notebook cells nor kernel state. Ctrl-C closes the diagnostic and its MCP subprocess.
 
-## Read-only scientific chat
+## Read-only scientific chat in the terminal
 
 Set `OPENAI_API_KEY` for OpenAI Responses or `MISTRAL_API_KEY` for Mistral in the
 agent's environment. Choose a provider and a model that supports function calls.

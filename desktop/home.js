@@ -20,7 +20,7 @@ function controls() {
   const working = busy || resourceImporting;
   document.documentElement.dataset.busy = String(working);
   $('status').setAttribute?.('aria-busy', String(working));
-  for (const button of document.querySelectorAll('button')) button.disabled = busy;
+  for (const button of document.querySelectorAll('button')) if (!button.closest?.('#progress-window, #progress-banner')) button.disabled = busy;
   for (const id of ['start-study', 'open-study', 'copy-demo', 'stop']) $(id).disabled = busy || !ready;
   $('create').disabled = busy || !(ready || galleryDraftId);
   $('theme').disabled = busy;
@@ -43,12 +43,16 @@ async function perform(label, operation) {
   busy = true;
   controls();
   $('status').textContent = label || 'Working…';
+  const progress = window.operationProgress?.start(label);
+  let failure;
   try {
     const message = await operation();
     $('status').textContent = message || '';
   } catch (error) {
-    $('status').textContent = error.message || 'Operation failed. Open Manage software for recovery.';
+    failure = error.message || 'Operation failed. Open Manage software for recovery.';
+    $('status').textContent = failure;
   } finally {
+    progress?.finish(failure);
     busy = false;
     controls();
     if (refreshRequested) {refreshRequested = false; queueMicrotask(()=>requestRefresh(true));}
@@ -59,6 +63,7 @@ async function refresh() {
   const id = ++refreshId;
   const state = await window.assistant.status();
   if (id !== refreshId) return;
+  $('app-version').textContent = state.appVersion ? 'v' + state.appVersion : '';
   ready = state.status === 'ready';
   selectedWorkspace = Boolean(state.root);
   window.setUpdateWorkspace?.(state.root || '', state.check_latest);
@@ -140,7 +145,7 @@ let resourceImportable = false;
 let galleryDraftId;
 let pendingImport;
 window.suspendHomeDialog = () => {
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = document.querySelector('dialog[open]:not(#progress-window)');
   if (!dialog) return;
   resourceReturnFocus = document.activeElement;
   suspendedResourceDialog = dialog;
@@ -294,12 +299,12 @@ $('new-study').onsubmit = event => {
       );
     } catch (error) {
       $('study-error').textContent = error.message;
-      return;
+      throw error;
     }
     studyDialog.close();
     await refresh();
     refreshRequested = false;
-    if (result.openError) return `Study created, but JupyterLab could not open it. ${result.openError}`;
+    if (result.openError) throw Error(`Study created, but JupyterLab could not open it. ${result.openError}`);
     return result.message ? `Study created. ${result.message}` : '';
   });
 };

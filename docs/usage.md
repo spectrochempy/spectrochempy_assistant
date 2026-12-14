@@ -10,10 +10,10 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
-In beta 3, a new Desktop workspace defaults to **RC** under **SpectroChemPy
+In alpha 1, a new Desktop workspace defaults to **RC** under **SpectroChemPy
 source**. This installs the newest published release candidate. You can
 select **Stable** or choose **Pinned published version** and enter
-`1.5.0rc2` to reproduce the recommended beta 3 setup. Existing workspaces
+`1.5.0rc2` to reproduce the recommended alpha 1 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.
 
@@ -25,7 +25,7 @@ before you choose a separate new/empty destination and install. Channels are
 resolved again; this reinstalls software rather than copying the environment.
 
 The new workspace reuses the data-folder reference and CSV preference. Original
-measurements, studies, notebooks, conversations, server state and agent
+measurements, studies, notebooks, server state and agent
 credentials stay in their original workspace. Missing local plugin sources
 or an unrecognized source block configuration reuse. You can still create with
 defaults. Refresh the preview if the source settings have changed.
@@ -93,8 +93,8 @@ commands are also available there.
 ## Find a gallery notebook
 
 With a ready workspace, choose **Start from a gallery example…** on Desktop
-Home or **Gallery examples…** above **Current study** in browser JupyterLab.
-In Desktop's study panel, expand **Study tools** to find the same button. Search by method,
+Home. In the Desktop or browser study panel, choose **+ New study…**
+then **Start from → Gallery example**. Search by method,
 plugin or dataset. Try **MCRALS** for mixtures, **PLS** for calibration or
 **SIMPLISMA** for initial profiles. Desktop also offers **Open documentation**.
 Select an example, check the study title and create the study. Only the
@@ -177,10 +177,15 @@ their current preferences.
 
 ## Use guides
 
-Under **Workflow**, choose **+ Add method…**, select a method and click
-**Add to workflow**. For example, add **PCA**, then **PLS**. You can repeat a
-method with independent steps or choose **Custom step…** to describe your own
-operation. A study can contain up to eight methods. The workflow is optional.
+Under **Workflow**, choose **+ Add method…**.
+
+- **From notebook** runs **Analyze notebook**. Review detected workflows
+  such as EFA or PCA before adding them. No cells run during analysis.
+- **Import, inspect, and visualize** provides cell previews for reading,
+  inspecting, plotting and saving data.
+- **Custom step… (manual)** adds a reminder you can link to a cell yourself.
+
+Existing methods remain editable. A study can contain up to eight methods.
 
 Select a step to see guidance and its linked trials. New trials saved while
 the step is current refer to it. Selecting a step runs no cells. Custom steps linked
@@ -250,11 +255,13 @@ marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.
 
 **Edit method…** lets you move or remove the method and edit, reorder, disable
-or add steps. Enter a **Method name** to rename a custom method. Workflow
+or add steps. **Apply changes** saves the edits together. **Cancel** or
+**Esc** discards workflow edits, including a pending removal. **Adapt in study** saves a separate guide copy immediately.
+Enter a **Method name** to rename a custom method. Workflow
 numbers count code cells in notebook order, skipping Markdown and raw cells.
 Rerunning a cell changes its execution count independently.
 
-After changing the order, click **Done**. If the order of linked code cells
+If the order of linked code cells
 differs, **Order differs** appears above the run buttons above the
 Workflow tab. Choose **Apply workflow order…** and review the changes before
 **Move cells**. For a simple read and mask in the same cell, placing a
@@ -356,11 +363,11 @@ linked plot calls on the same variable. Other code still runs through the end.
 
 ## Reset a workflow or delete a study
 
-**Study tools → Reset workflow…** removes methods, progress, links and
+**Workflow → Reset workflow…** removes methods, progress, links and
 ignored suggestions. The notebook, code history, notes, selected data,
 Project and trials remain. You can review suggestions again.
 
-**Study tools → Delete study…** moves the entire study folder to the
+**Delete study…** below the study selector moves the entire study folder to the
 Jupyter server's Trash. Save or close modified files first. Check the
 folder and type the study name to confirm. Local measurements in the folder
 move with it. An external folder linked from the study stays in place.
@@ -488,10 +495,8 @@ The connection offers read-only access by default. Editing, saving and
 execution can be allowed separately in the workspace.
 [Configure an external agent](guides-ai.md#use-an-external-agent-through-mcp)
 
-The panel works with or without an external agent. Use **Copy study context**
+The panel works with or without an external agent. Use **Active context → Copy context for an agent**
 to share the selected source, guide steps and notebook location explicitly.
-Existing conversation files, unsent draft recovery records and provider
-configuration from earlier versions stay in their original locations.
 
 ## Update and restart safely
 

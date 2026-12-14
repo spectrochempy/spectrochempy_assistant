@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   pickFolder: purpose => ipcRenderer.invoke('scpy:pick-folder', purpose),
   pickPlugin: () => ipcRenderer.invoke('scpy:pick-plugin'),
   onSettings: callback => ipcRenderer.on('scpy:settings', (_, panel) => callback(panel)),
+  onLabStarting: callback => ipcRenderer.on('scpy:lab-starting', () => callback()),
   onProgress: callback => ipcRenderer.on('scpy:progress', (_event, text) => callback(text)),
   onRefresh: callback => ipcRenderer.on('scpy:refresh', () => callback()),
   onHome: callback => ipcRenderer.on('scpy:home', () => callback())

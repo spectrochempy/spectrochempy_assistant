@@ -249,6 +249,9 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
   }
   const extra = ['--study', name];
   if (Number.isInteger(state.ports[root])) extra.push('--port', String(state.ports[root]));
+  if (!agent && !sessions.has(root) && !win.isDestroyed()) {
+    win.webContents.send('scpy:lab-starting');
+  }
   const connection = await backend('open', root, extra);
   if (expectedStudy && (connection.study_id !== expectedStudy.study_id || connection.notebook !== expectedStudy.notebook)) {
     throw new Error('The study notebook changed. Reopen the study.');
@@ -722,7 +725,7 @@ app.whenReady().then(async () => {
     for (const study of status.studies || []) study.opened = opened.get(study.name);
     status.studies?.sort((a, b) => (b.opened || 0) - (a.opened || 0) ||
       Number(b.name === lastStudy) - Number(a.name === lastStudy));
-    return { ...status, workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
+    return { ...status, appVersion: app.getVersion(), workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
   }, true);
   register('scpy:inventory', async expected => {
     if (!expected || expected !== state.root) return;

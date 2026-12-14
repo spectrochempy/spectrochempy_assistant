@@ -59,10 +59,10 @@ def main():
         ]))
         mount = next(Path(item["mount-point"]) for item in mounted["system-entities"] if "mount-point" in item)
         try:
-            bundle = next(mount.glob("*.app"))
+            bundle = mount / "SpectroChemPy Assistant.app"
             shutil.copytree(bundle, destination / bundle.name, symlinks=True)
             verify_bundle(destination / bundle.name)
-            binary = destination / bundle.name / "Contents/MacOS/spectrochempy-assistant-desktop"
+            binary = destination / bundle.name / "Contents/MacOS/SpectroChemPy Assistant"
         finally:
             subprocess.run(["hdiutil", "detach", str(mount)], check=True)
     else:

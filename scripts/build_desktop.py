@@ -115,7 +115,7 @@ def build(upstream, work, output, directory=False, *, appimage=False, rpm=False)
     config = {
         "appId": "org.spectrochempy.assistant.desktop",
         "productName": "SpectroChemPy Assistant",
-        "executableName": "spectrochempy-assistant-desktop",
+        "executableName": "SpectroChemPy Assistant" if sys.platform == "darwin" else "spectrochempy-assistant-desktop",
         "artifactName": "spectrochempy_assistant_${version}_${os}_${arch}.${ext}",
         "electronVersion": electron,
         "electronDist": str(upstream / "node_modules/electron/dist"),

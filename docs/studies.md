@@ -4,7 +4,9 @@ In JupyterLab, open **SpectroChemPy Assistant** from the left sidebar. Choose
 an existing study to reveal its notebook. **Study notes** opens its separate
 context and history; **Browse data** reveals the data folder. Use **+ Add method…**
 under **Workflow** to combine methods and custom steps. Expand a method to
-select the step you want to focus on. **Study tools** groups occasional actions below the notes.
+select the step you want to focus on. Use **+ New study…** for a blank notebook or a gallery example.
+**Refresh list** reloads available studies without switching notebooks.
+**Delete study…** requires confirmation. **Reset workflow…** is in the Workflow tab.
 The command palette offers **New SpectroChemPy study** in browser-only Lab.
 
 In Assistant Desktop, **Home** returns directly to the existing welcome screen,
@@ -12,7 +14,7 @@ retaining the Lab view and its open documents. It does not open a second Home ta
 inside Lab. The Home button is omitted in browser-only JupyterLab.
 
 To create a study, enter a title, choose English or French, and optionally select
-an external data folder. The configurator also offers New study/Open study.
+an external data folder. Desktop Home also offers **New study** and **Open study…**.
 
 Assistant Desktop opens with a compact left sidebar. The file browser includes
 the native sections for open tabs and running sessions. Use
@@ -38,16 +40,14 @@ Each study lives below `workspace/studies/<name>/`:
 | `data/` | Local data or a link to the external directory |
 | `results/` | Derived outputs |
 | `guides/` | Editable guide adaptations created on request |
-| `<name>.chat` | Archived conversation from earlier releases, when present |
 
 Selecting a study in the panel opens or activates its notebook. Other tabs and
-unsaved edits remain available. **Open notebook**, **Open study notes** and
+unsaved edits remain available. **Open notebook**, **Study notes** and
 **Browse data** are also available. Names use the study folder's safe slug;
 `study.json` records the actual filenames. Existing `analysis.ipynb`/`STUDY.md`
 studies remain supported and are not renamed automatically.
-The notebook stays concise while the study notes retain the detailed reasoning and
-history. Record important changes there; this is not an automatic transcript of
-all AI conversations. The starter is a scaffold, not an already completed analysis.
+Keep the notebook concise. Use **Study notes** to record important changes,
+observations and scientific decisions as you work.
 
 ## Reopen saved datasets
 
@@ -141,14 +141,11 @@ conclusion is inferred. Repeated trials need not represent different options.
 
 ## Share the study context
 
-Use **Copy study context** in the command palette or under **Study tools**. It copies links to the study notebook and notes, the study language,
+Use **Copy study context** in the command palette or **Copy context for an agent** under **Active context**. It copies links to the study notebook and notes, the study language,
 the saved source, and the active guides and steps. For a selected Bruker
 acquisition with the NMR plugin available, it also identifies the acquisition
 target. Copying sends nothing to an agent. In Desktop an external MCP client
 can request that study directly. See [the agent setup guide](guides-ai.md).
-
-Conversations and draft records from earlier releases remain in their original
-locations. See [maintenance and recovery](management.md).
 
 ## Keep data outside the workspace
 

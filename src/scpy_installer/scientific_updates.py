@@ -12,7 +12,7 @@ from email.parser import Parser
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-
+from scpy_installer.https import https_context
 from scpy_installer.core import MARKER, CommandRunner, read_installation, uv_binary
 from scpy_installer.launcher import python_path, workspace_environment
 from scpy_installer.management import _environment, inspect_extensions, normalize
@@ -46,7 +46,7 @@ def _json(url):
     request = Request(
         url, headers={"User-Agent": "SpectroChemPy-Assistant", "Accept": "application/json"}
     )
-    with urlopen(request, timeout=12) as response:
+    with urlopen(request, timeout=12, context=https_context()) as response:
         return json.load(response)
 
 

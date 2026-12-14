@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="50f4e87200c8618f653429c9761d8501fe258fd3ac8b6a02fc4333b9d0170c17">
+<meta name="scpy-help-source-sha256" content="a50d5f8fe716fc9df716a5e69b5805703cf43d8665ea339ee5d263a0e267e809">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -15,10 +15,10 @@ the JupyterLab extension keeps the current study, data and guides together. This
 <p>Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.</p>
-<p>In beta 3, a new Desktop workspace defaults to <strong>RC</strong> under <strong>SpectroChemPy
+<p>In alpha 1, a new Desktop workspace defaults to <strong>RC</strong> under <strong>SpectroChemPy
 source</strong>. This installs the newest published release candidate. You can
 select <strong>Stable</strong> or choose <strong>Pinned published version</strong> and enter
-<code>1.5.0rc2</code> to reproduce the recommended beta 3 setup. Existing workspaces
+<code>1.5.0rc2</code> to reproduce the recommended alpha 1 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.</p>
 <p><strong>Workspaces…</strong> offers <strong>New workspace…</strong>, <strong>Open existing workspace…</strong> and
@@ -28,7 +28,7 @@ preview lists software channels, plugins and scientific preferences
 before you choose a separate new/empty destination and install. Channels are
 resolved again; this reinstalls software rather than copying the environment.</p>
 <p>The new workspace reuses the data-folder reference and CSV preference. Original
-measurements, studies, notebooks, conversations, server state and agent
+measurements, studies, notebooks, server state and agent
 credentials stay in their original workspace. Missing local plugin sources
 or an unrecognized source block configuration reuse. You can still create with
 defaults. Refresh the preview if the source settings have changed.</p>
@@ -84,8 +84,8 @@ Palette</strong> and search for <strong>New SpectroChemPy study</strong>. Other 
 commands are also available there.</p>
 <h2>Find a gallery notebook</h2>
 <p>With a ready workspace, choose <strong>Start from a gallery example…</strong> on Desktop
-Home or <strong>Gallery examples…</strong> above <strong>Current study</strong> in browser JupyterLab.
-In Desktop&#39;s study panel, expand <strong>Study tools</strong> to find the same button. Search by method,
+Home. In the Desktop or browser study panel, choose <strong>+ New study…</strong>
+then <strong>Start from → Gallery example</strong>. Search by method,
 plugin or dataset. Try <strong>MCRALS</strong> for mixtures, <strong>PLS</strong> for calibration or
 <strong>SIMPLISMA</strong> for initial profiles. Desktop also offers <strong>Open documentation</strong>.
 Select an example, check the study title and create the study. Only the
@@ -159,10 +159,15 @@ network location or link before asking for analysis.</p>
 new kernels. Existing studies retain their paths and running kernels retain
 their current preferences.</p>
 <h2>Use guides</h2>
-<p>Under <strong>Workflow</strong>, choose <strong>+ Add method…</strong>, select a method and click
-<strong>Add to workflow</strong>. For example, add <strong>PCA</strong>, then <strong>PLS</strong>. You can repeat a
-method with independent steps or choose <strong>Custom step…</strong> to describe your own
-operation. A study can contain up to eight methods. The workflow is optional.</p>
+<p>Under <strong>Workflow</strong>, choose <strong>+ Add method…</strong>.</p>
+<ul>
+<li><strong>From notebook</strong> runs <strong>Analyze notebook</strong>. Review detected workflows
+such as EFA or PCA before adding them. No cells run during analysis.</li>
+<li><strong>Import, inspect, and visualize</strong> provides cell previews for reading,
+inspecting, plotting and saving data.</li>
+<li><strong>Custom step… (manual)</strong> adds a reminder you can link to a cell yourself.</li>
+</ul>
+<p>Existing methods remain editable. A study can contain up to eight methods.</p>
 <p>Select a step to see guidance and its linked trials. New trials saved while
 the step is current refer to it. Selecting a step runs no cells. Custom steps linked
 to code show the notebook&#39;s execution record. <strong>Edited</strong> means the source
@@ -223,10 +228,12 @@ A link stores the cell ID in the study context. It neither runs the cell nor
 marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.</p>
 <p><strong>Edit method…</strong> lets you move or remove the method and edit, reorder, disable
-or add steps. Enter a <strong>Method name</strong> to rename a custom method. Workflow
+or add steps. <strong>Apply changes</strong> saves the edits together. <strong>Cancel</strong> or
+<strong>Esc</strong> discards workflow edits, including a pending removal. <strong>Adapt in study</strong> saves a separate guide copy immediately.
+Enter a <strong>Method name</strong> to rename a custom method. Workflow
 numbers count code cells in notebook order, skipping Markdown and raw cells.
 Rerunning a cell changes its execution count independently.</p>
-<p>After changing the order, click <strong>Done</strong>. If the order of linked code cells
+<p>If the order of linked code cells
 differs, <strong>Order differs</strong> appears above the run buttons above the
 Workflow tab. Choose <strong>Apply workflow order…</strong> and review the changes before
 <strong>Move cells</strong>. For a simple read and mask in the same cell, placing a
@@ -310,10 +317,10 @@ for datasets, observations and decisions in Project.</p>
 <code>n_components</code>, a fit and optional result display. It follows consecutive
 linked plot calls on the same variable. Other code still runs through the end.</p>
 <h2>Reset a workflow or delete a study</h2>
-<p><strong>Study tools → Reset workflow…</strong> removes methods, progress, links and
+<p><strong>Workflow → Reset workflow…</strong> removes methods, progress, links and
 ignored suggestions. The notebook, code history, notes, selected data,
 Project and trials remain. You can review suggestions again.</p>
-<p><strong>Study tools → Delete study…</strong> moves the entire study folder to the
+<p><strong>Delete study…</strong> below the study selector moves the entire study folder to the
 Jupyter server&#39;s Trash. Save or close modified files first. Check the
 folder and type the study name to confirm. Local measurements in the folder
 move with it. An external folder linked from the study stays in place.</p>
@@ -419,10 +426,8 @@ configuration. Add it to the agent you use and ask that client to open a study.
 The connection offers read-only access by default. Editing, saving and
 execution can be allowed separately in the workspace.
 <a href="guides-ai.md#use-an-external-agent-through-mcp">Configure an external agent</a></p>
-<p>The panel works with or without an external agent. Use <strong>Copy study context</strong>
-to share the selected source, guide steps and notebook location explicitly.
-Existing conversation files, unsent draft recovery records and provider
-configuration from earlier versions stay in their original locations.</p>
+<p>The panel works with or without an external agent. Use <strong>Active context → Copy context for an agent</strong>
+to share the selected source, guide steps and notebook location explicitly.</p>
 <h2>Update and restart safely</h2>
 <p>Open <strong>Updates</strong> from Home or Settings to review application and workspace
 updates separately. Checks run at startup and periodically (about every six

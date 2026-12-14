@@ -17,7 +17,7 @@ do not repeat the pull-request runs.
 
 The manual general workflow defaults to Linux. The manual full-profile option
 uses the Linux, Windows and macOS matrix and exercises the headless scientific
-installation. The retired configurator build/release workflow is no longer shipped.
+installation.
 **Validate Desktop installers** runs only on manual dispatch. Reserve
 `release-candidate` for release preparation. It builds and collects all eight
 packages. For targeted diagnostics leave it off and choose a single trial

@@ -78,3 +78,11 @@ test('portable updates stay portable and require verified executable downloads',
  assert.match(file,/linux_x64\.AppImage$/);
  if(process.platform!=='win32') assert.equal((await fs.stat(file)).mode & 0o777,0o700);
 });
+
+test('the 0.2 alpha upgrades the 0.1 beta on the prerelease channel',()=>{
+  const releases=[release('0.2.0-alpha.1'),release('0.1.0-beta.3')];
+  const next=chooseRelease(releases,'0.1.0-beta.3','linux','x64',true);
+  assert.equal(next.version,'0.2.0-alpha.1');
+  assert.equal(next.asset.name,'spectrochempy_assistant_0.2.0-alpha.1_linux_amd64.deb');
+  assert.equal(chooseRelease(releases,'0.1.0-beta.3','linux','x64',false),null);
+});

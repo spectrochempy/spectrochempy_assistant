@@ -119,6 +119,8 @@ def test_bundled_wheel_contains_both_extensions_and_enablement(tmp_path):
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         assert "scpy_installer_save_bridge/__init__.py" in names
+        assert "scpy_installer_save_bridge/gallery_catalog.py" in names
+        assert "scpy_installer_save_bridge/https.py" in names
         assert "scpy_installer_save_bridge/restart.html" in names
         assert any("labextensions/scpy-installer-save-bridge/static/remoteEntry" in n for n in names)
         assert any("jupyter_server_config.d/scpy-installer-save-bridge.json" in n for n in names)

@@ -12,6 +12,9 @@ def main():
     if sys.argv[1:] == ["--self-check"]:
         from mcp.server.fastmcp import FastMCP
 
+        from scpy_installer.https import https_context
+
+        https_context()  # Load trust roots from the packaged controller offline.
         # Check bundled assets and binaries without opening a workspace or window.
         assert FastMCP("Controller self-check") is not None
         assert core.uv_binary().is_file()

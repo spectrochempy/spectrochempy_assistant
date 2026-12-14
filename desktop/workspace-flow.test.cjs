@@ -134,7 +134,7 @@ for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${s
     state:{agentConnectionEnabled:true, root:'/selected',lastStudies:{},recentStudies:{}},
     rootRequired:()=>'/selected', homeStartup:startup, active:lab, navigation:0, setTimeout,
     withTimeout:require('./lifecycle.cjs').withTimeout, crypto:require('node:crypto'), path,
-    nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
+    app:{getVersion:()=> '1.2.3-beta.4'}, nativeTheme:{themeSource:'system'}, sessions:new Map([['/selected',lab]]), agentStudies:new Map(),
     backend:async()=>({root:'/selected',studies:[]}),
     metadataBackend:async action => {
       if (action !== 'agent-studies') return {study_id:'id',study:'studies/first',notebook:'studies/first/first.ipynb'};
@@ -153,7 +153,9 @@ for (const stage of ['startup','lookup','notebook']) test(`Home during agent ${s
   assert.equal(context.busy,stage !== 'startup');
   context.navigation++;
   context.active = undefined;
-  assert.equal((await handlers['scpy:status']({sender:home,senderFrame:frame})).workspaceName,'selected');
+  const status = await handlers['scpy:status']({sender:home,senderFrame:frame});
+  assert.equal(status.workspaceName,'selected');
+  assert.equal(status.appVersion,'1.2.3-beta.4');
   if (stage !== 'notebook') {
     if (stage === 'startup') finishStartup();
     else context.finishLookup();

@@ -417,3 +417,10 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .jp-Dialog .scpy-gallery-picker .jp-select-wrapper > select.jp-mod-styled {height:clamp(110px,21vh,190px);}
 .scpy-gallery-picker p {margin:6px 0;}
 .scpy-gallery-picker p:first-of-type {max-height:5em; overflow:auto; white-space:pre-line;}
+.scpy-study-form .scpy-local-data {margin:0;padding:0;border:0;min-width:0;}
+.scpy-study-form [hidden] {display:none !important;}
+.scpy-study-form .scpy-gallery-picker {width:min(540px,70vw);}
+.scpy-gallery-picker input[type=search] {width:100%;margin-bottom:8px;}
+.scpy-assistant-panel .scpy-study-management {border-bottom:1px solid var(--jp-border-color2);margin-bottom:4px;}
+.scpy-assistant-panel .scpy-study-management button:first-child {font-weight:600;}
+.scpy-assistant-panel .scpy-study-management .scpy-delete-study {margin-left:auto;color:var(--jp-error-color1);}

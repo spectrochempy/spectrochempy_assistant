@@ -34,7 +34,7 @@ profile, studies and original data. The profile intentionally retains the source
 prototype's `spectrochempy-assistant-prototype` folder so existing workspace paths
 and recovery references remain available. Close the running source application
 before opening the installed version, because they share the profile's instance
-lock. This does not migrate or copy chat history.
+lock.
 
 Preview artifacts have **no publisher certificate and are not notarized**.
 New macOS builds use an ad-hoc signature to seal the complete `.app`, including
@@ -203,7 +203,6 @@ menu/icon entries, and launching its unpacked application with a fresh profile.
 That local trial explicitly disabled the Chromium sandbox; it does not qualify
 the installed Linux sandbox. Check the dedicated workflow results for actual
 installed Linux, Windows and macOS build/smoke status at the desired revision.
-Historical configurator CI does not establish Desktop qualification.
 
 For a disposable local unpacked trial, set `SCPY_JLD_SOURCE` to the prepared
 checkout, `SCPY_PACKAGED_BINARY` to the packaged executable,

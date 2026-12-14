@@ -1,6 +1,6 @@
 # Developing the Assistant
 
-This standalone repository contains the optional configurator, JupyterLab panel,
+This standalone repository contains the Desktop application, JupyterLab panel,
 and bundled workflow guides. SpectroChemPy algorithms remain in the core package.
 The legacy Assistant is a separate archived repository.
 
@@ -48,7 +48,7 @@ and packaging; do not edit them separately. When removing a catalogue entry,
 also remove its obsolete generated Markdown file. The validator rejects stale,
 missing, or extra generated files, and CI runs it before packaging. No external
 catalogue directory or synchronization step is needed. The same assets are used
-by the configurator, JupyterLab panel and built distributions. Existing study
+by Desktop, JupyterLab panel and built distributions. Existing study
 copies must never be overwritten by a catalogue refresh.
 
 The provenance manifest records the original scientific documentation sources.
@@ -71,5 +71,5 @@ studies or test environments. The maintainer controls commits and publication.
 
 For interface work, use the repository's
 [assistant-interface-design skill](.agents/skills/assistant-interface-design/SKILL.md).
-It covers common behavior, configurator/JupyterLab adapters and the planned
+It covers common behavior, Desktop/JupyterLab adapters and the planned
 VS Code path; update its guidance when trial feedback changes a product decision.

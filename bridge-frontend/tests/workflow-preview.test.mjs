@@ -89,3 +89,13 @@ test('adaptations are Markdown only, marks and broken links are preserved',async
   assert.equal(f.insert(plan),1);
   assert.equal(f.cells.at(-1).type,'markdown');
 });
+
+test('only guides with a full set of cell templates are offered for new methods', async () => {
+  const {hasCellTemplates,importLabels} = await import('../import-cells.js');
+  const {readFileSync} = await import('node:fs');
+  const catalogue = JSON.parse(readFileSync(new URL('../../src/scpy_installer/assets/workflow_guides/catalog.json',import.meta.url)));
+  const methods = catalogue.guides.filter(hasCellTemplates);
+  assert.deepEqual(methods.map(m=>m.id),['general-import']);
+  assert.equal(methods[0].steps.length,importLabels.length);
+  assert.equal(hasCellTemplates({...methods[0],steps:['one step']}),false);
+});

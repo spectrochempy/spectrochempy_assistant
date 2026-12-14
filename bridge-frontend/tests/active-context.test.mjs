@@ -212,3 +212,66 @@ test('returning to a new study waits for the pending context restore',async()=>{
   assert.equal(requests,1);
   assert.equal(store.entries.get('new').loaded,true);
 });
+
+test('method drafts isolate edits, position, bookmarks and removal until applied', async () => {
+  const {editSteps} = await import('../active-context.js');
+  const saves = [];
+  const plans = new ActiveGuides((_,state)=>saves.push(structuredClone(state.guides)));
+  const guides = plans.forStudy('study').guides;
+  const block = {id:'custom', instance:'one', title:'EFA', target:'step-0',
+    steps:[{text:'Fit',enabled:true},{text:'Plot',enabled:true}],
+    cell_links:{'step-0':['cell']},progress:{'step-0':'done'}};
+  guides.push(block,{id:'custom',instance:'two',steps:[]});
+  const initial = structuredClone(guides);
+  const draft = plans.editMethod('study',block);
+  draft.guide.title = 'New';
+  draft.position = 1;
+  editSteps(draft.guide, steps=>steps.reverse());
+  draft.remove = true;
+  assert.deepEqual(guides,initial);
+  assert.equal(saves.length,0);
+  assert.deepEqual(plans.editMethod('study',block).guide,initial[0]);
+  draft.remove = false;
+  assert.equal(draft.apply(),true);
+  assert.equal(saves.length,1);
+  assert.equal(guides[1].title,'New');
+  assert.equal(guides[1].target,'step-1');
+  assert.deepEqual(guides[1].cell_links,{'step-1':['cell']});
+  assert.deepEqual(guides[1].progress,{'step-1':'done'});
+  const removal = plans.editMethod('study',guides[1]);
+  removal.remove = true;
+  assert.equal(removal.apply(),true);
+  assert.deepEqual(guides,[initial[1]]);
+  assert.equal(saves.length,2);
+});
+
+test('applying a stale draft cannot overwrite newer workflow changes',()=>{
+  const plans = new ActiveGuides();
+  const block = plans.append('study',{id:'custom',title:'Original',steps:['Inspect']});
+  const draft = plans.editMethod('study',block);
+  draft.guide.title = 'Draft';
+  block.title = 'Updated elsewhere';
+  assert.equal(draft.apply(),false);
+  assert.equal(plans.forStudy('study').guides[0].title,'Updated elsewhere');
+});
+
+test('cancel and apply preserve unsaved import controls across method reordering',()=>{
+  const plans = new ActiveGuides();
+  const block = plans.append('study',{id:'import',title:'Import',steps:['Read']});
+  plans.append('study',{id:'custom',title:'Analysis',steps:['Fit']});
+  const settings = {path:'/data/first.spa',reader:'omnic',variable:'X',filename:'first.scp'};
+  const drafts = new WeakMap([[block,settings]]);
+  const {guides} = plans.forStudy('study');
+  block.target = 'step-0';
+  const cancelled = plans.editMethod('study',block);
+  cancelled.position = 1;
+  delete cancelled.guide.target;
+  assert.equal(drafts.get(guides[0]),settings);
+  assert.equal(block.target,'step-0');
+  const move = plans.editMethod('study',block);
+  move.position = 1;
+  delete move.guide.target;
+  assert.equal(move.apply(),true);
+  assert.equal(drafts.get(guides[1]),settings);
+  assert.equal(Object.hasOwn(guides[1],'target'),false);
+});

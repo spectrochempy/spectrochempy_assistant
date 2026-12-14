@@ -1,10 +1,20 @@
 # What's new
 
-## Unreleased
+## 0.2.0-alpha.1
+
+**Workflow remains experimental.** Use copies of your data for evaluation.
+The 0.2 series starts at alpha while workflow design evolves.
+
+- **Follow long operations.** See elapsed time, installation steps and
+  diagnostics. The Home banner shows the installed version.
+- **Start a study from JupyterLab.** Choose a blank notebook or a gallery
+  example. In the workflow editor, cancel changes or apply them together.
+- **Check workspace updates.** Packaged Desktop now loads bundled HTTPS
+  certificates for version checks and gallery requests.
 
 - **Delegate a scientific question from Codex.** The optional MCP Gateway
   uses a locally approved study, provider, model and session budget.
-- **Ask an AI model about one study.** The optional `spectrochempy-agent chat`
+- **Ask about a study from the terminal.** The optional `spectrochempy-agent chat`
   command offers read-only access through OpenAI Responses or Mistral after
   you approve the transfer and set session limits.
 - **Diagnose a local MCP connection.** The optional `spectrochempy-agent doctor`
@@ -19,7 +29,7 @@ Expect substantial changes. Do not use this beta for production work.
   published SpectroChemPy release candidate. Existing workspaces and copies
   of their configuration keep their channel choices.
 
-- **Search the gallery** by method or dataset from Desktop Home or Study tools.
+- **Search the gallery** from Desktop Home or **+ New study… → Start from → Gallery example** in the study panel.
   Import a notebook into its own study and review the proposed workflow.
 - **Compare notebook runs across methods.** Inspect available model settings,
   diagnostics and output shapes alongside code and figures.
@@ -36,21 +46,17 @@ Expect substantial changes. Do not use this beta for production work.
   Desktop grants editing and execution separately. Agents can inspect outputs,
   figures and live scientific objects.
 - **Work with studies and guides directly in JupyterLab.** The panel keeps the
-  notebook, notes, data, selected source and guide steps together. Desktop and
-  the panel retire integrated chat and its provider settings. Set up optional
-  MCP clients in Desktop under **Settings → External agents**.
-- **Keep earlier workspace history.** Upgrades preserve existing notebooks,
-  data, conversation files, unsent draft records and provider settings.
+  notebook, notes, data, selected source and guide steps together. Set up
+  optional MCP clients in Desktop under **Settings → External agents**.
 
 ## 0.1.0-beta.2
 
-- **Connect from your own agent.** Configure the local MCP connection once in
-  Assistant Settings under **AI connectors**. Copy settings for Codex, Claude
-  Code, OpenCode, Mistral Vibe or another local MCP client. Ask your agent to
-  start Assistant if needed and open a study by name.
+- **Connect from your own agent.** Copy the local MCP settings into Codex,
+  Claude Code, OpenCode, Mistral Vibe or another local MCP client. Ask your
+  agent to start Assistant if needed and open a study by name.
 - **Read the open notebook.** Your agent can read saved study guidance and
   source selection, plus live notebook cells and text outputs, including
-  unsaved edits. Each conversation can work with its chosen study while you
+  unsaved edits. Each agent can work with its chosen study while you
   switch tabs. Reading leaves the notebook and kernel untouched.
 - **Return to Assistant Home.** The Home button works while JupyterLab is
   opening a study. Open notebooks and unsaved edits stay available. In Settings,
@@ -62,8 +68,7 @@ First experimental beta of SpectroChemPy Assistant.
 
 - **Organize studies:** keep a Jupyter notebook, study notes and results together.
 - **Use existing data:** reference measurement folders without copying the files.
-- **Work in JupyterLab:** navigate studies, data and guides while keeping room for the notebook and its study chat.
-- **Choose optional AI:** configure Jupyternaut or external connectors such as Codex, Claude Code, Mistral Vibe and OpenCode.
+- **Work in JupyterLab.** Navigate studies, data and guides alongside the notebook.
 - **Adapt guides:** select guidance as context for the agent and keep study-specific adaptations.
 - **Manage software:** configure scientific packages and review application and workspace updates separately, with installation on request.
 - **Find help:** read the included application guide and access scientific documentation and learning resources.
