@@ -204,14 +204,21 @@ class ProjectAgent:
         action = request.get("action")
         if action == "get_study_context" and request.get("include_live_revision") is True:
             handle = request.get("handle")
-            live = await self.dispatch({"action": "read_open_notebook", "handle": handle, "offset": 0}, grant)
-            saved = self.dispatch_saved({**request, "include_live_revision": False}, grant)
             binding, notebook = self.study_binding(request)
+            if handle not in self.readonly_handles:
+                raise ValueError("Use bind_study for a scoped scientific check.")
+            include_notes = request.get("include_notes_revision") is True
+            versions = binding.scientific_file_versions(include_notes)
+            saved = self.dispatch_saved({**request, "include_live_revision": False}, grant)
+            live = await self.dispatch({"action": "read_open_notebook", "handle": handle, "offset": 0}, grant)
+            checked_binding, _ = self.study_binding(request)
+            changed = checked_binding is not binding or versions != binding.scientific_file_versions(include_notes)
             shared = self.notebook_relay and self.capabilities(grant, binding, notebook).get("document") == "shared"
             current_grant = self.current_grant()
             if not shared or current_grant is None or current_grant.get("token") != grant.get("token"):
                 return {**saved, "live_status": "unavailable"}
-            return {**saved, "live_status": live.get("status"), "live_revision": live.get("revision")}
+            return {**saved, "scope_changed": changed,
+                    "live_status": live.get("status"), "live_revision": live.get("revision")}
         edit = ("insert_cell", "update_cell", "delete_cell", "save_notebook")
         live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel",
                 "read_open_notebook", "read_notebook_cell")

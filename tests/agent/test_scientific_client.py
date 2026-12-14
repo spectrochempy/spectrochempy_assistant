@@ -594,9 +594,12 @@ def test_notes_change_during_combined_live_scope_prevents_provider_replay(monkey
         change_on_live_read = False
 
         async def direct_call_tool(self, name, args):
+            notes_before = self.notes_revision
             page = await super().direct_call_tool(name, args)
             if name == "read_open_notebook" and self.change_on_live_read:
                 self.notes_revision = "notes-now-removed"
+            if name == "get_study_context" and self.notes_revision != notes_before:
+                page.update(notes_revision=notes_before, scope_changed=True)
             return page
 
     server = ChangingNotes()

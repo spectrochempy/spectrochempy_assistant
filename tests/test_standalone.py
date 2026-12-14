@@ -280,7 +280,7 @@ def test_scoped_live_study_reads_cell_source_without_outputs(tmp_path):
     asyncio.run(scenario())
 
 
-def test_scoped_context_reads_note_revision_after_live_round_trip(tmp_path):
+def test_scoped_context_reports_note_changes_during_live_round_trip(tmp_path):
     import asyncio
     from types import SimpleNamespace
 
@@ -306,7 +306,8 @@ def test_scoped_context_reads_note_revision_after_live_round_trip(tmp_path):
     updated = agent.dispatch_saved({"action": "read_study_notes", "handle": scoped}, grant)
     assert result["live_revision"] == "live-revision"
     assert result["live_status"] == "open"
-    assert result["notes_revision"] == updated["notes_revision"] != initial["notes_revision"]
+    assert result["scope_changed"] is True
+    assert result["notes_revision"] == initial["notes_revision"] != updated["notes_revision"]
     assert "Updated during live read" not in str(result)
 
 

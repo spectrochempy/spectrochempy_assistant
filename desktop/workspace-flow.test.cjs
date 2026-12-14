@@ -333,19 +333,28 @@ test('run archives are routed to the bound study without opening a live notebook
 test('scientific MCP binds an exact ID without navigation and rejects writes and workspace changes', async () => {
   const state = {root:'/selected', agentConnectionEnabled:true};
   const study = {name:'original', study_id:' synthetic-id ', title:'PCA', notebook:'studies/original/study.ipynb'};
-  const contents = {isDestroyed:()=>false, executeJavaScript:async()=>({
-    status:'open', revision:'latest', cells:[{index:0, type:'code', source:{text:'x = 1'}, outputs:['private']}]
-  })};
+  let notebookOpen = true, savedCheck, onLiveRead, notesVersion = 0;
+  const contents = {isDestroyed:()=>false, executeJavaScript:async()=>{
+    onLiveRead?.();
+    return notebookOpen ? {
+      status:'open', revision:'latest', cells:[{index:0, type:'code', source:{text:'x = 1'}, outputs:['private']}]
+    } : {status:'notebook_closed'};
+  }};
   const legacy = {root:'/selected', folder:'studies/original', studyId:study.study_id, notebook:study.notebook};
   const context = vm.createContext({state, win:{isDestroyed:()=>false}, rootRequired:()=>state.root,
     crypto:require('node:crypto'), agentWorkspaceEpoch:0, agentStudies:new Map([['legacy', legacy]]),
+    path:require('node:path'), fs:{lstatSync:file=>({mtimeNs:file.endsWith('notes.md') ? notesVersion : 0})},
     operations:{execute_cell:'execute'},
     sessions:new Map([['/selected',{view:{webContents:contents}}]]),
     sessionConfigs:new Map([['/selected',{url:{origin:'http://127.0.0.1'}}]]),
     withTimeout:promise=>promise, readNotebook:()=>{},
-    metadataBackend:async (action, _root, args) => action === 'agent-studies' ? {studies:[study]} :
-      {study:'studies/original', study_id:study.study_id, notebook:study.notebook,
-       ...(action === 'agent-context' && args.includes('--include-notes-revision') ? {notes_revision:'sha256-test'} : {})},
+    metadataBackend:async (action, _root, args) => {
+      if (action === 'agent-studies') return {studies:[study]};
+      if (action === 'agent-context') await savedCheck?.();
+      return {study:'studies/original', study_id:study.study_id, notebook:study.notebook,
+        notes:'studies/original/notes.md',
+        ...(action === 'agent-context' && args.includes('--include-notes-revision') ? {notes_revision:'sha256-test'} : {})};
+    },
     openStudy:()=>assert.fail('The read-only binding must not open a notebook')});
   vm.runInContext(main.slice(main.indexOf('function invalidateScopedAgentStudies('), main.indexOf('function register(')), context);
   const dispatch = vm.runInContext('dispatchAgent', context);
@@ -358,12 +367,27 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).notes_revision, undefined);
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle,
     include_notes_revision:true})).notes_revision, 'sha256-test');
-  const liveContext = await dispatch({action:'get_study_context', handle:binding.study_handle,
+  const checkLive = () => dispatch({action:'get_study_context', handle:binding.study_handle,
     include_notes_revision:true, include_live_revision:true});
+  const liveContext = await checkLive();
   assert.equal(liveContext.notes_revision, 'sha256-test');
   assert.equal(liveContext.live_revision, 'latest');
   assert.equal(liveContext.live_status, 'open');
   assert.equal(liveContext.cells, undefined);
+  let releaseSaved;
+  const savedStarted = new Promise(started => {
+    savedCheck = () => new Promise(resolve => {releaseSaved = resolve; started();});
+  });
+  const closing = checkLive();
+  await savedStarted;
+  notebookOpen = false;
+  savedCheck = undefined;
+  releaseSaved();
+  assert.equal((await closing).live_status, 'notebook_closed');
+  notebookOpen = true;
+  onLiveRead = () => {notesVersion++;};
+  assert.equal((await checkLive()).scope_changed, true);
+  onLiveRead = undefined;
   await assert.rejects(dispatch({...request, study_id:'synthetic-id'}), /exact study ID/);
   await assert.rejects(dispatch({action:'execute_cell', handle:binding.study_handle}), /only permits scientific reading/);
   await assert.rejects(dispatch({action:'read_notebook_cell', handle:binding.study_handle, output:0}), /only permits reading cell source/);

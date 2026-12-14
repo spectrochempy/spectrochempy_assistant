@@ -184,6 +184,8 @@ class StudyPolicy:
         if self.live:
             flags["include_live_revision"] = True
         context = await self._read("get_study_context", **flags)
+        if context.get("scope_changed") is True:
+            raise AgentFailure("study_changed", "The saved study changed while checking the live notebook.")
         if context.get("context_revision") is None:
             raise AgentFailure("mcp_error", "The study has no readable context revision.")
         fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode("utf-8")).digest()

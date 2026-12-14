@@ -37,6 +37,21 @@ class StudyContext:
         return {"study": self.study, "study_id": self.identity, "notebook": item["notebook"],
                 "notes": item["notes"], "language": item["language"]}
 
+    def scientific_file_versions(self, include_notes):
+        folder, context = self.context._context_path(self.study)
+        paths = [folder / "study.json", context]
+        if include_notes:
+            paths.append(folder / Path(self.notebook_target()["notes"]).name)
+        versions = []
+        for path in paths:
+            try:
+                status = path.lstat()
+            except FileNotFoundError:
+                versions.append(None)
+            else:
+                versions.append((status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns, status.st_ctime_ns))
+        return versions
+
     def run_history(self, request):
         from .study_variants import read_run_history
 
