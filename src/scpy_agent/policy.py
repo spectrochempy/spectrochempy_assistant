@@ -32,8 +32,10 @@ _QUOTED_FRAGMENT = re.compile(_QUOTED)
 _CODE_FRAGMENT = re.compile(_QUOTED + r"|#[^\n]*|^[ \t]*[!%][^\n]*", re.MULTILINE)
 _LITERAL_PATH = re.compile(
     r"(?i)(?:(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\n]+"
+    r"|(?:workspace|studies|data|datasets|notebooks|results)[/\\][\w ./\\()-]+"
     r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
 )
+_RELATIVE_FOLDER = re.compile(r"(?:[\w .()-]+[/\\])+[\w .()-]+[/\\]?")
 
 
 class AgentFailure(RuntimeError):
@@ -73,15 +75,15 @@ def printable_text(value):
     return "".join(c for c in value if c.isprintable() or c in "\n\t")
 
 
-def redact_code_fragment(match):
+def redact_quoted_path(match, *, code=False):
     fragment = match[0]
     quote = match.group("quote")
     if quote:
         value = fragment[len(quote):-len(quote)]
-        if _LITERAL_PATH.fullmatch(value):
+        if _LITERAL_PATH.fullmatch(value) or (code and _RELATIVE_FOLDER.fullmatch(value)):
             return f"{quote}[path]{quote}"
         return fragment
-    return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_code_fragment, fragment))
+    return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, fragment))
 
 
 class StudyPolicy:
@@ -118,8 +120,8 @@ class StudyPolicy:
         text = _AUTH_HEADER.sub("[redacted]", text)
         text = _SECRET.sub("[redacted]", text)
         if code:
-            return _CODE_FRAGMENT.sub(redact_code_fragment, text)
-        return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_code_fragment, text))
+            return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
+        return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text))
 
     def text(self, value, limit):
         clean = self._redact(value)

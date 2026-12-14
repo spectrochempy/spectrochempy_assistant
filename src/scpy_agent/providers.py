@@ -2,7 +2,7 @@
 
 from contextlib import asynccontextmanager
 
-from .backend import PydanticAIBackend
+from .backend import UNALLOCATED_TOKENS, PydanticAIBackend
 from .policy import AgentFailure
 
 ENDPOINTS = {"openai": "https://api.openai.com/v1", "mistral": "https://api.mistral.ai"}
@@ -33,7 +33,32 @@ def native_model(provider, model, key, http):
         from pydantic_ai.models.mistral import MistralModel
         from pydantic_ai.providers.mistral import MistralProvider
 
-        return MistralModel(model, provider=MistralProvider(api_key=key, base_url=ENDPOINTS[provider], http_client=http))
+        class MistralWithPartialUsage(MistralModel):
+            def _process_response(self, response):
+                result = super()._process_response(response)
+                measured = response.usage
+                if measured is None:
+                    return result
+                fields = measured.model_fields_set
+                tokens = result.usage
+                total = measured.total_tokens if "total_tokens" in fields else None
+                missing_input = "prompt_tokens" not in fields or measured.prompt_tokens is None
+                missing_output = "completion_tokens" not in fields or measured.completion_tokens is None
+                if total is not None and total >= tokens.total_tokens:
+                    remainder = total - tokens.total_tokens
+                    if missing_input and not missing_output:
+                        tokens.input_tokens += remainder
+                    elif missing_output and not missing_input:
+                        tokens.output_tokens += remainder
+                    elif remainder:
+                        tokens.details[UNALLOCATED_TOKENS] = remainder
+                if missing_input or missing_output or (total is not None and total != tokens.total_tokens):
+                    tokens.unmeasured_requests = 1
+                return result
+
+        return MistralWithPartialUsage(
+            model, provider=MistralProvider(api_key=key, base_url=ENDPOINTS[provider], http_client=http),
+        )
     raise ValueError("Choose a supported API provider.")
 
 

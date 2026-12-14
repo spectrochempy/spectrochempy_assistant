@@ -22,6 +22,7 @@ OPENAI_QUOTA_CODES = {
     "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
 }
 MISTRAL_QUOTA_CODES = {"2300", "2303", "2308", "2309", "2310", "2311", "2312", "2313"}
+UNALLOCATED_TOKENS = "scpy_unallocated_tokens"
 
 
 @dataclass
@@ -30,15 +31,17 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     incomplete: bool = False
+    unallocated_tokens: int = 0
 
     @property
     def tokens(self):
-        return self.input_tokens + self.output_tokens
+        return self.input_tokens + self.output_tokens + self.unallocated_tokens
 
     def summary(self):
         qualification = " (partial or unknown provider usage)" if self.incomplete else ""
+        unallocated = f", {self.unallocated_tokens} without an input/output breakdown" if self.unallocated_tokens else ""
         return (f"API attempts: {self.requests} · Reported tokens: {self.input_tokens} input, "
-                f"{self.output_tokens} output{qualification}")
+                f"{self.output_tokens} output{unallocated}{qualification}")
 
 
 @dataclass(frozen=True)
@@ -114,13 +117,14 @@ class PydanticAIBackend:
         class GuardedModel(WrapperModel):
             async def request(self, messages, model_settings, model_request_parameters):
                 await study.verify()
-                available = min(32_000, budget.tokens - usage.tokens) - turn_usage.total_tokens
+                used = turn_usage.total_tokens + turn_usage.details.get(UNALLOCATED_TOKENS, 0)
+                available = min(32_000, budget.tokens - usage.tokens) - used
                 if usage.requests >= budget.requests or available <= 0:
                     raise budget_error()
                 usage.requests += 1
                 settings = {**(model_settings or {}), "max_tokens": min(2048, available)}
                 reply = await super().request(messages, settings, model_request_parameters)
-                if not reply.usage.total_tokens:
+                if reply.usage.unmeasured_requests or not reply.usage.total_tokens:
                     usage.incomplete = True
                 return reply
 
@@ -168,6 +172,7 @@ class PydanticAIBackend:
         finally:
             usage.input_tokens += turn_usage.input_tokens
             usage.output_tokens += turn_usage.output_tokens
+            usage.unallocated_tokens += turn_usage.details.get(UNALLOCATED_TOKENS, 0)
             if usage.requests - requests_before > turn_usage.requests + int(failed_with_usage) or (
                 usage.requests > requests_before and not turn_usage.total_tokens and not failed_with_usage
             ):

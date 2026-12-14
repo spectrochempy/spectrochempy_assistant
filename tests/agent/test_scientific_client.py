@@ -85,6 +85,7 @@ class ScientificMCP:
                     "text": 'normalized = data/data.max()\ncorrected = (raw - baseline)/raw.max()\n'
                             'scaled = sample/reference/integration_time\n'
                             'spectrum = scp.read("data/confidential sample.spc")\n'
+                            'run = "data/Batch 37"\nstudy = "studies/Private Study"\n'
                             'password = """DEMO_PRIVATE_OTHER_SERVICE_VALUE"""', "next_text_offset": None}
         raise AssertionError(f"unexpected MCP call: {name}")
 
@@ -212,6 +213,37 @@ def test_openai_responses_failed_payload_preserves_rate_limit():
     assert not usage.incomplete
 
 
+@pytest.mark.parametrize(("reported", "expected"), [
+    ({"completion_tokens": 4, "total_tokens": 13}, (9, 4, 0)),
+    ({"total_tokens": 13}, (0, 0, 13)),
+    ({"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 13}, (5, 4, 4)),
+])
+def test_mistral_counts_partial_usage_against_total_budget(reported, expected):
+    sent = []
+    usage = Usage()
+
+    def respond(request):
+        sent.append(request)
+        body = mistral_reply(False, 1)
+        body["usage"] = reported
+        return httpx2.Response(200, json=body)
+
+    async def scenario():
+        policy = StudyPolicy(ScientificMCP(), STUDY)
+        async with provider_backend("mistral", "mistral-small-latest", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
+            budget = Budget(tokens=13)
+            await backend.run("Review the study", policy, usage, budget)
+            with pytest.raises(AgentFailure) as reported_failure:
+                await backend.run("Check again", policy, usage, budget)
+            assert reported_failure.value.code == "budget_exceeded"
+
+    asyncio.run(scenario())
+    assert usage.requests == len(sent) == 1
+    assert usage.tokens == 13
+    assert (usage.input_tokens, usage.output_tokens, usage.unallocated_tokens) == expected
+    assert usage.incomplete
+
+
 def test_live_code_is_redacted_without_altering_calculations_in_provider_payload():
     received = []
 
@@ -234,6 +266,7 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     text = json.loads(output)["text"]
     assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
     assert "confidential sample.spc" not in text
+    assert "Batch 37" not in text and "Private Study" not in text
     assert "scaled = sample/reference/integration_time" in text
     assert 'spectrum = scp.read("[path]")' in text
 
@@ -311,7 +344,7 @@ def test_read_only_policy_strips_private_data_and_enforces_revocation():
         assert (await policy.notebook_cell(0))["text"] == (
             'normalized = data/data.max()\ncorrected = (raw - baseline)/raw.max()\n'
             'scaled = sample/reference/integration_time\n'
-            'spectrum = scp.read("[path]")\n[redacted]'
+            'spectrum = scp.read("[path]")\nrun = "[path]"\nstudy = "[path]"\n[redacted]'
         )
         assert "cell:0" in policy.sources
         server.shared = False
