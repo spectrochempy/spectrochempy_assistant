@@ -217,3 +217,13 @@ def test_comprehension_binding_shadows_definition_but_first_iterable_does_not():
                    "b = [transfer(x) for x in transfer(items)]"])["operations"]
     assert [d["name"] for d in ops[0]["details"]] == ["scp.NDDataset"]
     assert [d["definition"]["index"] for d in ops[1]["details"]] == [0, 0]
+
+
+def test_display_magic_preserves_import_aliases_and_explicit_shadowing():
+    data = analyze(["import spectrochempy as sp", "%matplotlib inline",
+                    'x = sp.read("example")', "x.plot()"])
+    assert [op["calls"] for op in data["operations"]] == [["read"], ["plot"]]
+    shadowed = analyze(["scp = unrelated", "%matplotlib inline",
+                        'x = scp.read("example")', "x.plot()"])
+    assert not shadowed["operations"]
+    assert not analyze(["import spectrochempy as sp", "%reset -f", "x = sp.read()"])["operations"]

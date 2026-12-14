@@ -305,8 +305,10 @@ def analyze(cells):
             visit(tree.body)
         except (SyntaxError, RecursionError, OverflowError):
             functions.clear()
-            modules.clear()
-            modules["scp"] = "spectrochempy"
+            # A display magic does not change module aliases or undo shadowing.
+            # A namespace reset does invalidate known imports.
+            if re.search(r"(?m)^\s*%reset(?:\s|$)", source):
+                modules.clear()
             sources.clear()
             models.clear()
             latest.clear()
