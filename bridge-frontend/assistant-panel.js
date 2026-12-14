@@ -9,7 +9,7 @@ import {cellLabels, linkCell, locateCell, observeCells, scanNotebook, currentSug
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Notification, Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
-import {notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
+import {withAnalysis,notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
 import {planWorkflow,insertWorkflow,snapshot} from './workflow-preview.js';
 import {reviewWorkflow} from './preview-dialog.js';
 import { readHint, readHints } from './read-hints.js';
@@ -854,6 +854,18 @@ export const assistantPlugin = {
     });
     let scanGeneration = 0;
     const review = new WeakMap();
+    const analyses=new WeakMap();
+    const analyzeFits=(notebook,cells,retry=false)=>{
+      const sources=cells.map(cell=>cell.type==='code'?cell.source:'');
+      const key=JSON.stringify(sources);
+      const old=analyses.get(notebook);
+      if (!retry && old?.key===key) return old.pending;
+      if (key.length>1000000) return Promise.resolve([]);
+      const pending=request('POST',sources,settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis',
+        {signal:AbortSignal.timeout(5000)}).then(data=>data.fits || []).catch(()=>[]);
+      analyses.set(notebook,{key,pending});
+      return pending;
+    };
     const renderSuggestions = async (study,state,notebook,locked,rescan=false,scan=null) => {
       const generation = ++scanGeneration;
       suggestions.hidden = true;
@@ -881,7 +893,9 @@ export const assistantPlugin = {
       if (!valid()) return;
       const cells = scan?.cells || snapshot(notebook);
       const labels=cellLabels(cells);
-      const paths = scan?.paths || notebookWorkflows(cells);
+      const fits=await analyzeFits(notebook,cells,rescan);
+      if (!valid()) return;
+      const paths = withAnalysis(scan?.paths || notebookWorkflows(cells),cells,fits);
       const proposed = paths.filter(path=>!alreadyLinked(path,state.guides));
       const covered = new Set(paths.filter(path=>alreadyLinked(path,state.guides))
         .flatMap(path=>path.steps.flatMap(step=>step.ids)));

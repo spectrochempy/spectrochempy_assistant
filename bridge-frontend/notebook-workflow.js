@@ -218,3 +218,28 @@ export function stepExecution(ids,evidence) {
   }
   return states.size>1?'Partial':[...states][0];
 }
+
+// Preserve the richer reader, mask and plot links where the local scanner
+// already identified a fit. Match occurrences, including repeated fits.
+export function withAnalysis(paths,cells,fits) {
+  const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')));
+  const extra=[];
+  for (const fit of fits) {
+    const {index,constructor,inputs,method,inspect}=fit;
+    const match=known.findIndex(step=>step.indices.at(-1)===index && step.text.includes(' · '+method+' on '));
+    if (match>=0) {
+      known.splice(match,1);
+      continue;
+    }
+    const step=(text,links)=>{
+      const indices=[...new Set(links)].sort((a,b)=>a-b);
+      return {text,indices,ids:indices.map(i=>cells[i].id)};
+    };
+    const steps=inputs.filter(([,i])=>i!=null).map(([name,i])=>step('Input '+name.slice(0,80)+' · last assignment',[i]));
+    const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
+    steps.push(step('Fit 1 · '+method+(names?' on '+names:''),[constructor,index]));
+    if (inspect.length) steps.push(step('Inspect fit 1',inspect));
+    extra.push({name:method,fits:1,steps});
+  }
+  return [...paths,...extra];
+}

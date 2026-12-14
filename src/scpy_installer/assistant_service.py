@@ -459,3 +459,16 @@ class AssistantVariantHandler(APIHandler):
             raise web.HTTPError(400, "Check the study record and write permissions.") from exc
         self.set_header("Cache-Control", "no-store")
         self.finish(result)
+
+
+class AssistantAnalysisHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def post(self):
+        from .notebook_analysis import analyze
+
+        try:
+            result = await asyncio.to_thread(analyze, self.get_json_body())
+        except ValueError:
+            raise web.HTTPError(400, "Unsupported notebook size or format.") from None
+        self.finish(result)
