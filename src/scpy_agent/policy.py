@@ -1,6 +1,7 @@
 """Project scientific MCP data into a bounded, single-study view."""
 
 import asyncio
+import csv
 import hashlib
 import json
 import re
@@ -13,13 +14,14 @@ SOURCE_BYTES = 128 * 1024
 SOURCE_PAGES = 24
 EXCERPT_BYTES = 5500
 MAX_OFFSET = 1_000_000_000
+SOURCE_REFERENCE = re.compile(r"\[(context|source:\d+|step:\d+\.\d+|notes:\d+|cell:\d+)\]")
 _CREDENTIAL_KEY = (
-    r"""(?:\*{1,2}|__|["'\x60])?[\w-]*(?:api[_-]?key|(?:access|private)[_-]?key|token|password|passwd|passphrase"""
+    r"""(?:\*{1,2}|__|["'\x60])?[\w-]*(?:api[ _-]?key|(?:access|private)[ _-]?key|token|password|passwd|passphrase"""
     r"""|secret|authorization)(?:\*{1,2}|__|["'\x60])?"""
 )
 _CREDENTIAL_ASSIGNMENT = (
     rf"(?<![\w-]){_CREDENTIAL_KEY}(?:[ \t]*\])?"
-    r"(?:[ \t]*:[ \t]*[A-Za-z_][^=\r\n;]*=|[ \t]*[:=])[ \t]*"
+    r"(?:[ \t]*:[ \t]*[A-Za-z_][^=\r\n;]*=|[ \t]*[:=])(?:\*{1,2}|__)?[ \t]*"
 )
 _SECRET = re.compile(rf"(?i)(?:\bsk-[a-z0-9_-]{{8,}}|(?:\bbearer\s+|{_CREDENTIAL_ASSIGNMENT}"
                      r"""['"]?)[^\s'"\x60,;]+)""")
@@ -30,31 +32,40 @@ _QUOTED_CREDENTIAL = re.compile(
     r"|" + _QUOTED + ")"
 )
 _AUTH_HEADER = re.compile(
-    r"""(?i)(?:\*{1,2}|__|["'\x60])?\bauthorization(?:\*{1,2}|__|["'\x60])?\s*[:=]\s*"""
-    r"""(?:basic|bearer)\s+[^\s'"\x60,;]+"""
+    r"""(?i)(?:\*{1,2}|__|["'\x60])?\bauthorization(?:\*{1,2}|__|["'\x60])?\s*[:=](?:\*{1,2}|__)?\s*"""
+    r"""(?:basic|bearer)\s+(?:""" + _QUOTED + r"""|[^\s'"\x60,;]+)"""
 )
 _CREDENTIAL_URI = re.compile(r"""(?i)\b[a-z][\w+.-]*://[^/\s'"<>@]+@[^\s'"<>]+""")
 _PATH_COMPONENT = r"""(?:(?!\.(?:\s|$))[^\r\n\t'"<>|,;:\[\]{}\\/])+"""
 _ABSOLUTE_PATH = re.compile(
-    r"""(?i)(?:file://|[a-z]:[\\/]|\\\\(?=[\w.-]+[/\\])|(?<![\w:)\]}])"""
+    r"""(?i)(?:file://|[a-z]:[\\/]|\\\\(?=[\w.-]+[/\\])|(?:\$\{[a-z_]\w*\}|\$[a-z_]\w*|%[a-z_]\w*%)[\\/]|"""
+    r"""(?<![\w:)\]}])"""
     r"""(?:(?:~|\.{1,2})/|/(?=[\w.-]+/|(?:Users|home|Volumes|mnt|media|private|var|tmp|etc|opt|srv|root|run)\b)))"""
     rf"(?:{_PATH_COMPONENT}[/\\])*(?:\[path\]|{_PATH_COMPONENT}?\.[\w-]+(?=\.(?:\s|$)|[^\w./\\-]|$)|{_PATH_COMPONENT})"
 )
 _PATH = re.compile(
     r"\b(?:[\w.-]+[/\\])+[\w-]+\.[a-zA-Z][\w.-]*(?![\w./\\(-])"
 )
+_WEB_URL = re.compile(r"""(https?://[^\s'"`<>]+)""", re.IGNORECASE)
+_MARKDOWN_LINK_TARGET = re.compile(r"\]\([ \t]*(?:<(?P<angle>[^>\n]+)>|(?P<plain>[^)\n]+))\)")
+_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+_NUMERIC_SERIES = re.compile(rf"(?<![\w.+-])(?=({_NUMBER}(?:[\s,;\[\]()|]+{_NUMBER}){{3}})(?![\w.]))")
 _QUOTED_FRAGMENT = re.compile(_QUOTED)
 _CODE_FRAGMENT = re.compile(_QUOTED + r"|#[^\n]*|^[ \t]*[!%][^\n]*", re.MULTILINE)
 _LITERAL_PATH = re.compile(
     r"(?i)(?:(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\n]+"
     r"|(?:workspace|studies|data|datasets|notebooks|results)[/\\][\w ./\\()-]+"
-    r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
+    r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+"
+    r"|[\w .()+-]+\.(?:csv|tsv|txt|spc|spa|srs|jdx|dx|opus|dpt|mat|npy|npz|scp|h5|nc|ipynb|xlsx?|parquet|json|md))"
 )
 _SHELL_CELL = re.compile(r"\A[ \t\n]*%%(?:bash|sh|zsh|fish|cmd|powershell|script)\b", re.IGNORECASE)
 _MARKDOWN_CODE = re.compile(
     r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
     r"|(?P<tick>`+)(?!`)(?P<inline>[^\n]*?)(?P=tick)(?!`)",
     re.MULTILINE,
+)
+_MARKDOWN_LINE_PREFIX = re.compile(
+    r"^[ \t]*(?:>[ \t]*|(?:[-+*]|\d{1,6}[.)]|#{1,6})[ \t]+)+", re.MULTILINE,
 )
 
 
@@ -75,6 +86,10 @@ async def local_call(mcp, name, args):
         raise AgentFailure("mcp_error", "The local study could not be read. Check its connection and permissions.") from None
     if not isinstance(data, dict):
         raise AgentFailure("mcp_error", "The local server returned an invalid study response.")
+    if data.get("scope_error") == "permission_revoked":
+        raise AgentFailure("permission_revoked", "Local Assistant access was revoked.")
+    if data.get("scope_error") == "study_changed":
+        raise AgentFailure("study_changed", "The bound study changed. Start a new session.")
     return data
 
 
@@ -108,21 +123,50 @@ def redact_quoted_path(match):
         value = fragment[len(quote):-len(quote)]
         if _LITERAL_PATH.fullmatch(value):
             return f"{quote}[path]{quote}"
-        return fragment
+        parts = _WEB_URL.split(value)
+        parts[::2] = [_ABSOLUTE_PATH.sub("[path]", part) for part in parts[::2]]
+        return f"{quote}{''.join(parts)}{quote}"
     quoted = _QUOTED_FRAGMENT.sub(redact_quoted_path, fragment)
     return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", quoted))
+
+
+def redact_link_target(match):
+    target = (match.group("angle") or match.group("plain")).strip()
+    return match[0] if target.lower().startswith(("https://", "http://", "#")) else "]([path])"
 
 
 def redact_paths(text, *, code=False):
     if code and not _SHELL_CELL.match(text):
         return _CODE_FRAGMENT.sub(redact_quoted_path, text)
-    return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
+    text = _MARKDOWN_LINK_TARGET.sub(redact_link_target, text)
+    parts = _WEB_URL.split(text)
+    parts[::2] = [
+        _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, part)))
+        for part in parts[::2]
+    ]
+    return "".join(parts)
+
+
+def numeric_series(text):
+    return {tuple(re.findall(_NUMBER, match)) for match in _NUMERIC_SERIES.findall(text)}
+
+
+def multiline_excerpts(text):
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    return {excerpt for excerpt in zip(lines, lines[1:], lines[2:]) if sum(map(len, excerpt)) >= 48}
+
+
+def numeric_rows(text):
+    lines = [line.strip().strip("| ") for line in text.splitlines()]
+    rows = (row for delimiter in (",", ";", "\t", "|") for row in csv.reader(lines, delimiter=delimiter, skipinitialspace=True))
+    return {frozenset(value.strip() for value in row) for row in rows
+            if len(row) >= 2 and any(re.fullmatch(_NUMBER, value.strip()) for value in row)}
 
 
 class StudyPolicy:
     """Keep the handle local. Only these reads are exposed as model tools."""
 
-    def __init__(self, mcp, target, *, notes=False, live=False, secret=""):
+    def __init__(self, mcp, target, *, notes=False, live=False, secrets=(), authorize=None, summarize_only=False):
         self.mcp = mcp
         self.handle = target["study_handle"]
         self.study_id = target["study_id"]
@@ -131,7 +175,9 @@ class StudyPolicy:
                                  if isinstance(target.get(key), str) and target[key])
         self.notes = notes
         self.live = live
-        self.secret = secret
+        self.secrets = sorted(secrets, key=len, reverse=True)
+        self.authorize = authorize
+        self.summarize_only = summarize_only
         self.source_path = ""
         self.revisions = None
         self.begin_turn()
@@ -140,6 +186,7 @@ class StudyPolicy:
         self.remaining = TURN_BYTES
         self.sources = set()
         self.pages = set()
+        self.evidence = []
         self._text_cache = {}
 
     def _mask_sensitive(self, value):
@@ -149,14 +196,14 @@ class StudyPolicy:
             for variant in (path, path.replace("/", "\\"), path.replace("\\", "/"))
         }
         private_values = [(path, "[path]") for path in sorted(paths, key=len, reverse=True)]
-        private_values.extend(((self.secret, "[redacted]"), (self.handle, "[local reference]"),
-                               (self.study_id, "[local reference]")))
+        private_values.extend((secret, "[redacted]") for secret in self.secrets)
+        private_values.extend(((self.handle, "[local reference]"), (self.study_id, "[local reference]")))
         for private, replacement in private_values:
             private = printable_text(private)
             if private:
                 text = text.replace(private, replacement)
-        source_name = printable_text(self.source_path).replace("\\", "/").rsplit("/", 1)[-1]
-        if source_name and source_name not in (".", ".."):
+        filenames = {printable_text(path).replace("\\", "/").rsplit("/", 1)[-1] for path in paths}
+        for source_name in sorted(filenames - {"", ".", ".."}, key=len, reverse=True):
             for quote in ("'", '"', "`"):
                 text = text.replace(f"{quote}{source_name}{quote}", f"{quote}[path]{quote}")
             if "." in source_name:
@@ -166,7 +213,7 @@ class StudyPolicy:
     def _redact(self, value, *, code=False):
         return redact_paths(self._mask_sensitive(value), code=code)
 
-    def text(self, value, limit, *, markdown=False):
+    def text(self, value, limit, *, markdown=False, truncate=True):
         if markdown and isinstance(value, str):
             value = self._mask_sensitive(value)
             parts = []
@@ -185,6 +232,8 @@ class StudyPolicy:
             clean = self._redact(value)
         raw = clean.encode("utf-8")
         if len(raw) > limit:
+            if not truncate:
+                raise AgentFailure("unshareable_answer", "The model answer exceeded the local output limit.")
             return raw[:limit - 3].decode("utf-8", errors="ignore") + "…"
         return clean
 
@@ -204,10 +253,14 @@ class StudyPolicy:
 
     async def verify(self):
         """Revalidate permissions and revisions before any inference or answer."""
+        if self.authorize:
+            self.authorize()
         flags = {"include_notes_revision": True} if self.notes else {}
         if self.live:
             flags["include_live_revision"] = True
         context = await self._read("get_study_context", **flags)
+        if self.authorize:
+            self.authorize()
         if context.get("scope_changed") is True:
             raise AgentFailure("study_changed", "The saved study changed while checking the live notebook.")
         if context.get("context_revision") is None:
@@ -233,7 +286,56 @@ class StudyPolicy:
             return {"omitted": "This result exceeds the remaining text budget for the turn."}
         self.remaining -= size
         self.sources.update(sources)
+        if self.summarize_only:
+            self.evidence.append(payload)
         return payload
+
+    def reject_tool_dump(self, answer):
+        """Check summaries for directly reproduced tool payloads and substantial excerpts."""
+        decoder = json.JSONDecoder()
+        uncited = SOURCE_REFERENCE.sub("", answer)
+        plain = _MARKDOWN_LINE_PREFIX.sub("", uncited)
+        blocks = {" ".join(plain.split()).strip(" \"'\x60")}
+        for match in _MARKDOWN_CODE.finditer(uncited):
+            blocks.add(" ".join((match.group("block") or match.group("inline") or "").split()))
+        series = numeric_series(answer)
+        copied_lines = multiline_excerpts(plain)
+        rows = numeric_rows(plain)
+        candidate_records = set()
+        for match in re.finditer(r'\{\s*"', answer):
+            try:
+                candidate, _ = decoder.raw_decode(answer, match.start())
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(candidate, dict):
+                if any(all(candidate.get(key) == value and key in candidate for key, value in payload.items())
+                       for payload in self.evidence):
+                    raise AgentFailure("unshareable_answer", "The model returned a raw scientific tool result.")
+                candidate_records.add(frozenset(str(value) for value in candidate.values() if type(value) in (str, int, float)))
+        rows.update(candidate_records)
+        for payload in self.evidence:
+            text = payload.get("text", "")
+            plain_text = _MARKDOWN_LINE_PREFIX.sub("", text)
+            excerpt = " ".join(plain_text.split())
+            if excerpt and any(excerpt in block for block in blocks):
+                raise AgentFailure("unshareable_answer", "The model copied evidence instead of summarizing it.")
+            if excerpt and len(text.splitlines()) > 1 and repr(text) in answer:
+                raise AgentFailure("unshareable_answer", "The model returned a raw scientific tool result.")
+            if series and series.intersection(numeric_series(text)):
+                raise AgentFailure("unshareable_answer", "The model copied a numeric series from the notebook or notes.")
+            if copied_lines and copied_lines.intersection(multiline_excerpts(plain_text)):
+                raise AgentFailure("unshareable_answer", "The model copied multiple lines of scientific evidence.")
+            if rows and len(rows.intersection(numeric_rows(plain_text))) >= 2:
+                raise AgentFailure("unshareable_answer", "The model copied a table of scientific measurements.")
+            workflow_steps = {
+                " ".join(step["text"].split())
+                for guide in payload.get("workflow", ()) for step in guide["steps"] if step["text"]
+            } - {""}
+            if (workflow_steps and (len(workflow_steps) > 1 or "kernel_state:" in answer)
+                    and all(any(step in block for block in blocks) for step in workflow_steps)):
+                raise AgentFailure("unshareable_answer", "The model copied the workflow instead of summarizing it.")
+            if repr(payload) in answer:
+                raise AgentFailure("unshareable_answer", "The model returned a raw scientific tool result.")
 
     async def study_context(self) -> dict:
         """Read the selected source alias, saved workflow and step references."""

@@ -1,5 +1,6 @@
 """Native provider adapters with fixed endpoints and no automatic retries."""
 
+import os
 from contextlib import asynccontextmanager
 
 from .backend import UNALLOCATED_TOKENS, PydanticAIBackend
@@ -7,6 +8,10 @@ from .policy import AgentFailure
 
 ENDPOINTS = {"openai": "https://api.openai.com/v1", "mistral": "https://api.mistral.ai"}
 KEY_NAMES = {"openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY"}
+
+
+def configured_keys():
+    return {provider: os.environ.get(variable, "") for provider, variable in KEY_NAMES.items()}
 
 
 def normalize_usage(measured, tokens, *, input_field="input_tokens", output_field="output_tokens"):

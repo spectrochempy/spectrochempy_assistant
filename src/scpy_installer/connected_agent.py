@@ -9,6 +9,29 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Literal
 
+GATEWAY_CHILD = "SCPY_AGENT_GATEWAY_CHILD"
+SCOPE_ERRORS = {
+    "Enable local MCP access for the project.": "permission_revoked",
+    "Project MCP access was revoked.": "permission_revoked",
+    "Project MCP access was revoked. Restart the client.": "permission_revoked",
+    "Project MCP access is disabled or was revoked. Enable access to reconnect.": "permission_revoked",
+    "Enable external agents in Assistant settings.": "permission_revoked",
+    "This study handle is unavailable. Use open_study again.": "study_changed",
+    "The study handle expired. Use open_study again.": "study_changed",
+    "The active workspace changed. Bind the study again.": "study_changed",
+    "The active workspace changed.": "study_changed",
+    "The active workspace changed. List the studies again.": "study_changed",
+    "The active workspace or study changed. Connect again.": "study_changed",
+    "Choose one exact study ID from list_studies.": "study_changed",
+    "This study has changed. Open a new agent session for it.": "study_changed",
+    "This study has changed. Reopen it from the agent.": "study_changed",
+    "The study has no saved identity.": "study_changed",
+    "The study notebook changed. Reopen the study.": "study_changed",
+    "The study notebook changed. Use open_study again.": "study_changed",
+    "The study notes changed location. Bind the study again.": "study_changed",
+    "The study notes changed while reading. Retry from offset zero.": "study_changed",
+    "This study changed while reading its context.": "study_changed",
+}
 
 
 class AssistantUnavailable(RuntimeError):
@@ -51,16 +74,19 @@ class AssistantConnection:
             raise RuntimeError(result["error"])
         return result["result"]
 
+    def connection_enabled(self):
+        try:
+            state = json.loads((self.profile / "workspace.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return state.get("agentConnectionEnabled") if isinstance(state, dict) else None
+
     def connect(self):
         try:
             return self.request("connect")
         except AssistantUnavailable:
             pass
-        try:
-            state = json.loads((self.profile / "workspace.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
-            raise RuntimeError("Enable the local MCP connection from Assistant settings first.") from error
-        if state.get("agentConnectionEnabled") is not True:
+        if self.connection_enabled() is not True:
             raise RuntimeError("Enable the local MCP connection from Assistant settings first.")
         from .core import clean_environment
 
@@ -98,6 +124,20 @@ def serve_connection(assistant, *, desktop=True, live=True):
     from mcp.types import ImageContent, TextContent, ToolAnnotations
 
     server = FastMCP("SpectroChemPy Assistant")
+    report_scope_errors = os.environ.get(GATEWAY_CHILD) == "1"
+
+    def scoped_call(call, *args, **kwargs):
+        try:
+            return call(*args, **kwargs)
+        except (RuntimeError, ValueError) as error:
+            if report_scope_errors:
+                if (isinstance(error, AssistantUnavailable) and isinstance(assistant, AssistantConnection)
+                        and assistant.connection_enabled() is False):
+                    return {"scope_error": "permission_revoked"}
+                if code := SCOPE_ERRORS.get(str(error)):
+                    return {"scope_error": code}
+            raise
+
     def omit(*_args, **_kwargs):
         return lambda function: function
     desktop_tool = server.tool if desktop else omit
@@ -106,7 +146,8 @@ def serve_connection(assistant, *, desktop=True, live=True):
     @server.tool()
     def connect_assistant(start_desktop: bool = True) -> dict:
         """Connect and report active_context on Desktop. Pass start_desktop=false to connect only if open."""
-        result = assistant.request("connect") if desktop and not start_desktop else assistant.connect()
+        result = (scoped_call(assistant.request, "connect") if desktop and not start_desktop
+                  else scoped_call(assistant.connect))
         if desktop and result.get("workspace_selected"):
             result = {**result, "active_context": get_active_context()}
         return result
@@ -137,7 +178,7 @@ def serve_connection(assistant, *, desktop=True, live=True):
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def list_studies() -> dict:
         """List studies in the selected Assistant workspace."""
-        return assistant.request("list_studies")
+        return scoped_call(assistant.request, "list_studies")
 
     @server.tool()
     def open_study(study: str, selector: Literal["auto", "id", "title"] = "auto") -> dict:
@@ -156,19 +197,19 @@ def serve_connection(assistant, *, desktop=True, live=True):
     def bind_study(study_id: str, workspace_id: str | None = None) -> dict:
         """Select an exact study ID for reading without opening or saving a notebook."""
         if desktop:
-            return assistant.request("bind_study", study_id=study_id, workspace_id=workspace_id)
-        return assistant.request("bind_study", study_id=study_id)
+            return scoped_call(assistant.request, "bind_study", study_id=study_id, workspace_id=workspace_id)
+        return scoped_call(assistant.request, "bind_study", study_id=study_id)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_study_context(study_handle: str, include_notes_revision: bool = False,
                           include_live_revision: bool = False) -> dict:
         """Read the saved source, ordered guide steps and selected focus for this study handle."""
+        arguments = {"handle": study_handle}
         if include_live_revision:
-            return assistant.request("get_study_context", handle=study_handle,
-                                     include_notes_revision=include_notes_revision, include_live_revision=True)
+            arguments["include_live_revision"] = True
         if include_notes_revision:
-            return assistant.request("get_study_context", handle=study_handle, include_notes_revision=True)
-        return assistant.request("get_study_context", handle=study_handle)
+            arguments["include_notes_revision"] = True
+        return scoped_call(assistant.request, "get_study_context", **arguments)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def list_notebook_runs(study_handle: str, scope: Literal["all", "workflow", "linked"] = "all",
@@ -225,7 +266,7 @@ def serve_connection(assistant, *, desktop=True, live=True):
         The tool reads the disk version. Compare notes_revision across pages
         and start again at offset zero if it changes.
         """
-        return assistant.request("read_study_notes", handle=study_handle, offset=offset)
+        return scoped_call(assistant.request, "read_study_notes", handle=study_handle, offset=offset)
 
     @server.tool()
     def propose_study_note(
@@ -258,7 +299,7 @@ def serve_connection(assistant, *, desktop=True, live=True):
         Follow next_offset to continue. This tool runs no cells and saves nothing.
         If the notebook was closed, ask to reopen the study.
         """
-        return assistant.request("read_open_notebook", handle=study_handle, offset=offset)
+        return scoped_call(assistant.request, "read_open_notebook", handle=study_handle, offset=offset)
 
     @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
     def read_notebook_cell(study_handle: str, cell: int, output: int | None = None,
@@ -269,8 +310,8 @@ def serve_connection(assistant, *, desktop=True, live=True):
         output_count to find output entries omitted from the notebook preview.
         Cell and output indices refer to the current open notebook.
         """
-        return assistant.request("read_notebook_cell", handle=study_handle, cell=cell,
-                                 output=output, text_offset=text_offset)
+        return scoped_call(assistant.request, "read_notebook_cell", handle=study_handle, cell=cell,
+                           output=output, text_offset=text_offset)
 
     @live_tool()
     def insert_cell(study_handle: str, expected_revision: str, cell_type: Literal["code", "markdown"],
