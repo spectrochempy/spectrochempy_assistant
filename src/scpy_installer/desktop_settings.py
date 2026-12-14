@@ -47,7 +47,7 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
             from scpy_installer.workspace_template import install
             result = install(root, values.get("template_source"), values.get("template_revision"), shortcut=values.get("shortcut", False), emit=emit)
             return {"root": str(result)}
-        channel = values.get("channel", "stable")
+        channel = values.get("channel", "rc")
         if channel not in {"stable", "rc", "latest", "pinned", "source", "github"}:
             raise ValueError("Choose a supported SpectroChemPy source")
         version = values.get("version") if channel == "pinned" else None

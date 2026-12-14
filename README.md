@@ -1,142 +1,119 @@
 # SpectroChemPy Assistant
 
-SpectroChemPy Assistant helps you keep a spectroscopy study together in
-JupyterLab. Run your analysis in a notebook, save selected datasets and record
-why you chose one result over another. Reopen the study after a kernel restart
-to pick up where you left off.
+**0.1.0-beta.3 · Experimental preview**
 
-[Download Desktop](#download-the-desktop-preview) to set up a scientific workspace or install the
-[independent extension](docs/extension.md) in a JupyterLab environment you
-manage yourself. You can work without AI or connect an external agent through
-the Model Context Protocol (MCP). Your notebook, saved results and study notes
-stay in the study folder and remain accessible without an AI account.
+SpectroChemPy Assistant brings your spectroscopy notebook, datasets and study
+notes together in JupyterLab. Compare two runs, keep selected results and
+record why you chose one analysis over another. You can work without AI or
+connect an external agent through the Model Context Protocol (MCP).
 
-> **Experimental preview.** Expect bugs, incomplete features, breaking changes
-> and changing file/configuration formats. Keep independent backups and inspect
-> scientific results. Check each guide against your data and experimental
-> conditions before using it.
+> [!WARNING]
+> **Do not use this beta for production work.** The **Workflow** panel is an
+> early prototype for demonstration and feedback. We expect substantial changes
+> to how it identifies steps, links them to notebook cells and compares runs.
+> Suggestions can be incomplete or incorrect. Try the examples or work on
+> copies of your data, keep independent backups and verify scientific results.
 
-## Try the beta 3 candidate
+[Download beta 3](#download-beta-3) · [User guide](docs/usage.md) · [What's new](docs/whatsnew.md) · [Give feedback](#help-us-improve-the-beta)
 
-Start with the [included FTIR example](docs/usage.md#try-the-included-ftir-example).
-Choose **Start from a gallery example…** in a ready Desktop workspace
-or **Gallery examples…** above **Current study** in browser JupyterLab.
-In Desktop's study panel, expand **Study tools** to find the same button. Search for PLS,
-MCRALS or SIMPLISMA. Review the imported notebook and its data requirements.
-Use **Compare notebook runs…** to see available model parameters and diagnostics
-after two confirmed runs. See the [walkthrough](docs/usage.md).
+## Try the workflow
 
-Compare two PCA fits using the synthetic data that come with the application.
-You can try the complete exercise without connecting an external agent.
+**Start with the included FTIR example.** Use the synthetic spectra to
+[compare two PCA fits](docs/usage.md#try-the-included-ftir-example).
+You can complete the exercise without an AI account.
 
-## Compare two MCR-ALS trials
+**Explore the gallery.** In a ready Desktop workspace, choose **Start from a
+gallery example…** on the Home screen. In browser JupyterLab, choose **Gallery
+examples…** above **Current study**. In the Desktop study panel, expand
+**Study tools**. Search by method, dataset or plugin and import a notebook
+into a new study. Review the code and data requirements before running it.
 
-These steps describe the **development version**. The downloadable beta below
-has an earlier study panel.
+### Compare two MCR-ALS runs
 
-Start with a study notebook and a set of IR spectra. You can link an existing
-data folder without copying your measurements. The optional workflow starts
-empty, so you can combine methods such as PCA followed by PLS, repeat a method
-or add a custom step. To start from a file, add **Import, inspect, and visualize**
-and choose **Read data → Browse… → Preview code…**. **Insert cell** links a new
-cell to the step. Run it yourself, then follow the steps to inspect, plot and
-save the dataset.
+What happens if you stop a fit too early? Try **Augmented MCR-ALS with fixed
+reference concentrations**. The notebook generates its own synthetic spectra.
 
-1. **Plan the analysis.** Open a study and choose **Workflow → + Add method…**.
-   Add MCR-ALS and select a step to focus on. Run the analysis in your notebook
-   with three components. Choose **Link current cell** to bookmark the code
-   or a Markdown note. **Go to Code cell** and **Show step** take you between them
-   without executing code or using AI. Code cells are numbered in notebook order,
-   skipping Markdown and raw cells. Rerunning a cell changes its Jupyter execution
-   count but leaves its workflow number unchanged. **Analyze notebook** finds suggested
-   steps in existing code. You can review each suggestion after Shift+Enter.
-   For a recognized analysis such as the IR PCA gallery example, choose
-   **Review workflow** to link the steps. If you then add `dataset.plot()`
-   before the fit, choose **Review new plot → Update workflow** to insert a
-   separate step when the existing method matches unambiguously.
-   Custom steps linked to code show execution records from the notebook.
-   **Partial** means only some linked code cells have execution counts.
-   **To rerun** flags later code after edits, missing or out-of-order runs.
-   Counts can survive restarts, so verify your
-   kernel state before relying on a result. Scientific decisions remain
-   separate in the trial history.
-   Use **Edit method…** to name a custom method and reorder steps.
-   Under **Order differs**, review the proposed move or split before changing notebook cells.
-   **Try a variant…** archives the original and proposed code in the
-   study folder. Review both for sensitive content before applying.
-   In the gallery PCA, edit `n_components` and press Shift+Enter.
-   **Run remaining cells…** previews all remaining code, including unlinked cells.
-   **Run from here…** starts at the selected cell. **Clean run…** restarts
-   the kernel and runs all code. Each confirmed action first saves the
-   current notebook and outputs in the study’s `history/` folder.
-   **Compare notebook runs…** compares confirmed runs for any method by cell ID.
-   **Compare PCA runs…** appears under the fit after two complete displays.
-   Compare saved code and plots without recording a Project trial.
-   **Study tools** offers separate actions to reset the workflow or move
-   the entire study to the server’s Trash.
-2. **Keep related results together.** Choose **Project → + Save datasets…**
-   in the study panel. Select the concentration
-   profiles and spectra together and name the group “MCR-ALS · 3 components”.
-3. **Record each trial.** Select **Record a trial** before saving. Choose
-   any previously saved inputs, enter the parameters and note what you observed.
-   If the fit is still in the kernel, review any matching diagnostics and
-   check the ones to include. Repeat with four components. Use **View trial… → Add to study notes** to
-   append a reviewed entry describing the fit.
-4. **Explore the branches.** Open **Project → Trial history…** and select a
-   trial to inspect its parameters, observations and results. Choose **Load**
-   to restore a dataset into a fresh kernel variable and try a different analysis.
-5. **Explain your choice.** Use **Compare with…** to review two trials side by
-   side. Record a provisional or confirmed decision, its scope and remaining
-   checks. You can revise it later and add individual revisions to the notes.
+1. Choose **Review workflow**. Check the suggested inputs and fit, then select
+   **Add workflow**. Reviewing the steps leaves the notebook unexecuted.
+2. Choose **Clean run…**. This restarts the kernel, clears its variables and
+   runs the notebook from the beginning after you confirm.
+3. Change `max_iter=200` to `max_iter=10` and repeat **Clean run…**.
+4. Open **Compare notebook runs…**. Check the iteration count, convergence
+   and reconstruction error alongside the plots. Did either fit converge?
 
-Each dataset save writes a complete native SpectroChemPy Project (`scp.Project`) archive
-under `results/`. Earlier `.pscp` files remain on disk. Keep them together with
-`study.json` when backing up the study. Inputs and parameters are your own
-declarations. Review the suggested sequence of notebook cells for each output
-and choose whether to link their revisions to the trial. The sequence follows
-recent Python assignments and can miss steps such as in-place changes.
-When you use a dataset restored with **Load**, you can link the new result to
-its saved input and the earlier trial, even across notebook sessions.
+Confirmed workflow runs save code, text, figures and available model summaries
+locally. A single Shift+Enter does not archive a general workflow run.
+Use **Record trial…** to keep selected datasets and observations in **Project**.
+See the [walkthrough](docs/usage.md) for links, variants and scientific decisions.
 
-See [working with studies](docs/studies.md) for storage details and the
-[panel guide](docs/usage.md) for kernel requirements and step-by-step instructions.
+**New Desktop workspaces default to RC.** This selects the latest published
+SpectroChemPy release candidate at installation time. For beta 3 we recommend
+`1.5.0rc2`. To reproduce this setup later, choose **Pinned published version**
+under **SpectroChemPy source** and enter `1.5.0rc2`. You can still select
+**Stable**. Existing workspaces and configurations copied from them keep
+their channel choices. Some gallery examples
+need additional plugins or external datasets.
 
-## Download the Desktop preview
+## Download beta 3
 
-**0.1.0-beta.2** includes four installers. Choose the one for your operating
-system and processor. You can open Desktop without installing Python or Node.
-Creating a scientific workspace requires an internet connection.
+> [!IMPORTANT]
+> **We have not tested every installer on physical machines.** All eight
+> Desktop packages passed automated build and launch checks. These checks cover
+> only part of the installation experience and do not validate scientific
+> results. Reports from your own computer are especially valuable, even when
+> everything works.
 
-| Platform | Direct installer download |
+Choose the package for your operating system and processor. Desktop manages
+Python for you. Creating a scientific workspace requires an internet connection.
+
+| Platform | Installer |
 | --- | --- |
-| Linux x64 — Ubuntu 24.04 | [Download .deb](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_linux_amd64.deb) |
-| Windows x64 | [Download .exe](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_win_x64.exe) |
-| macOS — Apple Silicon | [Download .dmg (Apple Silicon)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_arm64.dmg) |
-| macOS — Intel | [Download .dmg (Intel)](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.2/spectrochempy_assistant_0.1.0-beta.2_mac_x64.dmg) |
+| macOS · Apple Silicon | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_mac_arm64.dmg) |
+| macOS · Intel | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_mac_x64.dmg) |
+| Windows · x64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_win_x64.exe) |
+| Windows · ARM64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_win_arm64.exe) |
+| Linux · x64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_linux_amd64.deb) · [RPM](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_linux_x86_64.rpm) · [AppImage](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_linux_x64.AppImage) |
+| Linux · ARM64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_0.1.0-beta.3_linux_arm64.deb) |
 
-The Windows installer is unsigned. The macOS apps have an ad hoc signature and
-are not notarized. See the [first-launch instructions](docs/desktop-installers.md#first-opening-macos-and-windows-security-alerts)
-and the [beta 2 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.2).
+The Windows installers are unsigned. The macOS apps have an ad hoc signature
+and are not notarized. Read the [first-launch instructions](docs/desktop-installers.md#first-opening-macos-and-windows-security-alerts)
+and [platform checks and limits](docs/desktop-installers.md#qualification).
+See the [beta 3 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.1.0-beta.3).
 
-### Linux and Windows installer testing
+### JupyterLab extension only
 
-- **Linux x64.** The beta 2 `.deb` was tested on Ubuntu 24.04. Its bundled
-  Python requires glibc 2.38 or newer and will not start on stock Debian 12
-  or Ubuntu 22.04. The development build targets both systems and adds a [portable AppImage](docs/desktop-installers.md#portable-linux-preview)
-  for testing on systems with FUSE 2 and a working Chromium sandbox. Beta 2
-  does not include an AppImage. Use the native package for Desktop MCP setup.
-- **Windows x64.** Use the `.exe` above. To try it without installing on your
-  main system, follow the [Windows 11 Sandbox instructions](docs/desktop-installers.md#optional-windows-11-desktop-check).
-  The offline trial checks setup, the bundled controller and window startup.
-- **New package targets in development.** The [installer guide](docs/desktop-installers.md)
-  covers the Fedora x64 RPM, Ubuntu ARM64 `.deb` and Windows 11 ARM64 `.exe`.
-  These packages are absent from beta 2. Choose a file matching your processor
-  and package manager when it appears in a release.
+Download the [beta 3 extension wheel](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.1.0-beta.3/spectrochempy_assistant_lab-0.1.0b3-py3-none-any.whl).
+From the download folder, run this command in a dedicated Python environment
+for both JupyterLab and the notebook kernel. We recommend Python 3.13.
 
-See [platform checks and limits](docs/desktop-installers.md#qualification) for
-the difference between desktop launch tests and scientific workflow validation.
+```sh
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc2" ./spectrochempy_assistant_lab-0.1.0b3-py3-none-any.whl
+```
 
-## Optional external agents in the development version
+This installs the extension and the recommended SpectroChemPy release candidate.
+Follow the [setup guide](docs/extension.md#install-in-the-server-environment)
+to register the kernel and open your first study. In a notebook, check the
+version used by the active kernel.
+
+```python
+import spectrochempy as scp
+scp.__version__
+```
+
+## Help us improve the beta
+
+Please [share your experience on GitHub](https://github.com/spectrochempy/spectrochempy_assistant/issues/new).
+Two kinds of feedback are especially helpful.
+
+- **Installation and first launch.** Tell us your OS version, processor,
+  installer filename, whether you upgraded or installed for the first time,
+  and whether you could open a study. Include any unexpected prompts or errors.
+- **Workflow.** Which example or method did you try? Which steps did the
+  Assistant miss or link incorrectly? What would make comparing runs more useful?
+
+Remove private data, credentials and identifying paths from screenshots and logs.
+
+## Optional external agents
 
 Connect a client such as Codex or Claude Code using the
 [Desktop settings](docs/usage.md#use-an-external-agent) or the
@@ -145,17 +122,13 @@ In the independent extension, explicitly share the study notebook before
 asking an agent to work on its live contents. Review the data you share and
 your provider's usage conditions.
 
+Confirmed runs can include sensitive code and outputs. Review what you
+archive and share with connected agents.
+
 ## Development status
 
-The current preview is **spectrochempy_assistant 0.1.0-beta.2**, intended for
-broader interface trials. It includes the simplified study panel, direct return
-to Desktop Home, offline application help and What's new, an Updates page, and
-creation of a separate workspace from supported settings of an existing one.
-Guides and agent supervision remain experimental and require scientific review.
-See [What's new](docs/whatsnew.md) for a concise feature summary.
-
 The `main` branch can evolve beyond the downloadable preview. Published assets
-are tied to their release tag; repository documentation follows `main`. Pulling
+are tied to their release tag. Repository documentation follows `main`. Pulling
 the source does not update an installed application or its scientific workspace.
 
 ## Provisional roadmap
@@ -197,15 +170,15 @@ to the Desktop executable (or the macOS `.app` bundle). Headless operations such
 as `--install`, `--launch` and `--restore-software` remain available. No Tcl/Tk
 installation is required. See [release preparation](docs/releasing.md).
 
-The default scientific profile currently pins SpectroChemPy 1.4.0, JupyterLab
-4.6.7 and Python 3.13. An exact release, official GitHub revision or local source
+The bundled Stable profile pins SpectroChemPy 1.4.0, JupyterLab
+4.6.7 and Python 3.13. Desktop selects RC for new workspaces by default. An exact release, official GitHub revision or local source
 checkout can be selected for a new workspace. A 1.5 development installation
 must report the actual installed revision; this prototype does not relabel 1.4.
 The Assistant application version is independent of the scientific package versions.
 
 ## Documentation
 
-Repository documentation follows `main`; use the downloadable preview's release
+Repository documentation follows `main`. Use the downloadable preview's release
 notes for its exact feature set and qualification.
 
 - [Start here](docs/quickstart.md)
@@ -226,7 +199,7 @@ python -m sphinx -W --keep-going -b html docs docs/_build/html
 ```
 
 Linux has been exercised locally. Native build and launch checks cover Linux,
-Windows and macOS; consult the release notes and CI for the exact revision,
+Windows and macOS. Consult the release notes and CI for the exact revision,
 architecture and limits. Catalogue checks and UI tests do not establish
 scientific validity or authenticated provider readiness.
 See [validation limits](docs/validation.md).

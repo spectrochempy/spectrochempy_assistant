@@ -127,7 +127,7 @@ def test_stop_refuses_requested_server_with_retained_unreachable_record(workspac
 
 
 @pytest.mark.parametrize("channel,extra,expected", [
-    ("stable", {}, {}), ("rc", {}, {"scp_channel": "rc"}),
+    (None, {}, {"scp_channel": "rc"}), ("stable", {}, {}), ("rc", {}, {"scp_channel": "rc"}),
     ("latest", {}, {"scp_channel": "latest", "scp_github": "master"}),
     ("pinned", {"version": "1.4.0"}, {"scp_version": "1.4.0"}),
     ("source", {"source": "/local/source"}, {"scp_source": "/local/source"}),
@@ -141,7 +141,7 @@ def test_workspace_creation_reuses_installer_source_selection(workspace, monkeyp
         def run(self):
             return workspace
     monkeypatch.setattr(core, "Installer", Installer)
-    assert settings.execute(workspace, "install", {"channel": channel, **extra}) == {"root": str(workspace)}
+    assert settings.execute(workspace, "install", {} if channel is None else {"channel": channel, **extra}) == {"root": str(workspace)}
     assert calls == [(workspace, expected)]
 
 

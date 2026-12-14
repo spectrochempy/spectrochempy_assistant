@@ -68,6 +68,7 @@ async function snapshot(page,name){await page.evaluate(()=>window.scrollTo(0,0))
  await page.locator('[data-panel="recovery"]').click();await snapshot(page,'recovery');
  await page.locator('[data-panel="workspace"]').click();
  await page.locator('#install-workspace-details summary').click();
+ assert.equal(await page.locator('#installation-channel').inputValue(),'rc');
  await page.locator('#installation-channel').selectOption('pinned');
  assert.equal(await page.locator('#installation-version').isEnabled(),true);
  assert.equal(await page.locator('#installation-source').isEnabled(),false);

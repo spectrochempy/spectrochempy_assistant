@@ -7,9 +7,10 @@ workspace still downloads its separate environment through the existing manager.
 
 ## Native formats
 
-The table describes development targets. Check the release assets for the
-available formats. Beta 2 includes only the Ubuntu 24.04 x64 package, the
-Windows x64 installer and the two Mac disk images.
+Beta 3 provides eight installers. Automated checks cover package creation
+and application startup. We have not tested every installer on physical
+machines. Please [report your experience](https://github.com/spectrochempy/spectrochempy_assistant/issues/new)
+with your OS version, processor and installer filename.
 
 | System | Preview format | Opening the application |
 | --- | --- | --- |
@@ -157,7 +158,7 @@ from an ordinary user session, including on the intended Ubuntu machine.
 
 Use the native package for Desktop MCP configuration. The AppImage controller
 path changes between launches, so copying client configuration is unavailable.
-The published beta 2 `.deb` needs glibc 2.38 or newer. The development build
+The published beta 2 `.deb` needs glibc 2.38 or newer. Beta 3
 targets older systems including Debian 12 and Ubuntu 22.04.
 
 The AppImage requires FUSE 2, a desktop session and a working Chromium
