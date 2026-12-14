@@ -413,3 +413,7 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-run-pair img {width:100%;height:auto;}
 .scpy-run-pair pre {white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font:12px/1.45 var(--jp-code-font-family);}
 .scpy-run-source {font-weight:600!important;}
+.jp-Dialog .scpy-gallery-picker {width:min(660px,72vw);}
+.jp-Dialog .scpy-gallery-picker .jp-select-wrapper > select.jp-mod-styled {height:clamp(110px,21vh,190px);}
+.scpy-gallery-picker p {margin:6px 0;}
+.scpy-gallery-picker p:first-of-type {max-height:5em; overflow:auto; white-space:pre-line;}

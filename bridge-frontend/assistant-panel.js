@@ -2281,7 +2281,7 @@ export const assistantPlugin = {
       const title=element('input','');
       title.setAttribute('aria-label','Study title');
       title.maxLength=160;
-      body.node.append(search,list,detail,element('strong','','Study title'),title,
+      body.node.append(search,list,element('strong','','Study title'),title,detail,
         element('p','','Creates an editable copy with outputs cleared. Review the code, data requirements and plugins before running.'));
       const update=()=>{
         const item=examples.find(e=>e.id===list.value);
