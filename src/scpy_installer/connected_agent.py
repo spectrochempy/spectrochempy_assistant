@@ -104,9 +104,9 @@ def serve_connection(assistant, *, desktop=True, live=True):
     live_tool = server.tool if live else omit
 
     @server.tool()
-    def connect_assistant() -> dict:
-        """Connect and report active_context when available on Desktop."""
-        result = assistant.connect()
+    def connect_assistant(start_desktop: bool = True) -> dict:
+        """Connect and report active_context on Desktop. Pass start_desktop=false to connect only if open."""
+        result = assistant.request("connect") if desktop and not start_desktop else assistant.connect()
         if desktop and result.get("workspace_selected"):
             result = {**result, "active_context": get_active_context()}
         return result
@@ -126,8 +126,12 @@ def serve_connection(assistant, *, desktop=True, live=True):
 
     if not desktop:
         @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-        def get_agent_capabilities(study_handle: str | None = None) -> dict:
-            """Report available operations and whether the selected live notebook is shared."""
+        def get_agent_capabilities(study_handle: str | None = None, study_id: str | None = None) -> dict:
+            """Report operations and sharing. Use an exact study ID to check sharing without opening it."""
+            if study_id is not None:
+                if study_handle is not None:
+                    raise ValueError("Provide either a study ID or a study handle.")
+                return assistant.request("get_agent_capabilities", study_id=study_id)
             return assistant.request("get_agent_capabilities", handle=study_handle)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))

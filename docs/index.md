@@ -16,6 +16,7 @@ usage
 whatsnew
 studies
 guides-ai
+agent
 management
 validation
 development

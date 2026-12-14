@@ -94,6 +94,36 @@ class ProjectAgent:
             result["document"] = relay.shared_status(binding, notebook, grant) if relay else "unavailable"
         return result
 
+    def _studies(self):
+        service = StudyService(self.workspace)
+        service._root()
+        studies = []
+        for folder in sorted((self.workspace / "studies").iterdir()):
+            try:
+                study = service._item(folder)
+                binding = StudyContext(self.workspace, study["folder"])
+            except (ValueError, OSError):
+                continue
+            studies.append({**study, "study_id": binding.identity, "name": folder.name})
+        return studies
+
+    def _select_study(self, query, selector, *, trim_query=False):
+        if not isinstance(query, str) or selector not in ("auto", "id", "title"):
+            raise ValueError("Provide the study title or ID.")
+        if trim_query:
+            query = query.strip()
+        studies = self._studies()
+        if selector == "id":
+            matches = [item for item in studies if query == item["study_id"]]
+        else:
+            matches = [item for item in studies if
+                       (selector == "auto" and query in (item["study_id"], item["name"]))
+                       or query.casefold() == item["title"].casefold()]
+        if len(matches) != 1:
+            raise ValueError("Choose one exact study ID from list_studies.")
+        item = matches[0]
+        return item, StudyContext(self.workspace, item["folder"], item["study_id"])
+
     def dispatch_saved(self, request, grant):
         if not isinstance(request, dict):
             raise ValueError("Invalid MCP request.")
@@ -102,36 +132,18 @@ class ProjectAgent:
             return {"status": "connected", "workspace_selected": True,
                     "mode": "jupyterlab" if self.notebook_relay else "saved",
                     "live_notebook": self.notebook_relay is not None}
+        if action == "get_agent_capabilities" and request.get("study_id") is not None:
+            if request.get("handle") is not None:
+                raise ValueError("Provide either a study ID or a study handle.")
+            _, binding = self._select_study(request["study_id"], "id")
+            return self.capabilities(grant, binding, binding.notebook_target()["notebook"])
         if action == "get_agent_capabilities" and request.get("handle") is None:
             return self.capabilities(grant)
-        if action in ("list_studies", "open_study"):
-            service = StudyService(self.workspace)
-            service._root()
-            studies = []
-            for folder in sorted((self.workspace / "studies").iterdir()):
-                try:
-                    study = service._item(folder)
-                    binding = StudyContext(self.workspace, study["folder"])
-                except (ValueError, OSError):
-                    continue
-                studies.append({**study, "study_id": binding.identity, "name": folder.name})
-            if action == "list_studies":
-                return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")} for study in studies]}
-            query = request.get("study")
-            selector = request.get("selector", "auto")
-            if not isinstance(query, str) or selector not in ("auto", "id", "title"):
-                raise ValueError("Provide the study title or ID.")
-            query = query.strip()
-            if selector == "id":
-                matches = [item for item in studies if query == item["study_id"]]
-            else:
-                matches = [item for item in studies if
-                           (selector == "auto" and query in (item["study_id"], item["name"]))
-                           or query.casefold() == item["title"].casefold()]
-            if len(matches) != 1:
-                raise ValueError("Choose one exact study ID from list_studies.")
-            item = matches[0]
-            binding = StudyContext(self.workspace, item["folder"], item["study_id"])
+        if action == "list_studies":
+            return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")}
+                                for study in self._studies()]}
+        if action == "open_study":
+            item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
             if len(self.handles) >= 512:
                 self.handles.pop(next(iter(self.handles)))
             handle = uuid4().hex

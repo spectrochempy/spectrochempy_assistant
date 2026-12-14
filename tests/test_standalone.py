@@ -186,6 +186,14 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     first = dispatch({"action": "open_study", "study": "First"}, grant)
     second = dispatch({"action": "open_study", "study": "Second"}, grant)
     assert first["study_handle"] != second["study_handle"]
+    relay.handles.update({str(index): relay.handles[first["study_handle"]] for index in range(510)})
+    before = tuple(relay.handles)
+    capabilities = dispatch({"action": "get_agent_capabilities", "study_id": first["study_id"]}, grant)
+    assert capabilities["document"] == "unshared"
+    assert tuple(relay.handles) == before
+    with pytest.raises(ValueError, match="either a study ID or a study handle"):
+        dispatch({"action": "get_agent_capabilities", "study_id": first["study_id"],
+                  "handle": second["study_handle"]}, grant)
     request = {"action": "get_study_context", "handle": first["study_handle"]}
     assert (dispatch(request, grant))["study"] == "studies/first"
     with pytest.raises(ValueError, match="explicit edit permission"):
@@ -206,6 +214,34 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     record.unlink()
     with pytest.raises(RuntimeError, match="Enable local MCP"):
         saved.request("get_study_context", handle=item["study_handle"])
+
+
+def test_project_capabilities_match_opaque_study_ids_without_trimming(tmp_path):
+    from scpy_installer.jupyter_notebook_agent import NotebookRelay
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    service = StudyService(workspace)
+    opaque_id = " synthetic-id "
+    for title, study_id in (("Shared", opaque_id), ("Unshared", opaque_id.strip())):
+        study = service.create({"title": title})
+        metadata_path = workspace / study["folder"] / "study.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["id"] = study_id
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        if title == "Shared":
+            shared_notebook = study["notebook"]
+
+    grant = {"token": "test-local-grant"}
+    relay = NotebookRelay(workspace, lambda: grant)
+    relay.browsers[object()] = (opaque_id, shared_notebook, grant["token"])
+    agent = ProjectAgent(workspace.parent, workspace.parent / "config", relay)
+    request = {"action": "get_agent_capabilities"}
+    assert agent.dispatch_saved({**request, "study_id": opaque_id}, grant)["document"] == "shared"
+    assert agent.dispatch_saved({**request, "study_id": opaque_id.strip()}, grant)["document"] == "unshared"
+    assert not agent.handles
+    legacy = agent.dispatch_saved({"action": "open_study", "study": opaque_id, "selector": "id"}, grant)
+    assert legacy["study_id"] == opaque_id.strip()
 
 
 def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
