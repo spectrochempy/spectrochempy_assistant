@@ -51,3 +51,14 @@ test('shared-cell methods leave a separate linked PCA workflow unchanged',()=>{
   assert.deepEqual(result[0],local[0]);
   assert.equal(result[1].fits,2);
 });
+
+test('display after fit and retained fits use the actual call index',()=>{
+  const cells=['X = scp.read("a")','m = scp.PCA()','m.fit(X)','X','m.fit(X[:5])','n = scp.PLS()','n.fit(X,y)','n.predict(X)']
+    .map((source,id)=>({type:'code',source,id:String(id)}));
+  const fits=[2,4,6].map(index=>({index,constructor:index===6?5:1,method:index===6?'PLS':'PCA',inputs:[['X',0]],inspect:[]}));
+  const first=cells.slice(0,4);
+  assert.equal(withAnalysis(notebookWorkflows(first),first,fits.slice(0,1)).length,1);
+  const paths=withAnalysis(notebookWorkflows(cells),cells,fits);
+  assert.equal(paths.length,2);
+  assert.equal(paths[0].steps[1].text,'Fit 1 · PLS on X');
+});
