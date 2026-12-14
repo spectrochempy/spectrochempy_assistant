@@ -1,0 +1,133 @@
+"""Connect to the existing Assistant over MCP stdio."""
+
+import asyncio
+import os
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from .config import ConnectionConfig
+
+INIT_TIMEOUT = 15
+CALL_TIMEOUT = 30
+CONNECT_TIMEOUT = 120
+DESKTOP_STUDY_TIMEOUT = 1230
+
+
+class DiagnosticError(RuntimeError):
+    """An actionable diagnostic safe to show in the terminal."""
+
+
+async def discard_message(_message):
+    """Server notifications can contain private values."""
+
+
+async def discard_progress(_progress, _total, _message):
+    """Keep the terminal output independent of MCP notification content."""
+
+
+@asynccontextmanager
+async def connect(config: ConnectionConfig):
+    from fastmcp.client.transports import StdioTransport
+    from pydantic_ai.mcp import MCPToolset
+
+    # The MCP SDK already supplies a short list of platform defaults.
+    env = {key: os.environ[key] for key in ("TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL") if key in os.environ}
+    search_path = [directory for directory in os.get_exec_path() if Path(directory).is_absolute()]
+    env["PATH"] = os.pathsep.join(search_path or [str(config.command.parent)])
+    env["PYTHONUTF8"] = "1"
+    if config.reset_pyinstaller:
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    transport = StdioTransport(
+        command=str(config.command), args=list(config.args), env=env,
+        cwd=str(config.command.parent), keep_alive=False, log_file=Path(os.devnull),
+    )
+    try:
+        async with MCPToolset(
+            transport,
+            init_timeout=INIT_TIMEOUT,
+            read_timeout=max(DESKTOP_STUDY_TIMEOUT, CONNECT_TIMEOUT, CALL_TIMEOUT),
+            prefer_tasks=False,
+            tool_error_behavior="error",
+            log_handler=discard_message,
+            progress_handler=discard_progress,
+        ) as tools:
+            yield tools
+    finally:
+        await transport.close()
+
+
+async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
+    """Check local authorization and optionally select one exact study."""
+    from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
+    from fastmcp.exceptions import ClientError, FastMCPError
+    from mcp import McpError
+
+    stage = "start the MCP server. Check the launcher and its installed MCP dependencies"
+    try:
+        async with connect(config) as tools:
+            stage = "list tools. Check that the selected launcher serves Assistant MCP"
+            async with asyncio.timeout(CALL_TIMEOUT):
+                available = {tool.name for tool in await tools.list_tools()}
+            required = {"connect_assistant", "list_studies", "open_study", "get_study_context"}
+            required.add("get_active_context" if config.mode == "desktop" else "get_agent_capabilities")
+            if not required <= available or (
+                config.mode != "desktop" and ("read_open_notebook" in available) != (config.mode == "project-live")
+            ):
+                raise DiagnosticError("The MCP server does not advertise the expected Assistant tools for this mode.")
+
+            stage = {
+                "desktop": "connect to Desktop. Open Assistant and check Settings → External agents",
+                "project-live": "connect to the project. Start local JupyterLab and check the project’s MCP grant",
+                "project-saved": "connect to the project. Check that its MCP grant is enabled",
+            }[config.mode]
+            async with asyncio.timeout(CONNECT_TIMEOUT):
+                status = await tools.direct_call_tool("connect_assistant", {})
+            if not isinstance(status, dict) or status.get("status") != "connected":
+                raise DiagnosticError(f"Could not {stage}.")
+            if status.get("workspace_selected") is not True:
+                raise DiagnosticError("Select an Assistant workspace locally and try again.")
+            mode = {"project-live": "jupyterlab", "project-saved": "saved"}.get(config.mode)
+            if mode and status.get("mode") != mode:
+                raise DiagnosticError("The project reported a different connection mode. Check the launcher.")
+
+            capability_args = {}
+            output = []
+            if study_id is not None:
+                # Desktop also accepts a folder alias for selector="id". Require a listed ID here.
+                stage = "verify the study ID against the active workspace and MCP access"
+                async with asyncio.timeout(CALL_TIMEOUT):
+                    listing = await tools.direct_call_tool("list_studies", {})
+                studies = listing.get("studies") if isinstance(listing, dict) else None
+                if not isinstance(studies, list) or not any(
+                    isinstance(item, dict) and item.get("study_id") == study_id for item in studies
+                ):
+                    raise DiagnosticError("The study ID was not found. Use an exact ID from the active workspace.")
+                stage = "open the study. Check its exact ID, the active workspace and MCP access"
+                timeout = DESKTOP_STUDY_TIMEOUT if config.mode == "desktop" else CALL_TIMEOUT
+                async with asyncio.timeout(timeout):
+                    study = await tools.direct_call_tool("open_study", {"study": study_id, "selector": "id"})
+                handle = study.get("study_handle") if isinstance(study, dict) else None
+                if not isinstance(handle, str) or not handle:
+                    raise DiagnosticError(f"Could not {stage}.")
+                capability_args["study_handle"] = handle
+                output.append(f"Study checked by ID: {study_id!r}")
+
+            if mode:
+                stage = "check project capabilities. Verify that MCP access and the target are still active"
+                async with asyncio.timeout(CALL_TIMEOUT):
+                    capabilities = await tools.direct_call_tool("get_agent_capabilities", capability_args)
+                if not isinstance(capabilities, dict) or capabilities.get("saved_context") is not True:
+                    raise DiagnosticError(f"Could not {stage}.")
+                if study_id is not None and config.mode == "project-live":
+                    sharing = capabilities.get("document")
+                    sharing = sharing if sharing in ("shared", "unshared", "ambiguous") else "unknown"
+                    output.append(f"Live notebook sharing: {sharing}")
+            stage = "close the MCP launcher cleanly"
+    except DiagnosticError:
+        raise
+    except (OSError, ValueError, RuntimeError, ClientError, FastMCPError, McpError,
+            BrokenResourceError, ClosedResourceError, EndOfStream, ExceptionGroup):
+        raise DiagnosticError(f"Could not {stage}.") from None
+    names = ", ".join(sorted(name for name in available if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", name)))
+    return [f"MCP connected ({config.mode})", f"Advertised tools: {names}", *output]

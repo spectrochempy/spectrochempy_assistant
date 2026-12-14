@@ -21,7 +21,7 @@ def main():
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     with tempfile.TemporaryDirectory(prefix="scp-wheel-check-") as folder:
-        for name in ("spectrochempy-assistant", "spectrochempy-setup"):
+        for name in ("spectrochempy-assistant", "spectrochempy-setup", "spectrochempy-agent"):
             command = scripts / (name + (".exe" if os.name == "nt" else ""))
             subprocess.run([str(command), "--help"], cwd=folder, env=env, check=True, timeout=30, stdout=subprocess.DEVNULL)
         subprocess.run([str(python), "-c", "from scpy_installer.save_bridge import make_wheel; from pathlib import Path; p=make_wheel(Path('.')); assert p.is_file(); print('Standalone bridge wheel OK')"], cwd=folder, env=env, check=True)

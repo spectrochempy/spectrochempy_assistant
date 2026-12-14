@@ -1,5 +1,10 @@
 # What's new
 
+## Unreleased
+
+- **Diagnose a local MCP connection.** The optional `spectrochempy-agent doctor`
+  command checks Desktop and independent JupyterLab projects without an AI account.
+
 ## 0.1.0-beta.3
 
 **For demonstration and feedback only.** Workflow is an early prototype.

@@ -10,12 +10,14 @@ requires-python = ">=3.11"
 dependencies = ["uv==0.13.13", "packaging>=24.2"]
 
 [project.optional-dependencies]
+agent = ["pydantic-ai-slim[openai,mistral,mcp]==2.81.0", "fastmcp-slim[client]==3.4.15", "mcp==1.30.0"]
 build = ["pyinstaller==6.22.0", "uv==0.13.13", "pillow==12.3.0", "mcp==1.30.0", "jupyter-server>=2.13,<3"]
 docs = ["sphinx>=8,<9", "myst-parser>=4,<5", "pydata-sphinx-theme>=0.16,<0.17"]
 frontend = ["jupyterlab==4.6.7"]
 test = ["pytest>=8", "jupyter-server>=2.13,<3"]
 
 [project.scripts]
+spectrochempy-agent = "scpy_agent.cli:main"
 spectrochempy-assistant = "scpy_installer.app:main"
 spectrochempy-setup = "scpy_installer.app:main"
 
