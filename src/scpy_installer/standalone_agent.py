@@ -278,6 +278,9 @@ class LocalAgentHandler(web.RequestHandler):
         except OSError:
             result = {"error": "The project is unavailable. Reopen it in JupyterLab."}
         body = json.dumps(result).encode()
+        current = self.relay.current_grant()
+        if current is None or not hmac.compare_digest(current["token"].encode(), grant["token"].encode()):
+            raise web.HTTPError(403)
         self.set_header("Content-Type", "application/json")
         self.set_header("X-Scpy-Proof", relay_proof(grant["token"], "reply", self.generation, self.port, challenge, body))
         self.finish(body)
@@ -382,7 +385,6 @@ class SavedProjectConnection:
     """Expose the saved study service directly, without opening JupyterLab."""
 
     def __init__(self, config):
-        self.config = config
         self.service = ProjectAgent(config.parent, config)
         self.token = None
 
@@ -390,18 +392,19 @@ class SavedProjectConnection:
         return self.request("connect")
 
     def request(self, action, **arguments):
-        try:
-            grant = private_record(self.config / "mcp-access.json")
-            token = grant["token"]
-            if not isinstance(token, str):
-                raise ValueError("Invalid local grant.")
-        except (OSError, KeyError, ValueError):
-            raise RuntimeError("Enable local MCP access for the project.") from None
+        grant = self.service.current_grant()
+        if grant is None:
+            raise RuntimeError("Enable local MCP access for the project.")
+        token = grant["token"]
         if self.token is None:
             self.token = token
         if not hmac.compare_digest(token.encode(), self.token.encode()):
             raise RuntimeError("Project MCP access was revoked. Restart the client.")
-        return self.service.dispatch_saved({"action": action, **arguments}, grant)
+        result = self.service.dispatch_saved({"action": action, **arguments}, grant)
+        current = self.service.current_grant()
+        if current is None or not hmac.compare_digest(current["token"].encode(), token.encode()):
+            raise RuntimeError("Project MCP access was revoked. Restart the client.")
+        return result
 
 def run_mcp_command(project, operation, *, edit=False, execute=False, saved_only=False):
     config = project_directory(project)

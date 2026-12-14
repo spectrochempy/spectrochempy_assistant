@@ -136,6 +136,7 @@ class StudyContext:
         return {"status": "preview", "notes": notes["notes"], "notes_revision": expected, "entry": entry}
 
     def snapshot(self, *, include_notes_revision=False):
+        versions = self.scientific_file_versions(include_notes_revision)
         target = self.notebook_target()
         saved = self.context.describe_saved_context(self.study)
         assembled = self.context.assemble(self.study, {
@@ -194,8 +195,6 @@ class StudyContext:
         }
         if include_notes_revision:
             snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]
-            if self.context.describe_saved_context(self.study) != saved:
-                raise ValueError("The saved context changed while checking its notes.")
-        if self.notebook_target() != target:
+        if self.notebook_target() != target or self.scientific_file_versions(include_notes_revision) != versions:
             raise ValueError("This study changed while reading its context.")
         return snapshot

@@ -311,6 +311,61 @@ def test_scoped_context_reports_note_changes_during_live_round_trip(tmp_path):
     assert "Updated during live read" not in str(result)
 
 
+def test_saved_snapshot_rejects_notes_changed_after_their_revision_was_read(tmp_path, monkeypatch):
+    from scpy_installer.external_agent import StudyContext
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    binding = StudyContext(workspace, study["folder"])
+    read = binding.read_notes
+
+    def update_notes(offset):
+        page = read(offset)
+        notes.write_text("Updated after reading the notes", encoding="utf-8")
+        return page
+
+    monkeypatch.setattr(binding, "read_notes", update_notes)
+    with pytest.raises(ValueError, match="study changed"):
+        binding.snapshot(include_notes_revision=True)
+
+
+def test_live_project_response_rechecks_grant_after_dispatch(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from tornado.web import HTTPError
+
+    from scpy_installer.standalone_agent import (
+        LocalAgentHandler,
+        ProjectAgent,
+        project_directory,
+        write_record,
+    )
+
+    workspace = initialize_project(tmp_path / "project")
+    config = project_directory(workspace.parent)
+    record = config / "mcp-access.json"
+    write_record(record, {"token": "synthetic-project-token"})
+    project = ProjectAgent(workspace.parent, config)
+    grant = project.current_grant()
+
+    async def rotate_during_dispatch(_request, _grant):
+        write_record(record, {"token": "replacement-project-token"})
+        return {"result": "saved study evidence"}
+
+    handler = SimpleNamespace(
+        challenge=lambda: "test-challenge", generation="test-generation", port=1234,
+        request=SimpleNamespace(headers={}, body=b'{"action":"get_study_context"}'),
+        relay=SimpleNamespace(authenticate=lambda *_: grant, dispatch=rotate_during_dispatch,
+                              current_grant=project.current_grant),
+        finish=lambda *_: pytest.fail("A revoked grant must not receive the reply"),
+    )
+    with pytest.raises(HTTPError) as denied:
+        asyncio.run(LocalAgentHandler.post(handler))
+    assert denied.value.status_code == 403
+
+
 def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
     import asyncio
     from types import SimpleNamespace

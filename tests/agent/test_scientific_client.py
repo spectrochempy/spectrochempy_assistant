@@ -637,6 +637,50 @@ def test_notes_change_during_combined_live_scope_prevents_provider_replay(monkey
     asyncio.run(scenario())
 
 
+def test_saved_project_grant_revoked_during_verification_stops_provider(tmp_path, monkeypatch):
+    pytest.importorskip("jupyter_server")
+    from scpy_installer.assistant_service import StudyService
+    from scpy_installer.standalone import initialize_project
+    from scpy_installer.standalone_agent import (
+        SavedProjectConnection,
+        project_directory,
+        write_record,
+    )
+
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    config = project_directory(workspace.parent)
+    record = config / "mcp-access.json"
+    write_record(record, {"token": "synthetic-project-token"})
+    connection = SavedProjectConnection(config)
+    bound = connection.request("bind_study", study_id=study["study_id"])
+
+    class SavedMCP:
+        async def direct_call_tool(self, name, args):
+            return connection.request(name, handle=args["study_handle"])
+
+    async def scenario():
+        usage = Usage()
+        policy = StudyPolicy(SavedMCP(), bound)
+        backend = PydanticAIBackend(FunctionModel(lambda *_: ModelResponse(parts=[TextPart("First answer")])))
+        await backend.run("Read the workflow", policy, usage, Budget())
+        dispatch = connection.service.dispatch_saved
+
+        def revoke_during_read(request, grant):
+            result = dispatch(request, grant)
+            record.unlink()
+            return result
+
+        monkeypatch.setattr(connection.service, "dispatch_saved", revoke_during_read)
+        with pytest.raises(AgentFailure) as reported:
+            await backend.run("Review the workflow again", policy, usage, Budget())
+        assert reported.value.code == "mcp_error"
+        assert usage.requests == 1
+
+    asyncio.run(scenario())
+
+
 def test_notes_offsets_apply_after_redaction_across_local_pages():
     prefix = "A" * 7990
     raw = prefix + ' password=crossing-secret\n{"password": "also private"}\n' + "é" * 3700 + "\nfinal marker"
