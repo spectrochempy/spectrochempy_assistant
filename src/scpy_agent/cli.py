@@ -6,7 +6,7 @@ import logging
 import sys
 from pathlib import Path
 
-from .config import desktop_config, project_config
+from .config import WINDOWS, desktop_config, project_config
 from .connection import DiagnosticError, doctor
 
 
@@ -36,7 +36,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Local MCP launcher ({config.mode}):", file=sys.stderr)
         print(repr([str(config.command), *config.args]), file=sys.stderr)
         if config.mode == "desktop":
-            print("Connecting may start Assistant Desktop.", file=sys.stderr)
+            notice = ("Open Assistant Desktop before running the diagnostic on Windows."
+                      if WINDOWS else "Connecting may start Assistant Desktop.")
+            print(notice, file=sys.stderr)
         study_id = args.study_id.strip() if args.study_id is not None else None
         if study_id is not None:
             print(f"Will check study ID {study_id!r}.", file=sys.stderr)

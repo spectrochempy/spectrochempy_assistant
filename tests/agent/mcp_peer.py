@@ -32,6 +32,10 @@ class Endpoint:
     def request(self, action, **args):
         with trace.open("a", encoding="utf-8") as file:
             file.write("\n" + json.dumps({"action": action, **args}))
+        if action == "connect":
+            if behavior == "not-running":
+                raise RuntimeError("Private failure from an unavailable Desktop relay")
+            return self.connect()
         if action == "get_active_context":
             return {"notebook": "private notebook from the Desktop relay"}
         if action == "list_studies":

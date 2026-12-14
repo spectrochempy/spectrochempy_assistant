@@ -24,9 +24,9 @@ spectrochempy-agent doctor --mcp-config '/path/to/assistant-mcp.json'
 ```
 
 The command displays the launcher and its arguments for review. Proceed only
-with an export you trust. Connecting can start Desktop, which follows its usual
-update preferences. Select a workspace in Desktop and enable external agents
-before running the diagnostic.
+with an export you trust. On Windows, open Desktop before running the diagnostic.
+On macOS and Linux, connecting can start Desktop, which follows its usual update
+preferences. Select a workspace in Desktop and enable external agents first.
 
 ## Independent JupyterLab project
 

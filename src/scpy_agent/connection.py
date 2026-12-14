@@ -6,7 +6,7 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from .config import ConnectionConfig
+from .config import WINDOWS, ConnectionConfig
 
 INIT_TIMEOUT = 15
 CALL_TIMEOUT = 30
@@ -64,19 +64,22 @@ async def connect(config: ConnectionConfig):
 
 async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
     """Check local authorization and optionally verify one exact study ID."""
-    from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
-    from fastmcp.exceptions import ClientError, FastMCPError
-    from mcp import McpError
+    try:
+        from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
+        from fastmcp.exceptions import ClientError, FastMCPError
+        from mcp import McpError
+    except (OSError, ValueError, RuntimeError):
+        raise DiagnosticError("Could not initialize the MCP client. Check its environment settings.") from None
 
     stage = "start the MCP server. Check the launcher and its installed MCP dependencies"
     try:
         async with connect(config) as tools:
             stage = "list tools. Check that the selected launcher serves Assistant MCP"
             async with asyncio.timeout(CALL_TIMEOUT):
-                available = {tool.name for tool in await tools.list_tools()}
+                available = {tool.name: tool for tool in await tools.list_tools()}
             required = {"connect_assistant", "list_studies", "open_study", "get_study_context"}
             required.add("get_active_context" if config.mode == "desktop" else "get_agent_capabilities")
-            if not required <= available or (
+            if not required <= available.keys() or (
                 config.mode != "desktop" and ("read_open_notebook" in available) != (config.mode == "project-live")
             ):
                 raise DiagnosticError("The MCP server does not advertise the expected Assistant tools for this mode.")
@@ -86,8 +89,15 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
                 "project-live": "connect to the project. Start local JupyterLab and check the project’s MCP grant",
                 "project-saved": "connect to the project. Check that its MCP grant is enabled",
             }[config.mode]
+            connect_args = {}
+            if WINDOWS and config.mode == "desktop":
+                props = available["connect_assistant"].inputSchema.get("properties", {})
+                if not isinstance(props, dict) or "start_desktop" not in props:
+                    raise DiagnosticError("Update Assistant Desktop and export its MCP configuration again. "
+                                          "On Windows the diagnostic requires Desktop to be open already.")
+                connect_args["start_desktop"] = False
             async with asyncio.timeout(CONNECT_TIMEOUT):
-                status = await tools.direct_call_tool("connect_assistant", {})
+                status = await tools.direct_call_tool("connect_assistant", connect_args)
             if not isinstance(status, dict) or status.get("status") != "connected":
                 raise DiagnosticError(f"Could not {stage}.")
             if status.get("workspace_selected") is not True:

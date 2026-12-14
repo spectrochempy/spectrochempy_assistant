@@ -104,9 +104,9 @@ def serve_connection(assistant, *, desktop=True, live=True):
     live_tool = server.tool if live else omit
 
     @server.tool()
-    def connect_assistant() -> dict:
-        """Connect and report active_context when available on Desktop."""
-        result = assistant.connect()
+    def connect_assistant(start_desktop: bool = True) -> dict:
+        """Connect and report active_context on Desktop. Pass start_desktop=false to connect only if open."""
+        result = assistant.request("connect") if desktop and not start_desktop else assistant.connect()
         if desktop and result.get("workspace_selected"):
             result = {**result, "active_context": get_active_context()}
         return result

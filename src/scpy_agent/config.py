@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 PROJECT_COMMAND = "spectrochempy-assistant-project"
+WINDOWS = os.name == "nt"
 MAX_CONFIG_BYTES = 64 * 1024
 Mode = Literal["desktop", "project-live", "project-saved"]
 
@@ -24,7 +25,7 @@ def executable(path: Path) -> Path:
     # Keep a virtual environment's launcher path even when it is a symlink.
     if not path.is_absolute():
         raise ValueError("Use an absolute path for the MCP launcher.")
-    if os.name == "nt" and path.suffix.lower() in {".bat", ".cmd"}:
+    if WINDOWS and path.suffix.lower() in {".bat", ".cmd"}:
         raise ValueError("Use the executable MCP launcher on Windows, without a batch wrapper.")
     try:
         usable = path.is_file() and os.access(path, os.X_OK)
@@ -78,9 +79,10 @@ def project_config(project: Path, launcher: Path | None, *, saved_only: bool) ->
     if not usable:
         raise ValueError("Choose an existing Assistant project directory.")
     if launcher is None:
+        name = f"{PROJECT_COMMAND}.exe" if WINDOWS else PROJECT_COMMAND
         for directory in os.get_exec_path():
             if Path(directory).is_absolute():
-                installed = shutil.which(str(Path(directory) / PROJECT_COMMAND))
+                installed = shutil.which(str(Path(directory) / name))
                 if installed:
                     launcher = Path(installed)
                     break

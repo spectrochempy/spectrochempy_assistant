@@ -2,12 +2,15 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from scpy_agent import cli, connection
+from scpy_agent import cli, config, connection
 from scpy_agent.config import ConnectionConfig, desktop_config, project_config
 
 
@@ -46,6 +49,14 @@ def test_project_does_not_find_a_launcher_in_the_current_directory(tmp_path, mon
         project_config(tmp_path, None, saved_only=False)
     config = project_config(tmp_path, Path(sys.executable), saved_only=True)
     assert config.args == ("mcp", "serve", str(tmp_path), "--saved-only")
+
+
+def test_project_finds_the_windows_executable_on_absolute_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "WINDOWS", True)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    launcher = tmp_path / "spectrochempy-assistant-project.exe"
+    launcher.touch(mode=0o700)
+    assert project_config(tmp_path, None, saved_only=False).command == launcher
 
 
 def test_cli_requires_explicit_launch_when_unattended(tmp_path, monkeypatch, capsys):
@@ -109,9 +120,26 @@ def test_cli_hides_malformed_server_output(tmp_path, caplog, capsys, frame):
     assert logging.getLogger().manager.disable == log_threshold
 
 
+def test_cli_hides_invalid_sdk_environment_settings(tmp_path):
+    pytest.importorskip("pydantic_ai.mcp")
+    config_path = tmp_path / "config.json"
+    export_config(config_path)
+    private = "SYNTHETIC_PRIVATE_SETTINGS_VALUE"
+    env = dict(os.environ, FASTMCP_CLIENT_INIT_TIMEOUT=private,
+               PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src"))
+    result = subprocess.run(
+        [sys.executable, "-m", "scpy_agent.cli", "doctor", "--mcp-config", str(config_path), "--yes"],
+        check=False, env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 1
+    assert "Could not initialize the MCP client" in result.stderr
+    assert private not in result.stdout + result.stderr
+
+
 @pytest.fixture
 def peer(tmp_path, monkeypatch):
     pytest.importorskip("pydantic_ai.mcp")
+    monkeypatch.setattr(connection, "WINDOWS", False)
     script = Path(__file__).with_name("mcp_peer.py").resolve()
     trace = tmp_path / "private trace é.jsonl"
     for key in ("OPENAI_API_KEY", "MISTRAL_API_KEY", "PYTHONPATH", "SENTINEL_SECRET"):
@@ -199,3 +227,37 @@ def test_live_project_without_study_checks_general_capabilities(peer):
     assert "Live notebook sharing" not in output
     calls = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
     assert calls == [{"action": "get_agent_capabilities", "handle": None}]
+
+
+def test_windows_desktop_checks_running_application_without_launching(peer, monkeypatch):
+    start, trace = peer
+    monkeypatch.setattr(connection, "WINDOWS", True)
+    assert "MCP connected (desktop)" in asyncio.run(connection.doctor(start("desktop"), None))
+    calls = [json.loads(line)["action"] for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
+    assert calls == ["connect", "get_active_context"]
+    with pytest.raises(connection.DiagnosticError, match="Open Assistant"):
+        asyncio.run(connection.doctor(start("desktop", "not-running"), None))
+    calls = [json.loads(line)["action"] for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
+    assert calls == ["connect"]
+
+
+def test_windows_desktop_rejects_a_launcher_without_the_no_start_option(peer, monkeypatch):
+    start, _ = peer
+    monkeypatch.setattr(connection, "WINDOWS", True)
+
+    class LegacyTools:
+        async def list_tools(self):
+            return [SimpleNamespace(name=name, inputSchema={"properties": {}}) for name in (
+                "connect_assistant", "list_studies", "open_study", "get_study_context", "get_active_context",
+            )]
+
+        async def direct_call_tool(self, name, args):
+            pytest.fail(f"The diagnostic must not call {name} with a legacy launcher on Windows")
+
+    @asynccontextmanager
+    async def connect_legacy(_config):
+        yield LegacyTools()
+
+    monkeypatch.setattr(connection, "connect", connect_legacy)
+    with pytest.raises(connection.DiagnosticError, match="Update Assistant Desktop"):
+        asyncio.run(connection.doctor(start("desktop"), None))
