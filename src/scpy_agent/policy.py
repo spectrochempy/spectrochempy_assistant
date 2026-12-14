@@ -94,6 +94,8 @@ class StudyPolicy:
         self.handle = target["study_handle"]
         self.study_id = target["study_id"]
         self.notebook = target["notebook"]
+        self.study_paths = tuple(target[key] for key in ("study", "notebook", "notes")
+                                 if isinstance(target.get(key), str) and target[key])
         self.notes = notes
         self.live = live
         self.project = project
@@ -110,8 +112,13 @@ class StudyPolicy:
 
     def _redact(self, value, *, code=False):
         text = printable_text(value) if isinstance(value, str) else ""
-        private_values = ((self.secret, "[redacted]"), (self.handle, "[local reference]"),
-                          (self.study_id, "[local reference]"), (self.notebook, "[path]"), (self.source_path, "[path]"))
+        paths = {
+            variant for path in (*self.study_paths, self.source_path) if path
+            for variant in (path, path.replace("/", "\\"), path.replace("\\", "/"))
+        }
+        private_values = [(path, "[path]") for path in sorted(paths, key=len, reverse=True)]
+        private_values.extend(((self.secret, "[redacted]"), (self.handle, "[local reference]"),
+                               (self.study_id, "[local reference]")))
         for private, replacement in private_values:
             private = printable_text(private)
             if private:

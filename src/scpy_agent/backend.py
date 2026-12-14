@@ -126,6 +126,10 @@ class PydanticAIBackend:
                 reply = await super().request(messages, settings, model_request_parameters)
                 if reply.usage.unmeasured_requests or not reply.usage.total_tokens:
                     usage.incomplete = True
+                if reply.finish_reason == "length":
+                    turn_usage.incr(reply.usage)
+                    turn_usage.requests += 1
+                    raise AgentFailure("response_truncated", "The provider reached its output limit before completing the answer.")
                 return reply
 
         remaining = budget.tokens - usage.tokens
@@ -164,6 +168,8 @@ class PydanticAIBackend:
             if reported is not None:
                 turn_usage.incr(reported)
                 failed_with_usage = True
+                if reported.unmeasured_requests:
+                    usage.incomplete = True
             raise provider_error(error) from None
         except TimeoutError:
             raise AgentFailure("timeout", "The inference turn timed out. No retry was sent.") from None
