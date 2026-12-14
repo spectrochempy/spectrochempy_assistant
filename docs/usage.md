@@ -10,6 +10,13 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
+In beta 3, a new Desktop workspace defaults to **RC** under **SpectroChemPy
+source**. This installs the newest published release candidate. You can
+select **Stable** or choose **Pinned published version** and enter
+`1.5.0rc2` to reproduce the recommended beta 3 setup. Existing workspaces
+keep their channels. Creating from the current configuration also preserves
+the channel choices.
+
 **Workspaces…** offers **New workspace…**, **Open existing workspace…** and
 **Create from current configuration…**. Creation remains available when a
 workspace is selected; you do not have to stop it first. The configuration

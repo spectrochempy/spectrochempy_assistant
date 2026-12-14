@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="26a3a121ef34c72ac2cccac78d24ac8383c7ee62be6fff72f546a48cd9f8e057">
+<meta name="scpy-help-source-sha256" content="50f4e87200c8618f653429c9761d8501fe258fd3ac8b6a02fc4333b9d0170c17">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -15,6 +15,12 @@ the JupyterLab extension keeps the current study, data and guides together. This
 <p>Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.</p>
+<p>In beta 3, a new Desktop workspace defaults to <strong>RC</strong> under <strong>SpectroChemPy
+source</strong>. This installs the newest published release candidate. You can
+select <strong>Stable</strong> or choose <strong>Pinned published version</strong> and enter
+<code>1.5.0rc2</code> to reproduce the recommended beta 3 setup. Existing workspaces
+keep their channels. Creating from the current configuration also preserves
+the channel choices.</p>
 <p><strong>Workspaces…</strong> offers <strong>New workspace…</strong>, <strong>Open existing workspace…</strong> and
 <strong>Create from current configuration…</strong>. Creation remains available when a
 workspace is selected; you do not have to stop it first. The configuration

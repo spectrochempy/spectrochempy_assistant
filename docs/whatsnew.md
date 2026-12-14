@@ -2,6 +2,13 @@
 
 ## 0.1.0-beta.3
 
+**For demonstration and feedback only.** Workflow is an early prototype.
+Expect substantial changes. Do not use this beta for production work.
+
+- **New Desktop workspaces default to RC.** The installer selects the newest
+  published SpectroChemPy release candidate. Existing workspaces and copies
+  of their configuration keep their channel choices.
+
 - **Search the gallery** by method or dataset from Desktop Home or Study tools.
   Import a notebook into its own study and review the proposed workflow.
 - **Compare notebook runs across methods.** Inspect available model settings,
