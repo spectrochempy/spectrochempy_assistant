@@ -83,7 +83,7 @@ export function notebookWorkflows(cells) {
         }
         if (!data) continue;
         const step={text:'Fit '+(++data.fits)+' · '+model.name+' on '+input+
-          (model.options?' · '+model.options:''),indices:[model.index]};
+          (model.options?' · '+model.options:''),fitIndex:index,indices:[model.index]};
         add(step);
         data.steps.push(step);
         model.result={data,step,index,number:data.fits,origin};
@@ -217,4 +217,97 @@ export function stepExecution(ids,evidence) {
     if (states.has(status)) return status;
   }
   return states.size>1?'Partial':[...states][0];
+}
+
+// Preserve the richer reader, mask and plot links where the local scanner
+// already identified a fit. Match occurrences, including repeated fits.
+export function withAnalysis(paths,cells,fits) {
+  if (!fits.length) return paths;
+  if (new Set(cells.map(c=>c.id)).size!==cells.length || cells.some(c=>!/^[\w-]{1,64}$/.test(c.id))) return [];
+  // Cell IDs cannot distinguish two fits in one cell. When a constructor
+  // is reused the line scanner can also attach a plot to an earlier fit.
+  // Partition only colliding occurrences. Keep independent local workflows
+  // intact, including their reader, masks and parameter annotations.
+  const groups=[];
+  for (const fit of fits) {
+    const group=[fit];
+    for (let i=groups.length-1;i>=0;i--) {
+      if (groups[i].some(f=>f.index===fit.index || f.constructor===fit.constructor))
+        group.unshift(...groups.splice(i,1)[0]);
+    }
+    groups.push(group);
+  }
+  const local=paths.flatMap(path=>path.steps.filter(step=>step.fitIndex!==undefined));
+  const collisions=groups.filter(g=>g.length>1 && (
+    new Set(g.map(f=>f.index)).size!==g.length ||
+    g.some(f=>!local.some(step=>matchesFit(step,f)))
+  ));
+  const shared=new Set(collisions.flat().map(f=>f.index));
+  const retained=paths.map(path=>{
+    const removed=new Set();
+    for (const step of path.steps) {
+      const match=/^Fit (\d+) · /.exec(step.text);
+      if (match && shared.has(step.fitIndex)) removed.add(match[1]);
+    }
+    const steps=path.steps.filter(step=>!removed.has(/^(?:Fit|Inspect fit) (\d+)\b/.exec(step.text)?.[1]));
+    if (removed.size) {
+      let number=0;
+      for (const [i,step] of steps.entries()) {
+        if (step.fitIndex!==undefined) number++;
+        const text=step.text.replace(/^(Fit|Inspect fit) \d+\b/,(_,kind)=>kind+' '+number);
+        if (text!==step.text) steps[i]={...step,text};
+      }
+    }
+    return {...path,steps,fits:path.fits-removed.size};
+  }).filter(path=>path.fits);
+  const result=mergeFits(retained,cells,fits.filter(f=>!shared.has(f.index)),false);
+  for (const group of collisions) {
+    group.sort((a,b)=>fits.indexOf(a)-fits.indexOf(b));
+    result.push(...mergeFits([],cells,group,true));
+  }
+  return result;
+}
+
+function matchesFit(step,fit) {
+  return fit.simple!==false && step.fitIndex===fit.index && step.indices[0]===fit.constructor &&
+    step.text.split(' · ')[1]===fit.method+' on '+fit.inputs[0]?.[0];
+}
+
+function mergeFits(paths,cells,fits,grouped) {
+  const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')).map(step=>({path,step})));
+  const extra=[];
+  for (const fit of fits) {
+    const {index,constructor,inputs,method,inspect}=fit;
+    const step=(text,links)=>{
+      const indices=[...new Set(links)].sort((a,b)=>a-b);
+      return {text,indices,ids:indices.map(i=>cells[i].id)};
+    };
+    const steps=inputs.filter(([,i])=>i!=null).map(([name,i])=>step('Input '+name.slice(0,80)+' · last assignment',[i]));
+    const match=known.findIndex(({step})=>matchesFit(step,fit));
+    if (match>=0) {
+      const [{path,step:local}]=known.splice(match,1);
+      const linked=new Set(path.steps.flatMap(item=>item.indices));
+      const position=path.steps.indexOf(local);
+      const missing=inspect.filter(i=>!linked.has(i));
+      if (missing.length) path.steps.splice(position+1,0,step('Inspect '+method,missing));
+      path.steps.splice(position,0,...steps.filter(item=>!linked.has(item.indices[0])));
+      continue;
+    }
+    const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
+    const number=grouped?extra.length+1:1;
+    steps.push(step('Fit '+number+' · '+method+(names?' on '+names:''),[constructor,index]));
+    if (inspect.length) steps.push(step('Inspect fit '+number,inspect));
+    extra.push({name:method,fits:1,steps});
+  }
+  if (grouped) {
+    const seen=new Set();
+    const steps=extra.flatMap(path=>path.steps).filter(step=>{
+      const key=JSON.stringify(step);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return [{name:[...new Set(extra.map(path=>path.name))].join(', ').slice(0,100),fits:fits.length,steps}];
+  }
+  return [...paths,...extra];
 }
