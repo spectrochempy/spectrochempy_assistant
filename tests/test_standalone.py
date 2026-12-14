@@ -249,6 +249,37 @@ def test_project_capabilities_match_opaque_study_ids_without_trimming(tmp_path):
     assert legacy["study_id"] == opaque_id.strip()
 
 
+def test_scoped_live_study_reads_cell_source_without_outputs(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+
+    async def read(_binding, _notebook, request, _grant):
+        if request["action"] == "read_open_notebook":
+            return {"cells": [{"index": 0, "type": "code", "outputs": ["private output"]}]}
+        return {"text": "source" if request.get("output") is None else "private output"}
+
+    agent = ProjectAgent(workspace.parent, workspace.parent / "config", SimpleNamespace(request=read))
+    scoped = agent.dispatch_saved({"action": "bind_study", "study_id": study["study_id"]}, {})["study_handle"]
+    legacy = agent.dispatch_saved({"action": "open_study", "study": study["study_id"], "selector": "id"}, {})["study_handle"]
+
+    async def scenario():
+        preview = {"action": "read_open_notebook"}
+        cell = {"action": "read_notebook_cell", "cell": 0, "text_offset": 0}
+        assert (await agent.dispatch({**preview, "handle": scoped}, {}))["cells"] == [{"index": 0, "type": "code"}]
+        assert (await agent.dispatch({**preview, "handle": legacy}, {}))["cells"][0]["outputs"] == ["private output"]
+        assert (await agent.dispatch({**cell, "handle": scoped}, {}))["text"] == "source"
+        assert (await agent.dispatch({**cell, "handle": legacy, "output": 0}, {}))["text"] == "private output"
+        with pytest.raises(ValueError, match="only permits reading cell source"):
+            await agent.dispatch({**cell, "handle": scoped, "output": 0}, {})
+
+    asyncio.run(scenario())
+
+
 def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):
     import asyncio
     from types import SimpleNamespace

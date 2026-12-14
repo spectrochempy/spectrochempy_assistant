@@ -205,14 +205,21 @@ class ProjectAgent:
         if action not in live:
             return self.dispatch_saved(request, grant)
         binding, notebook = self.study_binding(request)
-        if request["handle"] in self.readonly_handles and action not in ("read_open_notebook", "read_notebook_cell"):
+        scoped = request["handle"] in self.readonly_handles
+        if scoped and action not in ("read_open_notebook", "read_notebook_cell"):
             raise ValueError("This study handle only permits scientific reading.")
+        if scoped and action == "read_notebook_cell" and request.get("output") is not None:
+            raise ValueError("This study handle only permits reading cell source.")
         right = "edit" if action in edit else "execute" if action == "execute_cell" else None
         if right and grant.get(right) is not True:
             raise ValueError(f"This operation requires explicit {right} permission for the project.")
         if not self.notebook_relay:
             return {"status": "live_notebook_unavailable"}
         result = await self.notebook_relay.request(binding, notebook, request, grant)
+        if scoped and action == "read_open_notebook" and isinstance(result.get("cells"), list):
+            result = {**result, "cells": [
+                {"index": cell["index"], "type": cell["type"]} for cell in result["cells"]
+            ]}
         return {**result, "study": binding.study, "study_handle": request["handle"], "notebook": notebook}
 
 

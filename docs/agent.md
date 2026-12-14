@@ -81,6 +81,10 @@ no notebook outputs, raw datasets, workspace paths or study handles. It cannot
 edit the study, run code or inspect the kernel. A change to the authorized study
 revision or loss of access ends the session.
 
+The model can list cell indices and request a cell's source separately. Notes and
+cell source use continuation offsets into redacted text. The client omits files
+or cells that exceed its local redaction limit.
+
 Use `/usage` for API attempts and reported tokens, `/reset` to clear the message
 history and `/quit` to end the session. Resetting history preserves session usage.
 The defaults are 16 API attempts and 64,000 reported tokens per session, adjustable

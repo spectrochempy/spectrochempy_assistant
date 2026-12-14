@@ -12,7 +12,7 @@ pytest.importorskip("pydantic_ai")
 
 import httpx2
 from pydantic_ai import models
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from scpy_agent import cli
@@ -76,6 +76,10 @@ class ScientificMCP:
             return {**STUDY, "status": "open", "revision": "notebook-revision", "next_offset": None,
                     "cells": [{"index": 0, "type": "code", "source": {"text": "import spectrochempy as scp"},
                                "outputs": ["private numerical dump"]}]}
+        if name == "read_notebook_cell":
+            assert args == {"study_handle": STUDY["study_handle"], "cell": 0, "text_offset": 0}
+            return {**STUDY, "status": "open", "revision": "notebook-revision", "index": 0,
+                    "text": "import spectrochempy as scp", "next_text_offset": None}
         raise AssertionError(f"unexpected MCP call: {name}")
 
 
@@ -216,8 +220,6 @@ def test_study_scope_is_verified_before_any_model_attempt(monkeypatch):
 
 
 def test_unknown_reference_is_marked_as_unverified_and_backend_stays_bound(monkeypatch):
-    from pydantic_ai.messages import TextPart
-
     monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
     backend = PydanticAIBackend(FunctionModel(lambda _messages, _info: ModelResponse(parts=[TextPart("Found [cell:12]")])))
     answer = asyncio.run(backend.run("Check the study", StudyPolicy(ScientificMCP(), STUDY), Usage(), Budget()))
@@ -236,12 +238,100 @@ def test_read_only_policy_strips_private_data_and_enforces_revocation():
         policy = StudyPolicy(server, STUDY, live=True, notes=True, project=True)
         assert "very-private-value" not in (await policy.study_notes())["text"]
         page = await policy.notebook_cells()
-        assert page["cells"][0]["source"] == "cell:0"
-        assert "private numerical dump" not in str(page)
+        assert page["cells"] == [{"index": 0, "kind": "code"}]
+        assert "cell:0" not in policy.sources
+        assert (await policy.notebook_cell(0))["text"] == "import spectrochempy as scp"
+        assert "cell:0" in policy.sources
         server.shared = False
         with pytest.raises(AgentFailure) as reported:
             await policy.notebook_cells()
         assert reported.value.code == "permission_revoked"
+
+    asyncio.run(scenario())
+
+
+def test_context_change_during_notes_verification_stops_next_model_request(monkeypatch):
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+
+    class ChangingStudy(ScientificMCP):
+        change_on_notes = False
+
+        async def direct_call_tool(self, name, args):
+            data = await super().direct_call_tool(name, args)
+            if self.change_on_notes and name == "read_study_notes":
+                self.revision = "revision-b"
+            return data
+
+    server = ChangingStudy()
+    policy = StudyPolicy(server, STUDY, notes=True)
+    backend = PydanticAIBackend(FunctionModel(lambda *_: ModelResponse(parts=[TextPart("First answer")])))
+    usage = Usage()
+
+    async def scenario():
+        await backend.run("Review the workflow", policy, usage, Budget())
+        server.change_on_notes = True
+        with pytest.raises(AgentFailure) as reported:
+            await backend.run("Check again", policy, usage, Budget())
+        assert reported.value.code == "study_changed"
+        assert usage.requests == 1
+
+    asyncio.run(scenario())
+
+
+def test_notes_offsets_apply_after_redaction_across_local_pages():
+    prefix = "A" * 7990
+    raw = prefix + ' password=crossing-secret\n{"password": "also private"}\n' + "é" * 3700 + "\nfinal marker"
+    expected = prefix + " [redacted]\n{[redacted]}\n" + "é" * 3700 + "\nfinal marker"
+
+    class PagedNotes(ScientificMCP):
+        async def direct_call_tool(self, name, args):
+            data = await super().direct_call_tool(name, args)
+            if name == "read_study_notes":
+                start = args["offset"]
+                end = start + 8000
+                return {**data, "text": raw[start:end], "next_offset": end if end < len(raw) else None}
+            return data
+
+    async def scenario():
+        policy = StudyPolicy(PagedNotes(), STUDY, notes=True)
+        jumped = (await policy.study_notes(8000))["text"]
+        assert expected[8000:].startswith(jumped)
+        assert "crossing-secret" not in jumped
+        pages = []
+        cursor = 0
+        while cursor is not None:
+            page = await policy.study_notes(cursor)
+            pages.append(page["text"])
+            cursor = page["next_offset"]
+        assert "".join(pages) == expected
+
+    asyncio.run(scenario())
+
+
+def test_cell_source_continuation_supports_utf16_and_omits_oversized_source():
+    raw_pages = {0: ("🧪" * 5999 + "p", 11999), 11999: ("assword=private-value\nlast line", None)}
+
+    class PagedCell(ScientificMCP):
+        async def direct_call_tool(self, name, args):
+            if name != "read_notebook_cell":
+                return await super().direct_call_tool(name, args)
+            start = args["text_offset"]
+            cell = args["cell"]
+            value, following = raw_pages[start] if cell == 0 else ("X" * 12000, start + 12000)
+            return {**STUDY, "status": "open", "revision": "notebook-revision", "index": cell,
+                    "text": value, "next_text_offset": following}
+
+    async def scenario():
+        policy = StudyPolicy(PagedCell(), STUDY, live=True)
+        pages = []
+        cursor = 0
+        while cursor is not None:
+            page = await policy.notebook_cell(0, cursor)
+            pages.append(page["text"])
+            cursor = page["next_text_offset"]
+        assert "".join(pages) == "🧪" * 5999 + "[redacted]\nlast line"
+        assert "omitted" in await policy.notebook_cell(1, 12000)
+        assert "cell:1" not in policy.sources
 
     asyncio.run(scenario())
 

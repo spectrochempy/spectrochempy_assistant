@@ -37,12 +37,13 @@ test('cancelling software changes never launches a workspace mutation',async()=>
 });
 
 test('installation uses only the native-picked destination and adopts canonical result',async()=>{
- let saved=0;
+ let saved=0, revoked=0;
  const context=settingsContext({installationDestination:'/native-picked',
    settingsBackend:async(root,action,values)=>{assert.equal(root,'/native-picked');assert.equal(action,'install');return {root:'/canonical-picked'};},
-   saveState:()=>{saved++;}});
+   saveState:()=>{saved++;}, invalidateScopedAgentStudies:()=>{revoked++;}});
  await vm.runInContext('settingsAction("install", {root:"/unselected",channel:"stable"})',context);
  assert.equal(context.state.root,'/canonical-picked');assert.equal(context.installationDestination,undefined);assert.equal(saved,1);
+ assert.equal(revoked,1);
 });
 
 test('uninstall cancellation after guarded-stop choice preserves software',async()=>{

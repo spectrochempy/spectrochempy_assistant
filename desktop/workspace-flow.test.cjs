@@ -333,13 +333,22 @@ test('run archives are routed to the bound study without opening a live notebook
 test('scientific MCP binds an exact ID without navigation and rejects writes and workspace changes', async () => {
   const state = {root:'/selected', agentConnectionEnabled:true};
   const study = {name:'original', study_id:' synthetic-id ', title:'PCA', notebook:'studies/original/study.ipynb'};
+  const contents = {isDestroyed:()=>false, executeJavaScript:async()=>({
+    status:'open', revision:'latest', cells:[{index:0, type:'code', source:{text:'x = 1'}, outputs:['private']}]
+  })};
+  const legacy = {root:'/selected', folder:'studies/original', studyId:study.study_id, notebook:study.notebook};
   const context = vm.createContext({state, win:{isDestroyed:()=>false}, rootRequired:()=>state.root,
-    crypto:require('node:crypto'), agentStudies:new Map(), operations:{execute_cell:'execute'},
+    crypto:require('node:crypto'), agentWorkspaceEpoch:0, agentStudies:new Map([['legacy', legacy]]),
+    operations:{execute_cell:'execute'},
+    sessions:new Map([['/selected',{view:{webContents:contents}}]]),
+    sessionConfigs:new Map([['/selected',{url:{origin:'http://127.0.0.1'}}]]),
+    withTimeout:promise=>promise, readNotebook:()=>{},
     metadataBackend:async action => action === 'agent-studies' ? {studies:[study]} :
       {study:'studies/original', study_id:study.study_id, notebook:study.notebook},
     openStudy:()=>assert.fail('The read-only binding must not open a notebook')});
-  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('), main.indexOf('function register(')), context);
+  vm.runInContext(main.slice(main.indexOf('function invalidateScopedAgentStudies('), main.indexOf('function register(')), context);
   const dispatch = vm.runInContext('dispatchAgent', context);
+  const invalidate = vm.runInContext('invalidateScopedAgentStudies', context);
   const listing = await dispatch({action:'list_studies'});
   const request = {action:'bind_study', study_id:study.study_id, workspace_id:listing.workspace_id};
   const binding = await dispatch(request);
@@ -347,7 +356,20 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).study_id, study.study_id);
   await assert.rejects(dispatch({...request, study_id:'synthetic-id'}), /exact study ID/);
   await assert.rejects(dispatch({action:'execute_cell', handle:binding.study_handle}), /only permits scientific reading/);
+  await assert.rejects(dispatch({action:'read_notebook_cell', handle:binding.study_handle, output:0}), /only permits reading cell source/);
+  const preview = {action:'read_open_notebook', offset:0};
+  const scoped = await dispatch({...preview, handle:binding.study_handle});
+  assert.deepEqual(JSON.parse(JSON.stringify(scoped.cells)), [{index:0, type:'code'}]);
+  assert.deepEqual((await dispatch({...preview, handle:'legacy'})).cells[0].outputs, ['private']);
   state.root = '/other';
+  invalidate();
   await assert.rejects(dispatch(request), /workspace changed/);
-  await assert.rejects(dispatch({action:'get_study_context', handle:binding.study_handle}), /workspace changed/);
+  state.root = '/selected';
+  invalidate();
+  await assert.rejects(dispatch(request), /workspace changed/);
+  await assert.rejects(dispatch({action:'get_study_context', handle:binding.study_handle}), /handle is unavailable/);
+  assert.equal((await dispatch({action:'get_study_context', handle:'legacy'})).study_id, study.study_id);
+  const current = await dispatch({action:'list_studies'});
+  const rebound = await dispatch({...request, workspace_id:current.workspace_id});
+  assert.notEqual(rebound.study_handle, binding.study_handle);
 });

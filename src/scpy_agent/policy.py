@@ -8,10 +8,17 @@ from .connection import CALL_TIMEOUT
 
 PAGE_BYTES = 16 * 1024
 TURN_BYTES = 64 * 1024
+SOURCE_BYTES = 128 * 1024
+SOURCE_PAGES = 24
+EXCERPT_BYTES = 5500
 MAX_OFFSET = 1_000_000_000
 _SECRET = re.compile(
     r"(?i)\b(?:sk-[a-z0-9_-]{8,}|(?:bearer\s+|(?:[\w-]*(?:api[_-]?key|token|password|secret))"
     r"\s*[:=]\s*['\"]?)[^\s'\"`,;]+)"
+)
+_QUOTED_CREDENTIAL = re.compile(
+    r"""(?ix)(?<![\w-])["']?[\w-]*(?:api[_-]?key|token|password|secret|authorization)["']?\s*[:=]\s*
+    (?: "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' )"""
 )
 _PATH = re.compile(
     r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
@@ -73,16 +80,21 @@ class StudyPolicy:
         self.remaining = TURN_BYTES
         self.sources = set()
         self.pages = set()
+        self._text_cache = {}
 
-    def text(self, value, limit):
+    def _redact(self, value):
         text = value if isinstance(value, str) else ""
         private_values = ((self.secret, "[redacted]"), (self.handle, "[local reference]"),
                           (self.study_id, "[local reference]"), (self.notebook, "[path]"), (self.source_path, "[path]"))
         for private, replacement in private_values:
             if private:
                 text = text.replace(private, replacement)
+        text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
         text = _PATH.sub("[path]", _QUOTED_PATH.sub("[path]", _SECRET.sub("[redacted]", text)))
-        clean = "".join(c for c in text if c.isprintable() or c in "\n\t")
+        return "".join(c for c in text if c.isprintable() or c in "\n\t")
+
+    def text(self, value, limit):
+        clean = self._redact(value)
         raw = clean.encode("utf-8")
         if len(raw) > limit:
             return raw[:limit - 3].decode("utf-8", errors="ignore") + "…"
@@ -121,6 +133,8 @@ class StudyPolicy:
                 if caps.get("live_notebook") is not True or caps.get("document") != "shared":
                     raise AgentFailure("permission_revoked", "Share the bound notebook locally and start a new session.")
             live_revision = self._live_revision(await self._read("read_open_notebook", offset=0))
+        if (self.notes or self.live) and await self._read("get_study_context") != context:
+            raise AgentFailure("study_changed", "The saved context changed while checking the study.")
         current = (revision, note_revision, live_revision)
         if self.revisions is not None and current != self.revisions:
             raise AgentFailure("study_changed", "An approved study revision changed. Start a new session.")
@@ -176,6 +190,44 @@ class StudyPolicy:
         self.pages.add(mark)
         return False
 
+    async def _read_complete_text(self, name, continuation, read_page, *, utf16=False):
+        """Redact complete content so an MCP page boundary cannot split a private value."""
+        if name in self._text_cache:
+            return self._text_cache[name]
+        parts = []
+        size = offset = 0
+        for _ in range(SOURCE_PAGES):
+            data = await read_page(offset)
+            if data is None and not offset:
+                return {"status": "cell_missing"}
+            value = data.get("text") if data is not None else None
+            if not isinstance(value, str):
+                raise AgentFailure("mcp_error", "The local server returned an invalid source page.")
+            size += len(value.encode("utf-8", errors="surrogatepass"))
+            if size > SOURCE_BYTES:
+                break
+            parts.append(value)
+            following = next_page(data, continuation, offset)
+            if following is None:
+                result = self._redact("".join(parts))
+                self._text_cache[name] = result
+                return result
+            units = len(value.encode("utf-16-le", errors="surrogatepass")) // 2 if utf16 else len(value)
+            if following != offset + units:
+                raise AgentFailure("mcp_error", "The local server returned noncontiguous source pages.")
+            offset = following
+        return {"omitted": "This source is too large to redact in the local session."}
+
+    def _excerpt(self, text, offset, continuation, ref):
+        if isinstance(text, dict):
+            return text
+        if offset > len(text):
+            raise AgentFailure("invalid_tool_arguments", "The requested offset exceeds the redacted source.")
+        page = text[offset:].encode("utf-8")[:EXCERPT_BYTES].decode("utf-8", errors="ignore")
+        following = offset + len(page)
+        return self._page({"source": ref, "text": page,
+                           continuation: following if following < len(text) else None}, {ref})
+
     async def study_notes(self, offset: int = 0) -> dict:
         """Read an approved saved notes page. Continue with the returned offset."""
         if not self.notes:
@@ -184,16 +236,18 @@ class StudyPolicy:
         await self.verify()
         if self._seen_page(("notes", offset)):
             return {"omitted": "This notes page was already requested in this turn."}
-        data = await self._read("read_study_notes", offset=offset)
-        if data.get("notes_revision") != self.revisions[1] or data.get("offset") != offset:
-            raise AgentFailure("study_changed", "The notes changed while reading them.")
-        ref = f"notes:{offset}"
-        return self._page({"source": ref, "text": self.text(data.get("text"), 5500),
-                           "page_may_be_clipped": True,
-                           "next_offset": next_page(data, "next_offset", offset)}, {ref})
+
+        async def read_page(raw_offset):
+            data = await self._read("read_study_notes", offset=raw_offset)
+            if data.get("notes_revision") != self.revisions[1] or data.get("offset") != raw_offset:
+                raise AgentFailure("study_changed", "The notes changed while reading them.")
+            return data
+
+        text = await self._read_complete_text("notes", "next_offset", read_page)
+        return self._excerpt(text, offset, "next_offset", f"notes:{offset}")
 
     async def notebook_cells(self, offset: int = 0) -> dict:
-        """List approved live cell sources, including unsaved edits, without output or kernel data."""
+        """List approved live cell indices and kinds. Use notebook_cell to read source."""
         if not self.live:
             raise AgentFailure("consent_required", "Sharing live notebook source requires local consent.")
         offset = index(offset)
@@ -206,12 +260,9 @@ class StudyPolicy:
         cells = []
         for entry in data.get("cells", [])[:5]:
             cell = index(entry.get("index"))
-            cells.append({"source": f"cell:{cell}", "index": cell, "kind": self.text(entry.get("type"), 24),
-                          "text": self.text((entry.get("source") or {}).get("text"), 1000),
-                          "preview": True})
+            cells.append({"index": cell, "kind": self.text(entry.get("type"), 24)})
         return self._page({"cells": cells, "unsaved": data.get("dirty") is True,
-                           "next_offset": next_page(data, "next_offset", offset)},
-                          {cell["source"] for cell in cells})
+                           "next_offset": next_page(data, "next_offset", offset)}, set())
 
     async def notebook_cell(self, cell: int, text_offset: int = 0) -> dict:
         """Read an approved cell source by zero-based index. Continue with next_text_offset."""
@@ -221,12 +272,14 @@ class StudyPolicy:
         await self.verify()
         if self._seen_page(("cell", cell, text_offset)):
             return {"omitted": "This cell segment was already requested in this turn."}
-        data = await self._read("read_notebook_cell", cell=cell, text_offset=text_offset)
-        if data.get("status") == "cell_missing":
-            return {"status": "cell_missing"}
-        if self._live_revision(data) != self.revisions[2] or data.get("index") != cell:
-            raise AgentFailure("study_changed", "The live notebook changed while reading the cell.")
-        ref = f"cell:{cell}"
-        return self._page({"source": ref, "text": self.text(data.get("text"), 5500),
-                           "page_may_be_clipped": True,
-                           "next_text_offset": next_page(data, "next_text_offset", text_offset)}, {ref})
+
+        async def read_page(raw_offset):
+            data = await self._read("read_notebook_cell", cell=cell, text_offset=raw_offset)
+            if data.get("status") == "cell_missing":
+                return None
+            if self._live_revision(data) != self.revisions[2] or data.get("index") != cell:
+                raise AgentFailure("study_changed", "The live notebook changed while reading the cell.")
+            return data
+
+        text = await self._read_complete_text(("cell", cell), "next_text_offset", read_page, utf16=True)
+        return self._excerpt(text, text_offset, "next_text_offset", f"cell:{cell}")
