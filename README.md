@@ -23,9 +23,8 @@ connect an external agent through the Model Context Protocol (MCP).
 You can complete the exercise without an AI account.
 
 **Explore the gallery.** In a ready Desktop workspace, choose **Start from a
-gallery example…** on the Home screen. In browser JupyterLab, choose **Gallery
-examples…** above **Current study**. In the Desktop study panel, expand
-**Study tools**. Search by method, dataset or plugin and import a notebook
+gallery example…** on the Home screen. In either study panel, choose **+ New study…**
+then **Start from → Gallery example**. Search by method, dataset or plugin and import a notebook
 into a new study. Review the code and data requirements before running it.
 
 ### Compare two MCR-ALS runs
@@ -167,8 +166,8 @@ spectrochempy-assistant --help
 installed Electron Desktop. They do not download or bundle Electron in the
 Python wheel. For a custom application location, set `SCPY_ASSISTANT_DESKTOP`
 to the Desktop executable (or the macOS `.app` bundle). Headless operations such
-as `--install`, `--launch` and `--restore-software` remain available. No Tcl/Tk
-installation is required. See [release preparation](docs/releasing.md).
+as `--install`, `--launch` and `--restore-software` remain available.
+See [release preparation](docs/releasing.md).
 
 The bundled Stable profile pins SpectroChemPy 1.4.0, JupyterLab
 4.6.7 and Python 3.13. Desktop selects RC for new workspaces by default. An exact release, official GitHub revision or local source

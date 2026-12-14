@@ -112,6 +112,25 @@ export class ActiveGuides {
     if (!this.studies.has(study)) this.studies.set(study, {guides:[], datasetVariable:null});
     return this.studies.get(study);
   }
+  // No persistence or live workflow changes until the dialog is accepted.
+  editMethod(study, block) {
+    const state = this.forStudy(study);
+    const original = JSON.stringify(state.guides);
+    const index = state.guides.indexOf(block);
+    const draft = {
+      guide: structuredClone(block), position: index, remove: false,
+      apply: () => {
+        const {guides} = this.forStudy(study);
+        if (index < 0 || guides[index] !== block || JSON.stringify(guides) !== original) return false;
+        if (!draft.remove && draft.position === index && JSON.stringify(draft.guide) === JSON.stringify(block)) return true;
+        guides.splice(index, 1);
+        if (!draft.remove) guides.splice(draft.position, 0, draft.guide);
+        this.changed(study);
+        return true;
+      }
+    };
+    return draft;
+  }
   append(study, guide) {
     const guides = this.forStudy(study).guides;
     if (guides.length >= 8) throw new Error('Choose at most eight methods.');

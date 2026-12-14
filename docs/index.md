@@ -1,11 +1,11 @@
 # SpectroChemPy Assistant
 
-Set up your spectroscopy workspace and build an understandable, reproducible
-study, with optional AI assistance. The configurator prepares the environment;
-JupyterLab is where you work; SpectroChemPy provides the scientific processing.
+Use SpectroChemPy Assistant to organize studies, notebooks and results.
+Desktop prepares a workspace and opens JupyterLab. You can also install the
+extension in an existing JupyterLab environment.
 
-This is an experimental prototype under active development. The former standalone Assistant is archived.
-Nothing here requires an AI account to install or use SpectroChemPy.
+The workflow is experimental and intended for evaluation. Avoid production use.
+You can work without AI or connect an external agent through MCP.
 
 ```{toctree}
 :maxdepth: 2

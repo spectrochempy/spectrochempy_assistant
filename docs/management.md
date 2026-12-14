@@ -1,24 +1,21 @@
 # Manage, restart and recover
 
-Choose **Manage an existing workspace** and select the installed folder itself,
-not the folder containing the installer. The summary shows versions, installed
-plugins/connectors and JupyterLab status. Component management allows individual
-updates and removals. Official plugins and external wheels/local projects can
-be installed; only install code you trust.
+From Desktop Home, choose **Workspaces… → Open existing workspace…** and
+select the installed workspace folder. Open **Settings → Software** to
+review installed versions and manage scientific packages. Only install
+plugins, wheels and local projects you trust.
 
-Use **JupyterLab connection...** to view and copy the running server's local
-connection link for another browser. A token is included only when present and
-is shown on demand in this dialog, never in the progress log. With password
-authentication, copy the plain address and enter the password in the other
-browser; the configurator does not read or display that password. Password-only
-servers must be shut down manually before configuration changes, because the
-configurator has no authenticated API credential for their managed restart.
+To use the running server in another browser, open **Settings → Workspace →
+Advanced maintenance** and choose **Copy browser connection…**. The private
+link may include an access token. Keep it confidential. If the server requires
+a password, enter it in the browser. Shut down password-only servers manually
+before changing their configuration.
 
 ## SpectroChemPy preferences
 
-In **Manage an existing workspace**, open **SpectroChemPy preferences…** to
-change the default data folder or CSV separator (comma, semicolon or space).
-Choose an existing readable folder, then **Save**, or **Cancel** to discard
+Open **Settings → Preferences** to change the default data folder or CSV
+separator (comma, semicolon or space). Choose an existing readable folder.
+Select **Save preferences** to keep your changes or **Cancel edits** to discard
 edits. Opening the page does not save anything. A failed validation keeps the
 window and edits available for correction. If another process changed the
 preferences meanwhile, cancel and reopen the page before trying again.
@@ -39,14 +36,13 @@ Configuration changes may require restarting JupyterLab. The dialog offers:
 - **Save and continue**: ask connected browser sessions to save and wait for
   confirmation. A busy kernel, save conflict, missing browser or failed save
   prevents the restart. Dirty raw-data documents are not saved automatically.
-- **I have saved - continue**: you take responsibility for saving; the
-  configurator checks that open documents are clean, without asking the browser
-  to save. If something still needs saving, the change is refused.
+- **I have saved - continue** checks that open documents are clean. Save your
+  edits yourself before choosing this option.
 - **Cancel**: leave the configuration and server unchanged.
 
 The choice is made for each operation. JupyterLab's ordinary periodic autosave
 is independent. Browser tabs can stay open: they briefly display a restart page,
-then return to their JupyterLab workspaces. The configurator waits until every
+then return to their JupyterLab workspaces. Desktop waits until every
 connected Lab page has unloaded its old collaborative documents before stopping
 the server. Kernels restart, so their Python variables are lost. JupyterLab
 does not rerun notebook cells automatically.
@@ -54,23 +50,16 @@ The final stop request validates the committed browser state on the server and
 closes its listener atomically. A browser arriving after commitment cancels that
 ticket; a cancelled multi-server stop reopens servers already stopped.
 
-Earlier Assistant versions stored unsent conversation inputs in the workspace's
-private `config/runtime/scpy-restart/` directory and conversation history in
-the original study's `.chat` files. Upgrading leaves these files, attachments
-and provider configuration in place. Keep runtime and recovery files private.
-
-Before upgrading the configurator's bundled panel on an older
-workspace, save your work, use JupyterLab **File > Shut Down**, close its browser
-tabs, then reopen via **Open SpectroChemPy Assistant**. The older bridge
-cannot perform the new handover, so this initial upgrade requires a manual
-shutdown. Later configuration restarts use the automatic handover. Closing a
-browser tab alone does not stop the server.
+Keep runtime and recovery files private. When upgrading an older workspace
+that cannot restart automatically, save your work, choose **File → Shut Down**
+in JupyterLab, close its browser tabs and reopen the workspace from Desktop.
+Closing a browser tab alone does not stop the server.
 
 ## Return to an earlier software state
 
-Managed plugin/connector updates create a local restore point first. Use the
-restore-point management dialog to choose an earlier state and confirm the
-installed workspace. Snapshots contain private software, launchers and managed
+Managed plugin updates create a local restore point first. In **Settings →
+Recovery**, select a restore point and confirm the workspace. Snapshots
+contain private software, launchers and managed
 configuration. They exclude study notebooks, data, account credentials and user
 settings. Restoring software therefore does not undo an analysis or restore
 lost data. Snapshots consume disk space, remain on the same machine and are not
@@ -79,19 +68,17 @@ manual recovery. Keep independent research backups.
 
 ## Uninstall
 
-Close JupyterLab and its kernels, select the exact installed workspace, and use
-**Uninstall...**. The configurator removes managed software and keeps workspace/
-and extra personal files. An external data folder is not removed. You can create
-another workspace to test a different scientific version without modifying the
-current one. Selecting another core version is currently a new-workspace flow,
-not an in-place core upgrade.
+Close JupyterLab and its kernels. Check the selected workspace, then open
+**Settings → Workspace → Advanced maintenance** and choose **Remove workspace
+software…**. Desktop keeps the `workspace/` directory, personal files and
+external data. To change scientific versions, use **Settings → Software**.
 
 ## Troubleshooting
 
 - **JupyterLab seems slow to open**: watch the starting message and progress log;
   avoid repeatedly clicking launch. Inspect the workspace logs/ folder if it fails.
 - **Panel absent or stale**: stop the server with File > Shut Down and reopen it
-  through the current configurator. Check you opened the intended workspace.
+  from Desktop Home. Check you opened the intended workspace.
 - **Wrong scientific version**: check sys.executable in the notebook and select
   the workspace's SpectroChemPy kernel.
 - **Save and continue blocked**: reopen the browser, finish/cancel running cells,
@@ -108,11 +95,9 @@ Do not share server access tokens or account credentials.
 
 ## Scientific versions and channels
 
-Open **Scientific software…** in the configurator. The first window also lists
-installed SpectroChemPy and each plugin version, the tracked channel and the
-short Git commit when applicable. An arrow shows an available update; an offline
-or failed check is shown as unavailable, rather than claiming the software is
-up to date.
+Open **Settings → Software** to check installed versions, channels and Git
+revisions. **Check versions** displays available updates. A failed check
+means the available version is unknown.
 
 Select the components to change and choose their channels independently:
 
@@ -129,7 +114,7 @@ uses its own official repository; other bundled official plugins use their
 subdirectories in the SpectroChemPy repository. The commit and built-wheel digest
 are recorded even if the package's version number stays unchanged.
 
-**Check versions** preserves your pending selections. **Save and apply** changes
+**Check versions** preserves your pending selections. **Save and apply selected** changes
 only selected components. You can update SpectroChemPy and plugins together.
 A plugin-only update constrains the installed core and other plugins; an
 incompatible request stops during dependency checking instead of upgrading the

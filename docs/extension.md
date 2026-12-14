@@ -41,8 +41,8 @@ Rosetta without requiring a compiler. This is a package manager option.
 Do not install this wheel alongside `scpy-installer-jupyter-bridge` in the same
 environment: both distributions provide the same backend and frontend. Use a
 separate environment from workspaces managed by the Assistant application.
-Installing the main `spectrochempy-assistant` package alone still installs the
-configurator, not this independently registered extension.
+The main `spectrochempy-assistant` Python package provides workspace tools.
+Install the separate extension wheel to register the panel in JupyterLab.
 
 ## Prepare and open a project
 
@@ -77,10 +77,11 @@ and open **`new-project/workspace`** with Open Folder. Opening the parent folder
 or an individual study notebook as a new Desktop project changes the server
 root and is not supported. Use the Assistant panel to open and switch studies.
 For browser JupyterLab, change into `new-project/workspace` and run `jupyter lab`.
-Open the SpectroChemPy Assistant sidebar and choose **New study** to create the
-first notebook and its notes. The New study and Refresh buttons are directly
-visible in standard JupyterLab and JupyterLab Desktop, which have no Assistant
-application Home screen.
+Open the SpectroChemPy Assistant sidebar and choose **+ New study…** below
+**Current study**. Select **Blank notebook** or **Gallery example** under
+**Start from**. **Refresh list** picks up studies created elsewhere without
+opening a notebook. **Delete study…** requires the study name to confirm.
+Use **Workflow → Reset workflow…** to clear the workflow while keeping the study.
 
 The panel supports studies, notes, external data references, the bundled guides
 and their study-specific adaptations. Guidance is not proof of scientific
@@ -92,7 +93,7 @@ Desktop session. A kernel restart alone cannot load a newly installed frontend.
 
 ## Study context and local MCP
 
-You can work without an agent, or use **Copy study context** to share the saved
+You can work without an agent, or use **Active context → Copy context for an agent** to share the saved
 source and guide choices manually. For MCP, install the optional dependencies
 in the environment running JupyterLab:
 
@@ -147,8 +148,8 @@ supports loopback JupyterLab only. Remote sessions and forwarded access are
 outside this workflow. The focus is returned when the installed panel can
 save it.
 
-Existing projects keep their notebook, data links, study notes, conversations
-and configuration files when the extension is upgraded.
+Upgrading the extension preserves existing notebooks, data links, study notes
+and configuration files.
 
 ## Build and validation scope
 

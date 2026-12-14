@@ -2,10 +2,15 @@
 
 ## Activate complementary guides
 
-Under **Workflow**, choose **+ Add method…**, select a method and click
-**Add to workflow**. For example, add **PCA**, then **PLS**. You can repeat a
-method with independent steps or choose **Custom step…** to describe your own
-operation. A study can contain up to eight methods. The workflow is optional.
+Under **Workflow**, choose **+ Add method…**.
+
+- **From notebook** runs **Analyze notebook**. Review detected workflows
+  such as EFA or PCA before adding them. No cells run during analysis.
+- **Import, inspect, and visualize** provides cell previews for reading,
+  inspecting, plotting and saving data.
+- **Custom step… (manual)** adds a reminder you can link to a cell yourself.
+
+Existing methods remain editable. A study can contain up to eight methods.
 
 Select a step to see guidance and its linked trials. New trials saved while
 the step is current refer to it. Selecting a step runs no cells. Set its
@@ -42,7 +47,9 @@ marks the step done. If a cell disappears, remove its link and choose a new
 cell. You can use these controls without an AI service.
 
 **Edit method…** lets you move or remove the method and edit, reorder, disable
-or add steps. **Open guide** displays the reference. **Adapt in study** opens
+or add steps. **Apply changes** saves the edits together. **Cancel** or
+**Esc** discards everything changed in this dialog, including a pending removal.
+**Open guide** displays the reference. **Adapt in study** opens
 a study copy shared by occurrences of that method. **Change…** under **Active context** selects a dataset already loaded in the kernel.
 
 The focus, active guides, their order, edited steps and selected source are saved

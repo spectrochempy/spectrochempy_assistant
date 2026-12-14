@@ -133,7 +133,12 @@
     return result.message || 'Workspace operation completed.';
   }
   async function change(action,values) {
-    return perform('Preparing workspace changes…',()=>applyChange(action,values));
+    const labels = {
+      scientific:'Updating scientific software…', plugins:'Installing plugins…',
+      restore:'Restoring workspace software…', uninstall:'Removing workspace software…',
+      extension:'Removing extension…',
+    };
+    return perform(labels[action] || 'Preparing workspace changes…',()=>applyChange(action,values));
   }
   window.openWorkspaceSettings = async (panel, workspace, deadline = Infinity) => {
     let opened = false;
@@ -273,6 +278,7 @@
   });};
   window.assistant.onSettings(panel=>window.openWorkspaceSettings(panel));
   window.assistant.onProgress(text=>{
+    window.operationProgress?.append(text);
     $('operation-log').hidden=false;
     const output=$('operation-output');output.textContent=(output.textContent+'\n'+text).slice(-60000);output.scrollTop=output.scrollHeight;
     $('status').textContent=text.split('\n').filter(Boolean).at(-1)||'Working…';

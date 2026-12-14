@@ -2,10 +2,8 @@
 
 ## Electron Desktop release candidates
 
-The supported graphical distribution is Electron Desktop. The former
-standalone configurator, its native build script and private draft workflow
-have been retired. Existing historical release notes describe their original
-artifacts; they do not qualify a newly rebuilt Desktop installer.
+Build the graphical application with Electron Desktop. Check each release
+candidate against the installers produced for that revision.
 
 1. Align the application version in `pyproject.toml`, `desktop/package.json`
    and the documentation, and prepare the release notes.
@@ -17,8 +15,7 @@ artifacts; they do not qualify a newly rebuilt Desktop installer.
    The collector also builds the independent JupyterLab wheel at the Python
    release version and records its checksum with the installers.
 4. Inspect the installed-application evidence, checksums and collected release
-   manifest. The controller excludes Tcl/Tk and its self-check exercises the
-   headless runtime. Verify the actual embedded binaries, not only unit mocks.
+   manifest. Run the controller self-check and verify the embedded binaries.
 5. Perform the user-facing install/first-opening/replacement trials for the
    platforms claimed in the notes. Preserve studies, data and user profiles.
 6. Publish only after explicit maintainer authorization. The validation workflow

@@ -5,7 +5,7 @@ request. The collections cover general spectroscopy, NMR, and IRIS. English
 is the default; users may request another conversation or document language.
 
 This directory is the single maintained editorial source in the Assistant
-repository. It is also packaged directly for the configurator and JupyterLab
+repository. It is also packaged directly for Desktop and JupyterLab
 panel, with no external catalogue to synchronize.
 
 ## Editing and generation

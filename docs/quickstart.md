@@ -5,12 +5,12 @@
 Install the Electron Desktop preview for your system: Linux `.deb`, `.rpm` or portable
 `.AppImage` when available, Windows
 NSIS installer or macOS `.dmg`. Open **SpectroChemPy Assistant** from your
-applications menu or launch the executable AppImage directly. Python, Node and Tcl/Tk are not required on the user's machine
-for the application itself. See [Desktop installers](desktop-installers.md) for
-formats, first-opening security alerts and qualification limits.
+applications menu or launch the executable AppImage directly. Desktop includes
+its own runtime. See [Desktop installers](desktop-installers.md) for formats,
+first-opening security alerts and qualification limits.
 
-The Python wheel provides the command-line tools and JupyterLab extension; it
-is not an Electron installer. If you also use the historical commands,
+The [JupyterLab extension](extension.md) is available separately. The Python
+package provides command-line tools for managing workspaces. The commands
 `spectrochempy-assistant` and `spectrochempy-setup` open the installed Desktop
 when called without arguments. Use `--help` for headless workspace operations.
 For a custom Desktop location, set `SCPY_ASSISTANT_DESKTOP` to its executable

@@ -55,6 +55,12 @@ the application as root or disable Ubuntu's protections globally to launch it.
 ## Available slice
 
 - Home shows the selected workspace, installed versions and recent studies.
+- For longer operations, a progress window appears after one second. During
+  installation it shows the current step. Choose **Minimize** to follow the
+  operation in a banner, then select the banner to reopen the window.
+  Minimizing keeps the operation running. Expand **Operation details** for
+  the log. On failure, review **Copy diagnostic** output for private paths
+  and other sensitive details before sharing it.
   **System**, **Light** and **Dark** apply to Home and Workspace settings.
   Workspace settings includes Software, External agents, Preferences, Recovery
   and Workspace. The existing Python services handle workspace changes.
@@ -82,8 +88,7 @@ the application as root or disable Ubuntu's protections globally to launch it.
 - Workspace creation has its own new/empty-folder picker, scientific source options
   and progress display. Software removal confirms the affected workspace and
   safely stops Lab first; study documents and data remain in workspace/.
-- Workspace maintenance uses the integrated settings panels. The former
-  separate configurator and its native-window handshake have been retired.
+- Use **Settings** on Home to manage your workspace.
 - New study defaults to the existing English scaffold. Study options also offer
   French notebook/notes, an external measurements folder, an optional data link
   and creation without opening JupyterLab immediately. Select a study to launch through
@@ -105,8 +110,7 @@ the application as root or disable Ubuntu's protections globally to launch it.
   runtime record remains ambiguous and keeps quitting blocked.
 
 The private Electron profile remembers the workspace, its previous port and
-study paths. Existing conversation files and recovery records from earlier
-versions remain in the workspace. Use the same profile when relaunching.
+study paths. Use the same profile when relaunching.
 Quit checkpoints before closing. A cancelled or failed checkpoint keeps the
 application open. Kernels start afresh after a server stop.
 
@@ -117,7 +121,7 @@ directory picker and study names are revalidated by the Python backend.
 ## Qualification still required
 
 This slice is not the completed acceptance in [the roadmap](roadmap.md).
-Independently qualify crash/power-loss recovery, dirty documents and historical drafts
+Independently qualify crash/power-loss recovery, unsaved notebook edits
 across multiple browser pages, actual package replacement/rollback,
 password-authenticated servers, missing environments and stale runtime records.
 The upstream Lab view expects the JupyterLab application to be exposed in the
@@ -128,14 +132,6 @@ compatibility review. A running ordinary browser server is not restarted: save
 and close it, then reopen the study in Desktop. Home displays the compatibility
 error directly.
 
-Before opening a study, Desktop checks a retained draft-recovery reference.
-Completed receipts contain no draft bodies and are retired from Desktop state.
-For a genuinely missing receipt (including references left by older versions),
-Continue/Cancel explains that the old draft cannot be recovered; cancelling
-preserves the reference, while continuing archives only that reference for
-diagnosis. Saved chats and notebooks are kept. Unreadable records remain blocked.
-The server retains empty completion metadata so repeated acknowledgements and
-reopening after an external Lab shutdown do not look like missing draft data.
 Desktop lists studies before loading package versions. It preloads JupyterLab
 Desktop modules after Home becomes interactive. The server and notebook open on
 request. The study list skips the scientific import used to prefill the data
@@ -153,12 +149,8 @@ Use disposable studies for development trials. Source inspection and mocked
 backend tests alone do not establish native notebook recovery, scientific workflow
 validation or compatibility on another OS.
 
-When an existing workspace used the former integrated chat profile, its next
-Assistant-managed server launch disables those chat extensions for that process.
-Installed packages, provider configuration, conversations and draft files stay
-in the workspace. Desktop keeps existing draft receipt references under
-`archivedRecoveries` in its workspace profile. Save your work and close a
-server from an earlier version before reopening the study in Desktop. To update
+Save your work and close the previous JupyterLab server before reopening
+the study in Desktop. To update
 a workspace that you usually open with its existing operating-system shortcut,
 open it once from the updated Desktop Home or with
 `spectrochempy-assistant --launch WORKSPACE`. This replaces the original generated
@@ -167,26 +159,16 @@ launcher with a backed-up migration, which the shortcut then uses.
 ## Local validation
 
 The initial Linux trial used Electron 42.5.0, private Python 3.13,
-SpectroChemPy 1.4.0, JupyterLab 4.6.7 and Jupyter AI 3.2.0 at 1120×820.
+SpectroChemPy 1.4.0 and JupyterLab 4.6.7 at 1120×820.
 It exercised the real home page, embedded notebook and Assistant extension,
 Home/resume with retained edits, cancellation, protocol-7 saving/detachment and
-guarded stop, and reconnection of the same view to a restarted server. No
-connector was installed or model request submitted. The automated Electron
+guarded stop, and reconnection of the same view to a restarted server.
+The automated Electron
 trial disables Chromium's sandbox. Default-sandbox startup was observed in an
 agent execution context, but subsequently failed in an ordinary Ubuntu terminal
 with the SUID helper error above. Sandboxed launch from the user's session is
 therefore not qualified. This does not qualify distribution security or other
 operating systems.
-
-A subsequent Linux trial used three complete application processes, two studies
-with distinct unsent drafts and an existing offline-seeded native chat message.
-It checked the original chat identities, both draft texts and unchanged message
-IDs/bodies, including a draft in a study left unopened through another quit.
-It also exercised the manager's guarded restart path with no package replacement.
-A historical native-window trial, before retirement of the Tk interface, opened
-the former configurator from Desktop,
-checked the selected workspace and software/preferences/recovery entry points,
-then checked version refresh on normal close. No provider message was submitted.
 
 Focused local checks:
 
@@ -206,20 +188,19 @@ this trial at a personal study or workspace.
 
 `desktop/restart-smoke.cjs` opens a disposable study called Desktop trial with
 a fresh profile. It edits and saves the notebook on Quit, resumes it on relaunch,
-and checks a guarded maintenance restart without package replacement. It checks
-that archived conversations and provider settings retain their original bytes.
+and checks a guarded maintenance restart without package replacement.
 It uses the same developer environment variables as the other trials.
 
 `desktop/recovery-smoke.cjs` uses a disposable Receipt trial study and fresh
-profile. It checks Cancel/Continue for a missing legacy receipt, preserves a
-notebook edit across Quit and relaunch, and reopens the study after JupyterLab
+profile. It checks recovery decisions, preserves a notebook edit across
+Quit and relaunch, and reopens the study after JupyterLab
 shuts down independently. Neither trial executes notebook cells.
 
 ## Integrated settings trial
 
-The local Linux settings trial opens all five panels and checks the layout at
+The local Linux settings trial opens the settings panels and checks the layout at
 1120×820 and 720×600. It runs the existing pinned-version check without registry
-access, cancels software/connector changes before mutation, saves and reloads a
+access, cancels software changes before mutation, saves and reloads a
 CSV preference through the private scientific Python, verifies Cancel writes
 nothing, and preserves visible edits after an external preference revision.
 Fixture configuration is restored after the trial. It does not sign in, send a

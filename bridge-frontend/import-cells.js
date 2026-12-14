@@ -2,6 +2,11 @@ import {linkCell,locateCell} from './workflow-cells.js';
 
 export const importLabels = ['Read data','Inspect dataset','Plot spectra','Save dataset'];
 
+// Keep reference-only guides available for existing studies and guide lookup.
+export function hasCellTemplates(guide) {
+  return guide.id === 'general-import' && guide.steps?.length === importLabels.length;
+}
+
 export function insertWorkflowCell(widget,study,block,key,anchor,plan) {
   const notebook = widget?.content;
   const model = widget?.context?.model;

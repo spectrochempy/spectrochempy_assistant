@@ -2,8 +2,9 @@
 import json
 import re
 from http.client import HTTPException
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
+from .https import https_context
 from .desktop_examples import downloaded_gallery_starter
 
 BASE = "https://www.spectrochempy.fr/latest/"
@@ -17,7 +18,7 @@ class _NoRedirect(HTTPRedirectHandler):
 def _read(path):
     request = Request(BASE + path, headers={"User-Agent": "SpectroChemPy-Assistant/0.1", "Accept": "application/json,*/*"})
     try:
-        with build_opener(_NoRedirect).open(request, timeout=10) as response:
+        with build_opener(_NoRedirect, HTTPSHandler(context=https_context())).open(request, timeout=10) as response:
             data = response.read(2097153)
         if len(data) <= 2097152:
             return json.loads(data)

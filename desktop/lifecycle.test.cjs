@@ -141,11 +141,13 @@ test('openStudy refreshes a failed view connection after server token replacemen
       else contents.emit('did-finish-load');
     }
   }
+  const events = [];
   let attempts = 0;
   const main = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   const source = main.slice(main.indexOf('async function openStudy('), main.indexOf('async function stopRoots('));
   const context = vm.createContext({
-    navigation: 0, bindNotebook, coordinateNotebookSaves, crypto: require('node:crypto'), URL, path, upstream: '/pinned', win: {},
+    navigation: 0, bindNotebook, coordinateNotebookSaves, crypto: require('node:crypto'), URL, path, upstream: '/pinned',
+    win: {isDestroyed:()=>false, webContents:{send:event=>events.push(event)}},
     rootRequired: () => '/fixture',
     backend: async () => ({ url: `http://127.0.0.1:9123/lab?token=token${++attempts}`, port: 9123, notebook: 'studies/example/example.ipynb' }),
     state: { ports: {}, lastStudies: {}, recentStudies: {}, recoveries: {}, chatDocuments: {} }, saveState() {}, sessions: new Map(), sessionConfigs: new Map(), failedLoads: new Set(),
@@ -156,6 +158,7 @@ test('openStudy refreshes a failed view connection after server token replacemen
   vm.runInContext(source, context);
   await assert.rejects(vm.runInContext('openStudy("example")', context), /failed to load/);
   assert.equal(await vm.runInContext('openStudy("example")', context), '');
+  assert.deepEqual(events, ['scpy:lab-starting']);
   assert.deepEqual(loadedTokens, ['token1', 'token2']);
   assert.equal(userAgent, 'Electron fixture SpectroChemPyAssistantDesktop/1');
   assert.equal(context.sessions.size, 1);

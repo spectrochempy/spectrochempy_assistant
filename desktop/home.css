@@ -53,6 +53,8 @@ h1 { margin: 0; font-size: clamp(20px, 2.5vw, 28px); }
 h2 { margin: 0; font-size: 17px; }
 h3 { margin: 0; font-size: 16px; }
 p { line-height: 1.5; overflow-wrap: anywhere; }
+#app-version { display: inline-block; vertical-align: middle; font-size: 13px; font-weight: 500; white-space: nowrap; background: #235d82; color: white; padding: 3px 7px; border-radius: 6px; }
+#app-version:empty { display: none; }
 .theme-label { display: flex; align-items: center; gap: 8px; margin: 0 0 0 auto; padding-left: 8px; border-radius: 6px; background: #235d82; }
 .theme-label select { background: #235d82; color: white; }
 main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 14px clamp(16px, 3vw, 36px) 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -165,3 +167,17 @@ body.resource-open > .brand, body.resource-open > main { display: none; }
 #gallery-results { height: 190px; }
 #gallery-detail { white-space: pre-line; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
 #gallery-picker form { display: flex; justify-content: flex-end; gap: 8px; }
+
+#progress-window { width: min(460px, calc(100% - 32px)); max-height: 85vh; overflow: auto; }
+#progress-window h2 { font-size: 18px; }
+#progress-meter { display: block; width: 100%; accent-color: var(--primary); }
+#progress-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+#progress-details { margin-top: 14px; }
+#progress-output { max-height: min(28vh, 200px); padding: 10px; background: var(--page); }
+#progress-window .actions { margin-top: 18px; }
+#progress-time { margin-right: auto; font-size: 13px; }
+#progress-banner {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 5;
+  max-width: 90%; width: max-content; color: white; background: #235d82;
+}
+html[data-busy="true"] :is(#progress-banner, #progress-window button, #progress-window summary) { cursor: pointer !important; }

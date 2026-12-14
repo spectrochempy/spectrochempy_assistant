@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="3ce948e0a367f2d7ea261f001057d7683a2a7b1a4ca6af1d9c14474e1d03746d">
+<meta name="scpy-help-source-sha256" content="c54d04642ad23434a996fcc97bb5b6fda883712277d5ab4b3d7c3a37c502525c">
 <title>What's new · SpectroChemPy Assistant</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -12,7 +12,7 @@ header img{width:36px;height:36px}header span{font-weight:600}h1{font-size:1.9re
 <ul>
 <li><strong>Delegate a scientific question from Codex.</strong> The optional MCP Gateway
 uses a locally approved study, provider, model and session budget.</li>
-<li><strong>Ask an AI model about one study.</strong> The optional <code>spectrochempy-agent chat</code>
+<li><strong>Ask about a study from the terminal.</strong> The optional <code>spectrochempy-agent chat</code>
 command offers read-only access through OpenAI Responses or Mistral after
 you approve the transfer and set session limits.</li>
 <li><strong>Diagnose a local MCP connection.</strong> The optional <code>spectrochempy-agent doctor</code>
@@ -26,7 +26,7 @@ Expect substantial changes. Do not use this beta for production work.</p>
 published SpectroChemPy release candidate. Existing workspaces and copies
 of their configuration keep their channel choices.</p>
 </li>
-<li><p><strong>Search the gallery</strong> by method or dataset from Desktop Home or Study tools.
+<li><p><strong>Search the gallery</strong> from Desktop Home or <strong>+ New study… → Start from → Gallery example</strong> in the study panel.
 Import a notebook into its own study and review the proposed workflow.</p>
 </li>
 <li><p><strong>Compare notebook runs across methods.</strong> Inspect available model settings,
@@ -46,23 +46,18 @@ Desktop grants editing and execution separately. Agents can inspect outputs,
 figures and live scientific objects.</p>
 </li>
 <li><p><strong>Work with studies and guides directly in JupyterLab.</strong> The panel keeps the
-notebook, notes, data, selected source and guide steps together. Desktop and
-the panel retire integrated chat and its provider settings. Set up optional
-MCP clients in Desktop under <strong>Settings → External agents</strong>.</p>
-</li>
-<li><p><strong>Keep earlier workspace history.</strong> Upgrades preserve existing notebooks,
-data, conversation files, unsent draft records and provider settings.</p>
+notebook, notes, data, selected source and guide steps together. Set up
+optional MCP clients in Desktop under <strong>Settings → External agents</strong>.</p>
 </li>
 </ul>
 <h2>0.1.0-beta.2</h2>
 <ul>
-<li><strong>Connect from your own agent.</strong> Configure the local MCP connection once in
-Assistant Settings under <strong>AI connectors</strong>. Copy settings for Codex, Claude
-Code, OpenCode, Mistral Vibe or another local MCP client. Ask your agent to
-start Assistant if needed and open a study by name.</li>
+<li><strong>Connect from your own agent.</strong> Copy the local MCP settings into Codex,
+Claude Code, OpenCode, Mistral Vibe or another local MCP client. Ask your
+agent to start Assistant if needed and open a study by name.</li>
 <li><strong>Read the open notebook.</strong> Your agent can read saved study guidance and
 source selection, plus live notebook cells and text outputs, including
-unsaved edits. Each conversation can work with its chosen study while you
+unsaved edits. Each agent can work with its chosen study while you
 switch tabs. Reading leaves the notebook and kernel untouched.</li>
 <li><strong>Return to Assistant Home.</strong> The Home button works while JupyterLab is
 opening a study. Open notebooks and unsaved edits stay available. In Settings,
@@ -73,8 +68,7 @@ opening a study. Open notebooks and unsaved edits stay available. In Settings,
 <ul>
 <li><strong>Organize studies:</strong> keep a Jupyter notebook, study notes and results together.</li>
 <li><strong>Use existing data:</strong> reference measurement folders without copying the files.</li>
-<li><strong>Work in JupyterLab:</strong> navigate studies, data and guides while keeping room for the notebook and its study chat.</li>
-<li><strong>Choose optional AI:</strong> configure Jupyternaut or external connectors such as Codex, Claude Code, Mistral Vibe and OpenCode.</li>
+<li><strong>Work in JupyterLab.</strong> Navigate studies, data and guides alongside the notebook.</li>
 <li><strong>Adapt guides:</strong> select guidance as context for the agent and keep study-specific adaptations.</li>
 <li><strong>Manage software:</strong> configure scientific packages and review application and workspace updates separately, with installation on request.</li>
 <li><strong>Find help:</strong> read the included application guide and access scientific documentation and learning resources.</li>

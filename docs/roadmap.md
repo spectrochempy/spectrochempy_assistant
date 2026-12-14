@@ -17,23 +17,17 @@ x64, Windows x64, macOS Apple Silicon and macOS Intel. The release page records
 publication status, exact assets, source revision and platform checks. The
 extension and scientific guides remain experimental.
 
-The beta 1 preview embedded JupyterLab and provided studies, native study chats,
-workspace/software settings, optional AI connectors, scientific plugins,
-preferences and software restore points. The existing Assistant extension
-provides data access and editable workflow guides. Opening a study does not
-execute its notebook or send an AI message.
-
-That preview brought together:
+Desktop brings workspace management and JupyterLab together. Opening a study
+leaves its code unexecuted. The preview included these features.
 
 - Redesigned Desktop Home and integrated workspace settings, with System,
-  Light and Dark themes, recent studies and software/connector management.
+  Light and Dark themes, recent studies and scientific software management.
 - A synthetic FTIR preview and an editable example study, plus navigation to
   documentation, the gallery and project resources inside Desktop.
 - Import of published gallery notebooks into a new study. Outputs are cleared;
   required external data and scientific plugins must be supplied separately.
 - A compact study panel in JupyterLab: current study, data, collapsible guides
   and notebook; Home returns directly to Desktop welcome.
-  Jupyternaut is configurable independently of external agent connectors.
 - A compact JupyterLab sidebar enabled by default in Desktop, with native
   open-tab and running-session sections in the file browser. The full layout
   remains available through View → Compact Assistant sidebar.
@@ -62,9 +56,9 @@ covers all four native installer targets; a local Linux trial is not
 cross-platform installation evidence. Continue work on guide qualification and
 agent supervision independently of the beta interface label.
 
-Continue qualifying installation, provider connection, study switching,
+Continue qualifying installation, external agent connections, study switching,
 saving, restart and software recovery on the supported platforms. Preserve
-notebooks, notes, original data, chat history and unsent drafts. Keep the
+notebooks, notes, original data and unsaved work. Keep the
 explicit Save and continue / I have saved - continue / Cancel choices;
 returning Home must not stop a working server implicitly.
 
