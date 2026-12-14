@@ -403,6 +403,7 @@ export function analyzedPaths(cells,{fits=[],operations=[]}={}) {
       const op=nodes.get(index);
       if (linked.has(index) || !op || (!op.plots && !op.calls.length)) continue;
       const step=link(op);
+      if (!step.text) continue;
       if (op.plots && derived.has(index) && path.fits===1) {
         const inspect=path.steps.find(s=>s.text.startsWith('Inspect fit 1'));
         if (inspect) {

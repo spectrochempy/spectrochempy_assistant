@@ -136,3 +136,14 @@ test('a new fit on a different input cannot claim a previous indirect plot',()=>
   const paths=analyzedPaths(cells,{fits,operations});
   assert.deepEqual(paths.map(p=>p.steps.some(s=>s.ids.includes('c5'))),[true,false]);
 });
+
+test('formatting a fit plot in another cell never adds an empty step',()=>{
+  const cells=notebook('X=data','m=scp.PCA()\nm.fit(X)','ax=m.plot_scores()','ax.set_title("scores")');
+  const [path]=analyzedPaths(cells,{
+    fits:[{index:1,constructor:1,method:'PCA',inputs:[['X',0]],inspect:[2]}],
+    operations:[op(1,[0],['PCA','fit']),op(2,[1],['plot_scores'],{plots:1,output:'ax'}),
+      op(3,[2],['set_title'])]
+  });
+  assert.ok(path.steps.some(s=>s.ids.includes('c2')));
+  assert.ok(path.steps.every(s=>s.text.trim() && !s.ids.includes('c3')));
+});
