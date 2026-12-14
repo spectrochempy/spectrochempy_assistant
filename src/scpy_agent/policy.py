@@ -50,7 +50,6 @@ _LITERAL_PATH = re.compile(
     r"|(?:workspace|studies|data|datasets|notebooks|results)[/\\][\w ./\\()-]+"
     r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
 )
-_RELATIVE_FOLDER = re.compile(r"(?:[\w .()-]+[/\\])+[\w .()-]+[/\\]?")
 _SHELL_CELL = re.compile(r"\A[ \t\n]*%%(?:bash|sh|zsh|fish|cmd|powershell|script)\b", re.IGNORECASE)
 _MARKDOWN_CODE = re.compile(
     r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
@@ -102,12 +101,12 @@ def redact_credentials(value):
     return _SECRET.sub("[redacted]", _AUTH_HEADER.sub("[redacted]", value))
 
 
-def redact_quoted_path(match, *, code=False):
+def redact_quoted_path(match):
     fragment = match[0]
     quote = match.group("quote")
     if quote:
         value = fragment[len(quote):-len(quote)]
-        if _LITERAL_PATH.fullmatch(value) or (code and _RELATIVE_FOLDER.fullmatch(value)):
+        if _LITERAL_PATH.fullmatch(value):
             return f"{quote}[path]{quote}"
         return fragment
     quoted = _QUOTED_FRAGMENT.sub(redact_quoted_path, fragment)
@@ -116,7 +115,7 @@ def redact_quoted_path(match, *, code=False):
 
 def redact_paths(text, *, code=False):
     if code and not _SHELL_CELL.match(text):
-        return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
+        return _CODE_FRAGMENT.sub(redact_quoted_path, text)
     return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
 
 

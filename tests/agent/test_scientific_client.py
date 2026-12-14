@@ -358,6 +358,7 @@ def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evide
 def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_paths():
     response_text = ('Compare `scaled = sample/2.0` with the full normalization.\n\n'
                      '```python\nscaled = sample/reference/integration_time\n'
+                     'concentration.units = "mol/L"\nrate.units = "mg/mL"\n'
                      'source = scp.read("data/confidential sample.spc")\n```')
 
     def respond(_request):
@@ -399,7 +400,8 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
             '\nos.environ["MISTRAL_API_KEY"] = "DEMO_OTHER_MISTRAL_KEY_1234"\n'
             'mistral_api_key: str = "DEMO_OTHER_TYPED_KEY_1234"\n'
             'selected = scp.read("Patient A 003.spc")\n'
-            'url = "postgresql://analyst:DEMO_CONFIDENTIAL@lab.example:5432/db"'
+            'url = "postgresql://analyst:DEMO_CONFIDENTIAL@lab.example:5432/db"\n'
+            'concentration.units = "mol/L"\nrate.units = "mg/mL"'
         )
         policy = StudyPolicy(server, STUDY, live=True)
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
@@ -420,6 +422,7 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     assert "confidential sample.spc" not in text
     assert "Batch 37" not in text and "Private Study" not in text
     assert "scaled = sample/reference/integration_time" in text
+    assert 'concentration.units = "mol/L"\nrate.units = "mg/mL"' in text
     assert 'spectrum = scp.read("[path]")' in text
 
 
