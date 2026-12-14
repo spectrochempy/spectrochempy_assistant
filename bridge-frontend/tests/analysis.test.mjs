@@ -19,7 +19,23 @@ test('different fits in a shared cell and additional targets stay visible',()=>{
   const fits=[{simple:false,index:3,constructor:2,method:'New',inputs:[['X',0]],inspect:[]},
     {simple:true,index:3,constructor:2,method:'New',inputs:[['Y',1],['X',0]],inspect:[4]}];
   const result=withAnalysis(notebookWorkflows(cells),cells,fits);
-  assert.equal(result.length,2);
-  assert.match(result[1].steps.at(-1).text,/on X/);
-  assert.deepEqual(result[0].steps.map(s=>s.ids),[['1'],['0'],['2','3'],['4']]);
+  assert.equal(result.length,1);
+  assert.match(result[0].steps[1].text,/on X/);
+  assert.match(result[0].steps[3].text,/on Y, X/);
+  assert.deepEqual(result[0].steps.map(s=>s.ids),[['0'],['2','3'],['1'],['2','3'],['4']]);
+});
+
+test('a later sliced fit owns its plot',()=>{
+  const cells=['X = scp.read("a")','m = scp.PCA()','m.fit(X)','m.fit(X[:5])','m.plot_score()']
+    .map((source,id)=>({type:'code',source,id:String(id)}));
+  const result=withAnalysis(notebookWorkflows(cells),cells,[2,3].map(index=>({
+    index,constructor:1,method:'PCA',inputs:[['X',0]],inspect:index===3?[4]:[]})));
+  assert.deepEqual(result.flatMap(r=>r.steps.filter(s=>s.ids.includes('4')).map(s=>s.text)),['Inspect fit 2']);
+});
+
+test('both chained methods in the same cell are reviewed together',()=>{
+  const [path]=withAnalysis([], [{id:'a'},{id:'b'}],['SIMPLISMA','MCRALS'].map(method=>({
+    index:1,constructor:1,method,inputs:[['X',0]],inspect:[]})));
+  assert.equal(path.fits,2);
+  assert.deepEqual(path.steps.map(s=>s.text),['Input X · last assignment','Fit 1 · SIMPLISMA on X','Fit 2 · MCRALS on X']);
 });
