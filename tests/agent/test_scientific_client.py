@@ -45,6 +45,7 @@ class ScientificMCP:
     revision = "revision-a"
     notes_revision = "sha256-test"
     source_path = "/Users/private/spectra.csv"
+    extra_cell_source = ""
     shared = True
 
     def __init__(self):
@@ -103,7 +104,8 @@ class ScientificMCP:
                             'scaled = sample/reference/integration_time\n'
                             'spectrum = scp.read("data/confidential sample.spc")\n'
                             'run = "data/Batch 37"\nstudy = "studies/Private Study"\n'
-                            'password = """DEMO_PRIVATE_OTHER_SERVICE_VALUE"""', "next_text_offset": None}
+                            'password = """DEMO_PRIVATE_OTHER_SERVICE_VALUE"""' + self.extra_cell_source,
+                    "next_text_offset": None}
         raise AssertionError(f"unexpected MCP call: {name}")
 
 
@@ -372,7 +374,14 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
         return httpx2.Response(200, json=response)
 
     async def scenario():
-        policy = StudyPolicy(ScientificMCP(), STUDY, live=True)
+        server = ScientificMCP()
+        server.source_path = "/Users/synthetic/measurements/Patient A 003.spc"
+        server.extra_cell_source = (
+            '\nos.environ["MISTRAL_API_KEY"] = "DEMO_OTHER_MISTRAL_KEY_1234"\n'
+            'mistral_api_key: str = "DEMO_OTHER_TYPED_KEY_1234"\n'
+            'selected = scp.read("Patient A 003.spc")'
+        )
+        policy = StudyPolicy(server, STUDY, live=True)
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
             await backend.run("Review normalization in cell 0.", policy, Usage(), Budget())
 
@@ -381,6 +390,9 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     text = json.loads(output)["text"]
     assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
+    assert "DEMO_OTHER_MISTRAL_KEY_1234" not in text
+    assert "DEMO_OTHER_TYPED_KEY_1234" not in text
+    assert "Patient A 003.spc" not in text
     assert "confidential sample.spc" not in text
     assert "Batch 37" not in text and "Private Study" not in text
     assert "scaled = sample/reference/integration_time" in text

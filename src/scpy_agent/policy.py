@@ -13,12 +13,19 @@ SOURCE_BYTES = 128 * 1024
 SOURCE_PAGES = 24
 EXCERPT_BYTES = 5500
 MAX_OFFSET = 1_000_000_000
-_CREDENTIAL_KEY = r"""(?:\*{1,2}|__|["'\x60])?[\w-]*(?:api[_-]?key|token|password|secret|authorization)(?:\*{1,2}|__|["'\x60])?"""
-_SECRET = re.compile(rf"(?i)(?<![\w-])(?:sk-[a-z0-9_-]{{8,}}|(?:bearer\s+|{_CREDENTIAL_KEY}"
-                     r"""\s*[:=]\s*['"]?)[^\s'"\x60,;]+)""")
+_CREDENTIAL_KEY = (
+    r"""(?:\*{1,2}|__|["'\x60])?[\w-]*(?:api[_-]?key|(?:access|private)[_-]?key|token|password|passwd|passphrase"""
+    r"""|secret|authorization)(?:\*{1,2}|__|["'\x60])?"""
+)
+_CREDENTIAL_ASSIGNMENT = (
+    rf"(?<![\w-]){_CREDENTIAL_KEY}(?:[ \t]*\])?"
+    r"(?:[ \t]*:[ \t]*[A-Za-z_][^=\r\n;]*=|[ \t]*[:=])[ \t]*"
+)
+_SECRET = re.compile(rf"(?i)(?:\bsk-[a-z0-9_-]{{8,}}|(?:\bbearer\s+|{_CREDENTIAL_ASSIGNMENT}"
+                     r"""['"]?)[^\s'"\x60,;]+)""")
 _QUOTED = r"""(?P<quote>\"\"\"|'''|"|'|\x60)(?:\\[\s\S]|(?!(?P=quote))[^\\])*(?P=quote)"""
 _QUOTED_CREDENTIAL = re.compile(
-    rf"(?i)(?<![\w-]){_CREDENTIAL_KEY}\s*[:=]\s*"
+    rf"(?i){_CREDENTIAL_ASSIGNMENT}\s*"
     r"""(?:[rubf]{1,3})?(?:(?P<block>\"\"\"|''')(?:\\[\s\S]|(?!(?P=block))[^\\]|\\(?=\Z))*(?:(?P=block)|\Z)"""
     r"|" + _QUOTED + ")"
 )
@@ -138,6 +145,12 @@ class StudyPolicy:
             private = printable_text(private)
             if private:
                 text = text.replace(private, replacement)
+        source_name = printable_text(self.source_path).replace("\\", "/").rsplit("/", 1)[-1]
+        if source_name and source_name not in (".", ".."):
+            for quote in ("'", '"', "`"):
+                text = text.replace(f"{quote}{source_name}{quote}", f"{quote}[path]{quote}")
+            if "." in source_name:
+                text = re.sub(rf"(?<![\w.-]){re.escape(source_name)}(?![\w-]|\.[\w-])", "[path]", text)
         if code:
             return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
         return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
