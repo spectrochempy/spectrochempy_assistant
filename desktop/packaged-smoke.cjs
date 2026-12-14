@@ -41,6 +41,15 @@ let application;
     menuName: Menu.getApplicationMenu().items[0].label,
   }));
   assert.equal(details.packaged,true);
+  await page.getByRole('button',{name:'About & licenses',exact:true}).waitFor();
+  const credits = path.join(details.app,'licenses');
+  for (const file of ['LICENSE','THIRD_PARTY_NOTICES.md','JupyterLab-Desktop.txt','Electron.txt',
+    'LICENSES.chromium.html','Python.txt','third-party-licenses.json']) {
+    assert.ok(fs.statSync(path.join(credits,file)).size > 0, file);
+  }
+  for (const name of ['uv','pyinstaller','packaging','certifi','mcp']) {
+    assert.ok(fs.readdirSync(credits).some(entry => entry.startsWith(name+'-')), name);
+  }
   assert.equal(details.arch,process.arch);
   const linuxPackage = process.platform === 'linux'
     ? JSON.parse(fs.readFileSync(path.join(details.app,'package.json'),'utf8')).linuxPackage : undefined;

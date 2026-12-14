@@ -1,3 +1,4 @@
+const { showAbout } = require('./about.cjs');
 const { activeContext } = require('./active-context.cjs');
 const { app, BrowserWindow, dialog, ipcMain, Menu, clipboard, nativeTheme, screen, shell } = require('electron');
 const { windowGeometry } = require('./window-geometry.cjs');
@@ -741,7 +742,9 @@ app.whenReady().then(async () => {
   register('scpy:examples', () => backend('examples', '.'));
   register('scpy:update-status', check => updates.execute(busy ? 'snapshot' : check === true ? 'check' : check === 'latest' ? 'latest' : 'snapshot',{},state.root || ''),true);
   register('scpy:updates', (action,values) => updates.execute(action,values,state.root || ''));
+  const about = () => showAbout(win, {app, dialog, shell});
   register('scpy:resource', key => {
+    if (key === 'about') return about();
     if (!Object.hasOwn(resources, key)) throw new Error('Unknown resource.');
     showResource(resources[key]);
   });
@@ -975,6 +978,7 @@ app.whenReady().then(async () => {
       { type: 'separator' }, { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => win.close() }
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
     { role: 'help', submenu: [
+      { label: 'About SpectroChemPy Assistant', click: () => invoke(about) },
       { label: 'SpectroChemPy Assistant user guide', click: () => invoke(() => showResource(resources.assistant)) },
       { label: "What's new", click: () => invoke(() => showResource(resources.whatsnew)) },
       { label: 'SpectroChemPy documentation', click: () => invoke(() => showResource(resources.documentation)) },

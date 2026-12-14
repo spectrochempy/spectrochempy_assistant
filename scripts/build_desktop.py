@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from desktop import REVISION
+from desktop_licenses import collect_licenses
 from macos_signing import verify_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +78,7 @@ def build(upstream, work, output, directory=False, *, appimage=False, rpm=False)
     home.write_text(home.read_text(encoding="utf-8").replace(
         "../src/scpy_installer/assets/scpy.png", "icon.png"
     ), encoding="utf-8")
+    collect_licenses(ROOT, upstream, stage / "licenses")
     upstream_stage = stage / "upstream"
     upstream_stage.mkdir()
     shutil.copytree(upstream / "build", upstream_stage / "build")

@@ -1,25 +1,13 @@
-SpectroChemPy Workspace — prototype local facultatif
+SpectroChemPy Assistant
+Copyright SpectroChemPy contributors. Licensed under CeCILL-B.
 
-Sources du prototype : licence CeCILL-B du dépôt SpectroChemPy (LICENSE).
-Le binaire est construit avec PyInstaller et contient Python et uv.
+The Desktop app uses LabView from JupyterLab Desktop under BSD-3-Clause.
+Copyright (c) 2015-2024 Project Jupyter Contributors. All rights reserved.
 
-Python : https://docs.python.org/3/license.html
-uv : https://github.com/astral-sh/uv (MIT ou Apache-2.0)
-PyInstaller : https://pyinstaller.org/en/stable/license.html
+In Desktop, choose Help > About SpectroChemPy Assistant > Show licenses.
+The local credits folder includes the license texts for the Assistant,
+JupyterLab Desktop, Electron, Chromium components, Python, uv and PyInstaller.
+The JupyterLab extension includes static/third-party-licenses.json.
 
-Les logiciels téléchargés conservent leurs propres licences, présentes dans
-leurs distributions installées. L’installateur ne fournit pas de compte IA.
-
-Connecteurs optionnels téléchargés :
-Node.js : https://nodejs.org/en/about/previous-releases
-Codex : https://github.com/openai/codex
-Codex ACP : https://github.com/agentclientprotocol/codex-acp
-Claude Code : https://code.claude.com/docs/en/overview
-Claude ACP : https://github.com/agentclientprotocol/claude-agent-acp
-Mistral Vibe : https://github.com/mistralai/mistral-vibe
-OpenCode : https://github.com/anomalyco/opencode
-
-Git portable optionnel : https://github.com/desktop/dugite-native
-Git : https://github.com/git/git/blob/v2.56.1/COPYING (GPL-2.0)
-Les archives Git sont téléchargées à la demande depuis les distributions
-GitHub Desktop ; elles ne sont pas incluses dans cet exécutable.
+Workspace software and optional external agents retain their own licenses.
+https://github.com/spectrochempy/spectrochempy_assistant/blob/main/THIRD_PARTY_NOTICES.md
