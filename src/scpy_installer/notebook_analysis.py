@@ -78,7 +78,8 @@ def analyze(cells):
                     args = [*call.args, *(k.value for k in call.keywords)]
                     inputs = {n: origins.get(n) for arg in args for n in _names(arg)}
                     variable = owner or (name if call.func.attr == "fit" else None)
-                    fit = dict(method=model[0][:80], constructor=model[1], index=index,
+                    fit = dict(simple=bool(call.args and isinstance(call.args[0], ast.Name)),
+                               method=model[0][:80], constructor=model[1], index=index,
                                inputs=list(inputs.items())[:12], inspect=[], variable=variable,
                                result_only=bool(result and not owner))
                 elif owner in latest and call.func.attr.startswith(("plot", "transform", "predict")):
