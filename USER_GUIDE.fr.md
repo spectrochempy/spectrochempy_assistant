@@ -50,6 +50,12 @@ Pour explorer la RMN, choisis **+ New study… → Gallery example** et cherche
 TopSpin 1D FID**. Installe `spectrochempy-nmr` dans le workspace avant de
 lancer cet exemple.
 
+**Detected workflow** peut relier la lecture, les traitements RMN et les
+graphiques même sans appel à `fit()`. Plusieurs opérations d’une cellule
+peuvent partager une étape. **Visualization** indique que seuls les tracés de
+ce groupe ont été reconnus. Vérifie les liens dans **Review details…**, en
+particulier pour les boucles et les variables réutilisées.
+
 Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
 Pour cet exercice, garde les mêmes spectres et le même masque. Seule la
 façon de choisir le nombre de composantes va changer.

@@ -83,3 +83,56 @@ test('model capture uses a silent expression with name data only',async()=>{
   assert.equal(await modelSummary(kernel,[{variable:'foo'},{variable:'bar()'}]),'summary');
   assert.equal(await modelSummary(kernel,[{variable:'bar()'}]),'');
 });
+
+import {analyzedPaths,workflowPreview,alreadyLinked,workflowLinks} from '../notebook-workflow.js';
+import {currentFits} from '../pca-branch.js';
+
+const notebook=(...sources)=>sources.map((source,i)=>({type:'code',id:'c'+i,source}));
+const op=(index,parents,calls,extra={})=>({index,parents,calls,plots:0,...extra});
+
+test('processing without fit keeps the NMR chain together and separate from another reader',()=>{
+  const cells=notebook('x=scp.nmr.read("fid")','z=x.sp()','z.plot()','y=scp.read("ir")','y.plot()');
+  const analysis={operations:[
+    op(0,[],['read'],{reader:'x',output:'x',nmr:true}),op(1,[0],['sp'],{output:'z'}),
+    op(2,[1],['plot'],{plots:1}),op(3,[],['read'],{reader:'y',output:'y'}),op(4,[3],['plot'],{plots:1})
+  ]};
+  const paths=analyzedPaths(cells,analysis);
+  assert.equal(paths.length,2);
+  assert.deepEqual(workflowPreview(paths[0]),{title:'NMR processing',labels:['Read x','sp → z','Plot']});
+  assert.deepEqual(paths[1].steps.map(s=>s.ids),[['c3'],['c4']]);
+  assert.ok(alreadyLinked(paths[0],[{id:'custom',cell_links:workflowLinks(paths[0])}]));
+  cells[1].id=cells[0].id;
+  assert.deepEqual(analyzedPaths(cells,analysis),[]);
+});
+
+test('a joint plot and the fit method plot belong to the MCRALS display',()=>{
+  const cells=notebook('X=data[0]\nguess=data[1]','m=scp.MCRALS()\nm.fit(X,guess)\nm.result',
+    'scp.multiplot([m.C.T,m.St])','m.plot_merit()');
+  const [path]=analyzedPaths(cells,{
+    fits:[{index:1,constructor:1,method:'MCRALS',inputs:[['X',0],['guess',0]],inspect:[1,3]}],
+    operations:[op(1,[0],['MCRALS','fit']),op(2,[1],['multiplot'],{plots:1}),op(3,[1],['plot_merit'],{plots:1})]
+  });
+  assert.deepEqual(workflowPreview(path).labels,['Input X, guess','Fit MCRALS','Inspect results · 2 plots']);
+  assert.deepEqual(path.steps.at(-1).ids,['c1','c2','c3']);
+});
+
+test('sliced PLS updates numeric parameters only on the linked model, keeping a manual label',()=>{
+  const cells=notebook('X=data[0]\ny=data[1]','m=scp.PLSRegression(n_components=4)','m.fit(X[:57],y[:57])');
+  const paths=analyzedPaths(cells,{fits:[{index:2,constructor:1,simple:false,method:'PLSRegression',
+    inputs:[['X',0],['y',0]],inspect:[],options:'n_components=4'}]});
+  const block={steps:[{text:'Fit 1 · PLSRegression on X, y · n_components=5',enabled:true}],
+    cell_links:{'step-0':['c1','c2']}};
+  assert.equal(currentFits({paths},block).get('step-0').text,'Fit 1 · PLSRegression on X, y · n_components=4');
+  block.steps[0].text='Fit 1 · PLSRegression on X, y · calibration';
+  assert.equal(currentFits({paths},block).size,0);
+});
+
+test('a new fit on a different input cannot claim a previous indirect plot',()=>{
+  const cells=notebook('X=scp.read("ir")','m=scp.New()\nm.fit(X)','p=m.result.scores',
+    'Y=scp.read("other")','n=scp.New()\nn.fit(Y)','p.T.plot()');
+  const fits=[1,4].map((index,n)=>({index,constructor:index,method:'New',inputs:[[n?'Y':'X',index-1]],inspect:[]}));
+  const operations=[op(0,[],['read']),op(1,[0],['fit']),op(2,[1],[],{output:'p'}),
+    op(3,[],['read']),op(4,[3],['fit']),op(5,[2],['plot'],{plots:1})];
+  const paths=analyzedPaths(cells,{fits,operations});
+  assert.deepEqual(paths.map(p=>p.steps.some(s=>s.ids.includes('c5'))),[true,false]);
+});

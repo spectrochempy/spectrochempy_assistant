@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="54fba3d839c7d2132b388ab9a219315127865703eab154b4306e912d06432608">
+<meta name="scpy-help-source-sha256" content="e2a7464504844a6aa9248c72e32fda39670cf678efaa04e22cb7d9c83ecaaed6">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -96,10 +96,15 @@ indexes independently. If one site is unavailable, the other can still appear.
 Select an example, check the study title and create the study. The Assistant
 downloads only the selected notebook, using its example page for NMR.
 Review code before running. Some examples require additional data or plugins.</p>
-<p><strong>Detected workflow</strong> can recognize Python calls to SpectroChemPy estimators,
-including slices, multiple inputs and chained fits. Check the proposed links.
-Dynamic code, aliases and control flow can leave gaps. Link cells manually
-when needed. Analysis uses the study server and does not run code.</p>
+<p><strong>Detected workflow</strong> follows references between cells before execution.
+It can link a Bruker read, apodization, processing and plotting without a
+model fit. Several calls in one cell can share a step. For a fit, check the
+inputs, explicit numeric settings and plots under <strong>Review details…</strong>.
+A pipeline can show the stages declared in its constructor.</p>
+<p><strong>Visualization</strong> alone means only plotting was recognized in that group.
+Loops, dynamic code and variable reuse can leave missing or incorrect links.
+Check the code before adding a workflow. These suggestions do not verify
+what ran or establish scientific provenance.</p>
 <p>For a comparison, use <strong>Run from here…</strong> or <strong>Clean run…</strong> twice, changing
 a model setting between runs. Open <strong>Compare notebook runs…</strong>. Where available,
 <strong>Model at cell completion</strong> shows selected public settings, result parameters,

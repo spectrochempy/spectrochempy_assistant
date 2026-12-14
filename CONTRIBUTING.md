@@ -73,3 +73,17 @@ For interface work, use the repository's
 [assistant-interface-design skill](.agents/skills/assistant-interface-design/SKILL.md).
 It covers common behavior, Desktop/JupyterLab adapters and the planned
 VS Code path; update its guidance when trial feedback changes a product decision.
+
+### Check workflow detection against local gallery notebooks
+
+With Node 24 and Python on PATH, run the following command on saved notebooks.
+
+```sh
+node scripts/check_gallery_workflows.mjs examples/*.ipynb
+```
+
+This offline check reads code without running it. It reports notebooks with a
+fit, processing steps, plots alone or no proposed path. For saved PNG outputs,
+it also reports unlinked cells by one-based position including Markdown.
+An empty output list gives no evidence about figure coverage. Inspect the
+actual links and run representative notebooks separately to check results.

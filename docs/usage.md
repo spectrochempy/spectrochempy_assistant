@@ -106,10 +106,16 @@ Select an example, check the study title and create the study. The Assistant
 downloads only the selected notebook, using its example page for NMR.
 Review code before running. Some examples require additional data or plugins.
 
-**Detected workflow** can recognize Python calls to SpectroChemPy estimators,
-including slices, multiple inputs and chained fits. Check the proposed links.
-Dynamic code, aliases and control flow can leave gaps. Link cells manually
-when needed. Analysis uses the study server and does not run code.
+**Detected workflow** follows references between cells before execution.
+It can link a Bruker read, apodization, processing and plotting without a
+model fit. Several calls in one cell can share a step. For a fit, check the
+inputs, explicit numeric settings and plots under **Review details…**.
+A pipeline can show the stages declared in its constructor.
+
+**Visualization** alone means only plotting was recognized in that group.
+Loops, dynamic code and variable reuse can leave missing or incorrect links.
+Check the code before adding a workflow. These suggestions do not verify
+what ran or establish scientific provenance.
 
 For a comparison, use **Run from here…** or **Clean run…** twice, changing
 a model setting between runs. Open **Compare notebook runs…**. Where available,
