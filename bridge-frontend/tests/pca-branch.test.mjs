@@ -118,3 +118,13 @@ test('later branches retain their own outputs during an earlier archive request'
   assert.equal(snapshots[1][1][1].id,'c3');
   assert.equal(snapshots[1][1][1].outputs[0].text,'original');
 });
+
+test('an extra bookmark keeps PCA history without enabling automatic relabelling',async()=>{
+  const {pcaHistoryFits,currentFits}=await import('../pca-branch.js');
+  const {block,cells,models}=example();
+  block.steps[0].text='Fit 1 · PCA on X · n_components=3';
+  block.cell_links['step-0'].push('c3');
+  const scan=executionEvidence(cells,models);
+  assert.equal(currentFits(scan,block).size,0);
+  assert.deepEqual(pcaHistoryFits(scan,block).get('step-0').ids,['c1']);
+});

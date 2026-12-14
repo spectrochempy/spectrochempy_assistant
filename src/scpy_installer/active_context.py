@@ -229,6 +229,8 @@ class ActiveContextService:
                 ):
                     raise ValueError("Invalid treatment step")
                 clean.append({"enabled": step["enabled"], "text": step["text"].strip()})
+                if identifier == "custom" and step.get("generated_fit") is True:
+                    clean[-1]["generated_fit"] = True
             progress = entry.get("progress", {})
             valid_keys = {f"step-{i}" for i in range(len(clean))}
             valid_keys.update(key for key, info in GUIDE_TARGETS.items() if info["guide"] == identifier)

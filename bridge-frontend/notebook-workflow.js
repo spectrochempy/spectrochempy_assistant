@@ -129,7 +129,7 @@ export function notebookWorkflows(cells) {
 export function workflowPreview(path) {
   const methods=new Set();
   const labels=path.steps.map(({text})=>{
-    const fit=/^Fit (\d+) · (\w+)(?: on [^·]+?)?(?: · (.+))?$/.exec(text);
+    const fit=/^Fit (\d+) · ([\w.]+)(?: on [^·]+?)?(?: · (.+))?$/.exec(text);
     if (fit) {
       const [,number,method,options]=fit;
       methods.add(method);
@@ -137,10 +137,11 @@ export function workflowPreview(path) {
       const detail=count ? count+(count==='1'?' component':' components') : options;
       return (path.fits>1?'Fit '+number+' · ':'Fit ')+method+(detail?' · '+detail:'');
     }
-    if (/^(Read|Plot|Input) /.test(text)) return text.split(' · ')[0];
+    if (/^Input /.test(text)) return text.split(' · ')[0];
+    if (/^(Read|Plot) \w+ · (?:scp\.|plot\w*\()/.test(text)) return text.split(' · ')[0];
     return path.fits===1 ? text.replace(/^Inspect fit 1\b/,'Inspect results') : text;
   });
-  const title=methods.size ? [...methods].join(' + ')+' analysis' : 'Notebook analysis';
+  const title=path.title || (methods.size ? [...methods].join(' + ')+' analysis' : 'Notebook analysis');
   return {title:title.length<=80?title:'Notebook analysis',labels};
 }
 
@@ -301,10 +302,24 @@ function mergeFits(paths,cells,fits,grouped) {
       const indices=[...new Set(links)].sort((a,b)=>a-b);
       return {text,indices,ids:indices.map(i=>cells[i].id)};
     };
-    const steps=inputs.filter(([,i])=>i!=null).map(([name,i])=>step('Input '+name.slice(0,80)+' · last assignment',[i]));
+    const settings=[fit.options,fit.stages?.join(' → ')].filter(Boolean).join(' · ');
+    const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
+    const groupedInputs=new Map();
+    for (const [name,i] of inputs) if (i!=null) {
+      if (!groupedInputs.has(i)) groupedInputs.set(i,[]);
+      groupedInputs.get(i).push(name.slice(0,80));
+    }
+    const steps=Array.from(groupedInputs,([i,names])=>step('Input '+names.join(', ')+' · last assignment',[i]));
     const match=known.findIndex(({step})=>matchesFit(step,fit));
     if (match>=0) {
       const [{path,step:local}]=known.splice(match,1);
+      if (inputs.length>1) {
+        const input=path.steps.find(s=>s.text.startsWith('Input '+inputs[0][0]+' · '));
+        const sameCell=inputs.filter(([,i])=>input?.indices.includes(i));
+        if (sameCell.length>1) input.text='Input '+sameCell.map(([n])=>n.slice(0,80)).join(', ')+' · last assignment';
+      }
+      const [number,model,options]=local.text.split(' · ');
+      local.text=[number,inputs.length>1?method+' on '+names:model,options || settings].filter(Boolean).join(' · ');
       const linked=new Set(path.steps.flatMap(item=>item.indices));
       const position=path.steps.indexOf(local);
       const missing=inspect.filter(i=>!linked.has(i));
@@ -312,9 +327,8 @@ function mergeFits(paths,cells,fits,grouped) {
       path.steps.splice(position,0,...steps.filter(item=>!linked.has(item.indices[0])));
       continue;
     }
-    const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
     const number=grouped?extra.length+1:1;
-    steps.push(step('Fit '+number+' · '+method+(names?' on '+names:''),[constructor,index]));
+    steps.push(step('Fit '+number+' · '+method+(names?' on '+names:'')+(settings?' · '+settings:''),[constructor,index]));
     if (inspect.length) steps.push(step('Inspect fit '+number,inspect));
     extra.push({name:method,fits:1,steps});
   }
@@ -329,4 +343,99 @@ function mergeFits(paths,cells,fits,grouped) {
     return [{name:[...new Set(extra.map(path=>path.name))].join(', ').slice(0,100),fits:fits.length,steps}];
   }
   return [...paths,...extra];
+}
+
+// Cell references are hints from source order. Keep the explicit fit groups
+// (including repeated fits) and supplement them with linked operations.
+export function analyzedPaths(cells,{fits=[],operations=[]}={}) {
+  const paths=withAnalysis(notebookWorkflows(cells),cells,fits);
+  if (!operations.length) return paths;
+  if (new Set(cells.map(c=>c.id)).size!==cells.length || cells.some(c=>!/^[\w-]{1,64}$/.test(c.id))) return [];
+  const nodes=new Map(operations.map(op=>[op.index,op]));
+  const covered=new Set();
+  const fitCells=new Set(fits.map(f=>f.index));
+  const neighbors=new Map(operations.map(op=>[op.index,new Set()]));
+  for (const {index,parents} of operations) for (const parent of parents) {
+    if (!nodes.has(parent)) continue;
+    neighbors.get(index).add(parent);
+    neighbors.get(parent).add(index);
+  }
+  const link=({index,calls,plots,output,reader})=>{
+    const ids=[cells[index].id], indices=[index];
+    const actions=calls.filter(c=>!(/^(plot|multiplot$|read_|read$|legend$|set_title$)/.test(c)));
+    const parts=[];
+    if (reader) parts.push('Read '+reader);
+    if (actions.length) {
+      const result=actions.length===1 && output && output!==reader?' → '+output:'';
+      parts.push(actions.slice(0,4).join(', ')+(actions.length>4?', …':'')+result);
+    }
+    if (plots) {
+      const plot=calls.find(c=>/^plot|^multiplot$/.test(c));
+      parts.push(plots>1?plots+' plot calls':plot && plot!=='plot'?plot+'(…)':'Plot');
+    }
+    if (!parts.length && output) parts.push('Prepare '+output);
+    return {text:parts.join(' · '),ids,indices,...(plots && !actions.length && !reader?{datasetPlot:true}:{})};
+  };
+  for (const path of paths) {
+    const linked=new Set(path.steps.flatMap(step=>step.indices));
+    const related=new Set(linked);
+    for (const step of path.steps) {
+      const op=nodes.get(step.indices[0]);
+      if (!op) continue;
+      if (step.text.startsWith('Input ') && !fitCells.has(op.index)) {
+        const detail=link({...op,output:null}).text;
+        if (detail) step.text=step.text.replace(' · last assignment','')+' · '+detail;
+      }
+    }
+    // Walk upstream to include earlier processing and input figures. Do
+    // not cross another estimator's fit to claim its outputs.
+    for (const index of related) for (const p of nodes.get(index)?.parents || []) {
+      if (!fitCells.has(p)) related.add(p);
+    }
+    const derived=new Set([...linked].filter(i=>fitCells.has(i)));
+    for (const op of operations) {
+      if (fitCells.has(op.index)) continue;
+      if (op.parents.some(p=>derived.has(p))) derived.add(op.index);
+      if (derived.has(op.index) || (op.plots && op.parents.some(p=>related.has(p)))) related.add(op.index);
+    }
+    for (const index of [...related].sort((a,b)=>a-b)) {
+      covered.add(index);
+      const op=nodes.get(index);
+      if (linked.has(index) || !op || (!op.plots && !op.calls.length)) continue;
+      const step=link(op);
+      if (!step.text) continue;
+      if (op.plots && derived.has(index) && path.fits===1) {
+        const inspect=path.steps.find(s=>s.text.startsWith('Inspect fit 1'));
+        if (inspect) {
+          inspect.indices=[...inspect.indices,index].sort((a,b)=>a-b);
+          inspect.ids=inspect.indices.map(i=>cells[i].id);
+          continue;
+        }
+      }
+      const next=path.steps.findIndex(s=>s.indices[0]>index);
+      path.steps.splice(next<0?path.steps.length:next,0,step);
+    }
+    for (const step of path.steps) if (step.text.startsWith('Inspect fit ')) {
+      const plots=step.indices.reduce((n,i)=>n+(nodes.get(i)?.plots || 0),0);
+      if (plots) step.text=step.text.split(' · ')[0]+' · '+plots+(plots===1?' plot':' plots');
+    }
+  }
+  // An import, processing chain and plots can form a workflow without fit().
+  for (const {index} of operations) {
+    if (covered.has(index)) continue;
+    const group=new Set([index]);
+    for (const i of group) {
+      covered.add(i);
+      for (const j of neighbors.get(i)) if (!covered.has(j)) group.add(j);
+    }
+    const ops=[...group].sort((a,b)=>a-b).map(i=>nodes.get(i));
+    const plotOnly=ops.every(op=>op.calls.every(c=>c.startsWith('plot') || c==='multiplot'));
+    if (!ops.some(op=>op.plots || (op.output && op.calls.some(c=>/^[a-z]/.test(c) && !c.startsWith('read'))))) continue;
+    const steps=ops.map(link).filter(step=>step.text);
+    if (!steps.length) continue;
+    const name=ops.find(op=>op.output)?.output || 'Data';
+    const title=plotOnly?'Visualization':ops.some(op=>op.nmr)?'NMR processing':name+' processing';
+    paths.push({name,title,fits:0,steps});
+  }
+  return paths;
 }

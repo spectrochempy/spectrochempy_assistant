@@ -1,7 +1,7 @@
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
-import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity} from './pca-branch.js';
+import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,pcaHistoryFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
 import {variantTarget,previousSources} from './code-variants.js';
 import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
@@ -9,7 +9,7 @@ import {cellLabels, linkCell, locateCell, observeCells, scanNotebook, currentSug
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Notification, Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
-import {workflowPreview,withAnalysis,notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
+import {workflowPreview,analyzedPaths,notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
 import {planWorkflow,insertWorkflow,snapshot} from './workflow-preview.js';
 import {reviewWorkflow} from './preview-dialog.js';
 import { readHint, readHints } from './read-hints.js';
@@ -753,7 +753,7 @@ export const assistantPlugin = {
           const scan=executionEvidence(after,notebook.model.cells);
           for (const block of guides()) {
             if (block.id!=='custom') continue;
-            for (const fit of currentFits(scan,block).values()) {
+            for (const fit of pcaHistoryFits(scan,block).values()) {
               const branch=pcaBranch(after,block,fit.ids[0]);
               if (branch?.plots.at(-1)!==index ||
                   ![branch.index,...branch.plots].every(i=>scan.evidence.get(after[i].id)==='Run recorded')) continue;
@@ -772,13 +772,13 @@ export const assistantPlugin = {
         }
       }
       indices=plan.indices;
-      const detected=await analyzeFits(notebook,cells);
+      const {fits:detected=[]}=await analyzeNotebook(notebook,cells);
       if (!unchanged()) throw Error('Notebook changed. Review the cells again.');
       const branches=new Map();
       const scan={paths:notebookWorkflows(cells)};
       for (const block of guides()) {
         if (block.id!=='custom') continue;
-        for (const fit of currentFits(scan,block).values()) {
+        for (const fit of pcaHistoryFits(scan,block).values()) {
           const branch=pcaBranch(cells,block,fit.ids[0]);
           if (branch && [branch.index,...branch.plots].some(i=>indices.includes(i)))
             branches.set(branch.fitId,{branch,previous:displayedRuns.get(notebook)?.get(branch.fitId)});
@@ -885,7 +885,8 @@ export const assistantPlugin = {
       const {versions,revision}=await request('POST',{...identity,action:'list'},endpoint);
       const body=new Widget({node:element('div','scpy-notebook-preview')});
       const editor=element('textarea','');
-      editor.setAttribute('aria-label','Proposed code');
+      const editLabel='Edit code for this variant';
+      editor.setAttribute('aria-label',editLabel);
       editor.rows=Math.min(14,target.before.split('\n').length+2);
       editor.spellcheck=false;
       editor.value=target.before;
@@ -913,9 +914,9 @@ export const assistantPlugin = {
       };
       const content=element('div','scpy-preview-list');
       const section=element('section','scpy-preview-proposal');
-      section.append(element('strong','','Current code'),element('pre','',target.before));
+      section.append(element('strong','','Current code (read-only)'),element('pre','',target.before));
       if (choices.length) section.append(picker);
-      section.append(element('strong','','Proposed code'),editor);
+      section.append(element('strong','',editLabel),editor);
       content.append(section);
       body.node.append(element('p','','Applying stores both versions in the study folder. Cancel if either version contains secrets.'),
         content,element('p','','Only this cell changes. Existing outputs belong to the previous run. Save important results in Project before rerunning.'));
@@ -978,6 +979,9 @@ export const assistantPlugin = {
         });
         for (const i of update.insertions) block.cell_links['step-'+i]=path.steps[i].ids;
       } else block.cell_links=workflowLinks(path);
+      for (const i of update?.insertions ?? block.steps.keys()) {
+        if (fitIdentity(block.steps[i].text)) block.steps[i].generated_fit=true;
+      }
       expanded.add(block);
       activeGuides.changed(study.folder);
       status.textContent=update?'Workflow updated. No cells ran.':'Workflow added. No cells ran.';
@@ -985,16 +989,21 @@ export const assistantPlugin = {
     let scanGeneration = 0;
     const review = new WeakMap();
     const analyses=new WeakMap();
-    const analyzeFits=(notebook,cells,retry=false)=>{
-      const sources=cells.map(cell=>cell.type==='code'?cell.source:'');
+    const codeSources=cells=>cells.map(cell=>cell.type==='code'?cell.source:'');
+    const analyzeNotebook=(notebook,cells,retry=false)=>{
+      const sources=codeSources(cells);
       const key=JSON.stringify(sources);
       const old=analyses.get(notebook);
       if (!retry && old?.key===key) return old.pending;
-      if (key.length>1000000) return Promise.resolve([]);
-      const pending=request('POST',sources,settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis',
-        {signal:AbortSignal.timeout(5000)}).then(data=>data.fits || []).catch(()=>[]);
-      analyses.set(notebook,{key,pending});
-      return pending;
+      if (key.length>1000000) return Promise.resolve({});
+      const entry={key};
+      entry.pending=request('POST',sources,settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis',
+        {signal:AbortSignal.timeout(5000)}).catch(()=>({})).then(data=>{
+          entry.result=data;
+          return data;
+        });
+      analyses.set(notebook,entry);
+      return entry.pending;
     };
     const renderSuggestions = async (study,state,notebook,locked,rescan=false,scan=null) => {
       const generation = ++scanGeneration;
@@ -1024,9 +1033,14 @@ export const assistantPlugin = {
       if (!valid()) return;
       const cells = scan?.cells || snapshot(notebook);
       const labels=cellLabels(cells);
-      const fits=await analyzeFits(notebook,cells,rescan);
+      const analysis=await analyzeNotebook(notebook,cells,rescan);
       if (!valid()) return;
-      const paths = withAnalysis(scan?.paths || notebookWorkflows(cells),cells,fits);
+      // A linked method needs fresh AST labels even when the kernel is idle.
+      if (state.guides.length && (scan || rescan) && scan?.analysis!==analysis && analyses.get(notebook)?.result===analysis) {
+        renderWorkflow(study,state);
+        return;
+      }
+      const paths=scan?.analysis===analysis?scan.paths:analyzedPaths(cells,analysis);
       const proposed = paths.filter(path=>!alreadyLinked(path,state.guides));
       const covered = new Set(paths.filter(path=>alreadyLinked(path,state.guides) || canLinkPath(path,state,plotUpdate(path,state.guides)))
         .flatMap(path=>path.steps.flatMap(step=>step.ids)));
@@ -1289,7 +1303,13 @@ export const assistantPlugin = {
           const button=element('button',indices===scan.remaining && indices.length?'scpy-assistant-primary':'',label+'…');
           button.disabled=locked || !indices.length;
           button.title=indices.map(i=>labels[i]).join(', ');
-          button.onclick=()=>run(()=>runNotebook(study,notebook,scan.cells,indices,{clean}));
+          button.onclick=()=>run(()=>{
+            // The editor can still be within its change debounce interval.
+            const live=snapshot(notebook);
+            const selectedIndices=clean?runRange(live):indices===scan.remaining?
+              executionEvidence(live,notebook.model.cells).remaining:runRange(live,notebook.activeCellIndex);
+            return runNotebook(study,notebook,live,selectedIndices,{clean});
+          });
           runButtons.append(button);
         };
         action('Run remaining cells ('+scan.remaining.length+')',scan.remaining);
@@ -1304,6 +1324,11 @@ export const assistantPlugin = {
         later.onclick=()=>dismissRestore?.();
         updateRestore();
       }
+      const cached=notebook && analyses.get(notebook);
+      if (scan && cached?.result && cached.key===JSON.stringify(codeSources(scan.cells))) {
+        scan.analysis=cached.result;
+        scan.paths=analyzedPaths(scan.cells,scan.analysis);
+      }
       const evidence=scan?.evidence;
       const fitsByBlock=new Map();
       let changed=false;
@@ -1313,7 +1338,7 @@ export const assistantPlugin = {
         fitsByBlock.set(block,fits);
         for (const [key,fit] of fits) {
           const step=block.steps[Number(key.slice(5))];
-          if (!locked && !dialog && !editing && evidence.get(fit.ids[0])==='Run recorded' && step.text!==fit.text) {
+          if (step.generated_fit===true && scan.analysis && !locked && !dialog && !editing && stepExecution(fit.ids,evidence)==='Run recorded' && step.text!==fit.text) {
             step.text=fit.text;
             changed=true;
           }
@@ -1354,9 +1379,9 @@ export const assistantPlugin = {
         const {original,choices} = workflowChoices(block,source,targets);
         const fits=fitsByBlock.get(block);
         const histories=new Map();
-        if (fits?.size) {
+        if (fits) {
           if (!displayedRuns.has(notebook)) displayedRuns.set(notebook,new Map());
-          for (const [key,fit] of fits) {
+          for (const [key,fit] of pcaHistoryFits(scan,block)) {
             const branch=pcaBranch(scan.cells,block,fit.ids[0]);
             if (!branch) continue;
             if ([branch.index,...branch.plots].every(i=>evidence.get(scan.cells[i].id)==='Run recorded')) {
@@ -1389,7 +1414,7 @@ export const assistantPlugin = {
         for (const [i, [key, step]] of choices.entries()) {
           const active = block.target === key;
           const recipe = original && block.id==='general-import' && key==='step-'+i && importLabels[i];
-          const button = element('button', '', recipe || fits?.get(key)?.text || step.label);
+          const button = element('button', '', recipe || workflowStepLabel(block,key,step.label,fits));
           button.value = key;
           button.disabled = locked;
           button.setAttribute('aria-pressed', String(active));

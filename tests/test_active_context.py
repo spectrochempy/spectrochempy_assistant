@@ -349,3 +349,12 @@ def test_custom_method_name_survives_context_and_invalid_labels_are_refused(cont
         guide["title"] = title
         with pytest.raises(ValueError):
             service.assemble("studies/nmr", snapshot)
+
+
+@pytest.mark.parametrize("flag", [True, False, "true", None])
+def test_generated_fit_requires_explicit_opt_in(context, flag):
+    service, snapshot = context
+    step = {"enabled": True, "text": "Fit 1 · PCA on X", "generated_fit": flag}
+    snapshot["guides"] = [{"id": "custom", "steps": [step]}]
+    saved = service.assemble("studies/nmr", snapshot)["guides"][0]["steps"][0]
+    assert saved.get("generated_fit", False) is (flag is True)

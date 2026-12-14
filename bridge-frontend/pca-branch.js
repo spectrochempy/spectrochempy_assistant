@@ -26,18 +26,45 @@ export function captureBranch(branch,cells,models) {
   return captureCells([branch.index,...branch.plots],cells,models);
 }
 
-// Generated PCA labels have one variable part. Keep custom wording intact.
+// Only vary the literal options of a generated fit on the same linked cells.
+// Hand-written labels and the PCA-only snapshot eligibility rules stay separate.
 export function fitIdentity(label) {
-  return /^(Fit \d+ · PCA on [A-Za-z_]\w*) · n_components\s*=\s*\d*\.?\d+$/.exec(label)?.[1];
+  const match=/^(Fit \d+ · [\w.]+ on \w+(?:, \w+)*)(?: · (.+))?$/.exec(label);
+  if (!match) return;
+  if (match[2] && !match[2].split(', ').every(option=>
+    /^\w+\s*=\s*(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|True|False|None)$/.test(option))) return;
+  return match[1];
+}
+
+export function workflowStepLabel(block,key,label,fits) {
+  const step=block.steps[Number(key.slice(5))];
+  return step?.generated_fit===true ? fits?.get(key)?.text || label : label;
+}
+
+// A bookmark on a PCA fit must not hide its history. Label refresh still
+// requires exact links, including both cells for split constructors and fits.
+export function pcaHistoryFits(scan,block) {
+  const fits=new Map();
+  for (const path of scan.paths) for (const fit of path.steps) {
+    const identity=fitIdentity(fit.text);
+    if (!identity?.includes(' · PCA on ') || fit.ids.length!==1) continue;
+    const index=block.steps.findIndex((step,i)=>step.enabled &&
+      fitIdentity(step.text)===identity && block.cell_links?.['step-'+i]?.includes(fit.ids[0]));
+    if (index!==-1) fits.set('step-'+index,fit);
+  }
+  return fits;
 }
 
 export function currentFits(scan,block) {
   const fits=new Map();
   for (const path of scan.paths) for (const fit of path.steps) {
     const identity=fitIdentity(fit.text);
-    if (!identity || fit.ids.length!==1) continue;
-    const index=block.steps.findIndex((step,i)=>step.enabled &&
-      fitIdentity(step.text)===identity && block.cell_links?.['step-'+i]?.includes(fit.ids[0]));
+    if (!identity || !fit.ids.length) continue;
+    const index=block.steps.findIndex((step,i)=>{
+      const ids=block.cell_links?.['step-'+i];
+      return step.enabled && fitIdentity(step.text)===identity &&
+        ids?.length===fit.ids.length && fit.ids.every(id=>ids.includes(id));
+    });
     if (index!==-1) fits.set('step-'+index,fit);
   }
   return fits;
