@@ -1,4 +1,4 @@
-import {organizationPreview,organizedCells,applyOrganization} from './organize-cell.js';
+import {pythonNotebook,checkPython,organizationPreview,organizedCells,applyOrganization} from './organize-cell.js';
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
@@ -696,6 +696,7 @@ export const assistantPlugin = {
       const index=locateCell(notebook,cell.id);
       if (index<0 || activeNotebook(study)!==notebook || model.cells.get(index)!==cell)
         throw Error('Select the cell again.');
+      await checkPython(widget);
       const original=cell.sharedModel.toJSON();
       const source=cell.sharedModel.getSource();
       const state=activeGuides.forStudy(study.folder);
@@ -722,6 +723,7 @@ export const assistantPlugin = {
         buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Create a copy',actions:['copy']}),
           Dialog.okButton({label:'Apply to notebook'})]});
       if (!answer.button.accept) return;
+      await checkPython(widget);
       if (selected()!==study || widget.isDisposed || app.shell.currentWidget!==widget ||
           activeNotebook(study)!==notebook || widget.context.model!==model ||
           locateCell(notebook,cell.id)!==index || model.cells.get(index)!==cell ||
@@ -782,7 +784,7 @@ export const assistantPlugin = {
         heading.textContent+=' · No linked step';
         cellContext.append(heading);
       }
-      if (cell.type==='code' && cell.sharedModel.getSource().trim().includes('\n')) {
+      if (cell.type==='code' && pythonNotebook(notebook.model) && cell.sharedModel.getSource().trim().includes('\n')) {
         const card=element('div','scpy-organize-card');
         const help=element('details','');
         help.open=showOrganizationHelp;

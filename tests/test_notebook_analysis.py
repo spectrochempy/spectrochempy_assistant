@@ -209,3 +209,11 @@ def test_organize_points_to_invalid_line_without_echoing_source():
     assert "extra note" not in repr(plan)
     magic = organize_cell("x = 1\n%time x")
     assert magic["line"] == 2 and "IPython" in magic["reason"]
+
+
+def test_comprehension_binding_shadows_definition_but_first_iterable_does_not():
+    ops = analyze(["def transfer(x): return x",
+                   "a = scp.NDDataset([transfer(x) for transfer in callbacks])",
+                   "b = [transfer(x) for x in transfer(items)]"])["operations"]
+    assert [d["name"] for d in ops[0]["details"]] == ["scp.NDDataset"]
+    assert [d["definition"]["index"] for d in ops[1]["details"]] == [0, 0]

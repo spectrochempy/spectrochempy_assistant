@@ -37,3 +37,19 @@ test('apply keeps every bookmark on code only, one transaction, no mutation on o
   assert.deepEqual(source,cells);
   assert.deepEqual(links,{'step-0':['a',cells[1].id,'b'],'step-1':['c','a',cells[1].id]});
 });
+
+test('non-Python metadata or a changed kernel blocks organization',async()=>{
+  const {pythonNotebook,checkPython}=await import('../organize-cell.js');
+  const metadata={kernelspec:{language:'R'}};
+  const model={getMetadata:key=>metadata[key]};
+  assert.equal(pythonNotebook(model),false);
+  metadata.kernelspec.language='python';
+  metadata.language_info={name:'julia'};
+  assert.equal(pythonNotebook(model),false);
+  metadata.language_info.name='python';
+  const session={kernel:{info:Promise.resolve({language_info:{name:'python'}})}};
+  const widget={content:{model},context:{sessionContext:{session}}};
+  await checkPython(widget);
+  session.kernel={info:Promise.resolve({language_info:{name:'R'}})};
+  await assert.rejects(checkPython(widget),/Python notebook/);
+});

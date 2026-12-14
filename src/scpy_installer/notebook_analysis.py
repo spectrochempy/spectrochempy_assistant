@@ -77,22 +77,35 @@ def _arguments(call):
 
 def _references(value, sources, modules, functions):
     """Collect call sites in source order. Never expand deferred bodies."""
-    nodes, names, calls = [(value, False)], set(), []
+    nodes, names, calls = [(value, False, frozenset())], set(), []
     nmr = False
     while nodes:
-        node, repeated = nodes.pop()
+        node, repeated, hidden = nodes.pop()
         if isinstance(node, ast.Lambda):
             continue
-        repeated |= isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
-        nodes.extend((child, repeated) for child in ast.iter_child_nodes(node))
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            # The first iterable is evaluated outside the comprehension scope.
+            nodes.append((node.generators[0].iter, repeated, hidden))
+            hidden = hidden.union(n.id for gen in node.generators for n in ast.walk(gen.target)
+                                  if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+            for i, gen in enumerate(node.generators):
+                if i:
+                    nodes.append((gen.iter, True, hidden))
+                nodes.extend((condition, True, hidden) for condition in gen.ifs)
+            values = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
+            nodes.extend((child, True, hidden) for child in values)
+            continue
+        nodes.extend((child, repeated, hidden) for child in ast.iter_child_nodes(node))
+        if isinstance(node, ast.Name) and node.id in hidden:
+            continue
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             names.add(node.id)
             nmr |= modules.get(node.id, "").startswith("spectrochempy.nmr")
-        if isinstance(node, ast.Attribute) and node.attr == "nmr" and isinstance(node.value, ast.Name):
+        if isinstance(node, ast.Attribute) and node.attr == "nmr" and isinstance(node.value, ast.Name) and node.value.id not in hidden:
             nmr |= modules.get(node.value.id) == "spectrochempy"
         if not isinstance(node, ast.Call):
             continue
-        if isinstance(node.func, ast.Name) and node.func.id in functions:
+        if isinstance(node.func, ast.Name) and node.func.id in functions and node.func.id not in hidden:
             calls.append((node, node.func.id, functions[node.func.id], repeated))
             continue
         if not isinstance(node.func, ast.Attribute):
@@ -100,7 +113,7 @@ def _references(value, sources, modules, functions):
         root = node.func.value
         while isinstance(root, (ast.Call, ast.Attribute, ast.Subscript)):
             root = root.func if isinstance(root, ast.Call) else root.value
-        if isinstance(root, ast.Name) and (root.id in modules or root.id in sources):
+        if isinstance(root, ast.Name) and root.id not in hidden and (root.id in modules or root.id in sources):
             method = node.func.attr
             if not method.startswith("_"):
                 calls.append((node, method, None, repeated))

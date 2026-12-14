@@ -1,3 +1,17 @@
+// Notebook metadata can lag a kernel switch. Recheck both before writing.
+export function pythonNotebook(model,language) {
+  const hints=[model.getMetadata('language_info')?.name,model.getMetadata('kernelspec')?.language,language];
+  return hints.every(value=>!value || /^python(?:[23])?$/i.test(value));
+}
+
+export async function checkPython(widget) {
+  const session=widget.context.sessionContext;
+  const kernel=session?.session?.kernel;
+  const language=(await kernel?.info)?.language_info?.name;
+  if (session?.session?.kernel!==kernel || !pythonNotebook(widget.content.model,language))
+    throw Error('Organize cell requires a Python notebook. Check the kernel and try again.');
+}
+
 // The server supplies syntax boundaries only. Slice the live source locally.
 export function organizeParts(source,sections,includeText) {
   const starts=sections.filter(s=>s.split);
