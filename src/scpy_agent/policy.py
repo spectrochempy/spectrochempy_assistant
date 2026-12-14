@@ -23,9 +23,8 @@ _QUOTED_CREDENTIAL = re.compile(
 )
 _AUTH_HEADER = re.compile(r"""(?i)\bauthorization\s*[:=]\s*(?:basic|bearer)\s+[^\s'"`,;]+""")
 _PATH = re.compile(
-    r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
-    r"|\b(?:studies|data|datasets|notebooks|results|workspace)[/\\][\w./\\-]+"
-    r"|\b[\w.-]+[/\\](?:[\w.-]+[/\\][\w./\\-]+|[\w-]+\.[\w.-]+)"
+    r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
+    r"|\b[\w.-]+[/\\](?:[\w.-]+[/\\][\w./\\-]+|[\w-]+\.[\w.-]+)(?![\w./\\(-])"
 )
 _QUOTED_PATH = re.compile(r"(?i)(['\"])(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\r\n]*?\1")
 
@@ -130,33 +129,24 @@ class StudyPolicy:
 
     async def verify(self):
         """Revalidate permissions and revisions before any inference or answer."""
-        context = await self._read("get_study_context")
-        if context.get("context_revision") is None:
-            raise AgentFailure("mcp_error", "The study has no readable context revision.")
-        fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode("utf-8")).digest()
-        if self.revisions is not None and fingerprint != self.revisions[0]:
-            raise AgentFailure("study_changed", "The saved context changed. Start a new session.")
-        note_revision = None
         live_revision = None
-        if self.notes:
-            notes = await self._read("read_study_notes", offset=0)
-            note_revision = notes.get("notes_revision")
-            if not isinstance(note_revision, str) or not note_revision:
-                raise AgentFailure("mcp_error", "The notes have no readable revision.")
         if self.live:
             if self.project:
                 await self._require_project_share()
             live_revision = self._live_revision(await self._read("read_open_notebook", offset=0))
-        if (self.notes or self.live) and await self._read("get_study_context") != context:
-            raise AgentFailure("study_changed", "The saved context changed while checking the study.")
-        if self.live:
-            if self.project:
-                await self._require_project_share()
-            if self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
-                raise AgentFailure("study_changed", "The live notebook changed while checking the study.")
+        flags = {"include_notes_revision": True} if self.notes else {}
+        context = await self._read("get_study_context", **flags)
+        if context.get("context_revision") is None:
+            raise AgentFailure("mcp_error", "The study has no readable context revision.")
+        fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode("utf-8")).digest()
+        note_revision = context.get("notes_revision") if self.notes else None
+        if self.notes and (not isinstance(note_revision, str) or not note_revision):
+            raise AgentFailure("mcp_error", "The notes have no readable revision.")
         current = (fingerprint, note_revision, live_revision)
         if self.revisions is not None and current != self.revisions:
             raise AgentFailure("study_changed", "An approved study revision changed. Start a new session.")
+        if self.live and self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
+            raise AgentFailure("study_changed", "The live notebook changed while checking the study.")
         self.revisions = current
         selection = context.get("selected_source")
         path = selection.get("path") if isinstance(selection, dict) else None

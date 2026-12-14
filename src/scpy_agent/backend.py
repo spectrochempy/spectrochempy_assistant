@@ -66,7 +66,7 @@ def budget_error():
 
 
 def provider_error(error):
-    status = error.status_code
+    status = getattr(error, "status_code", None)
     code = getattr(error, "provider_error_code", None)
     error_type = getattr(error, "provider_error_type", None)
     body = getattr(error, "body", None)
@@ -76,9 +76,9 @@ def provider_error(error):
             code = detail.get("code") or code
             error_type = detail.get("type") or error_type
     code = str(code)
-    if status == 429:
-        if code in OPENAI_QUOTA_CODES or error_type == "insufficient_quota":
-            return AgentFailure("credit_balance_exhausted", "The provider reports an exhausted credit or API quota.")
+    if status in (None, 429) and (code in OPENAI_QUOTA_CODES or error_type == "insufficient_quota"):
+        return AgentFailure("credit_balance_exhausted", "The provider reports an exhausted credit or API quota.")
+    if status == 429 or (status is None and code in ("rate_limit_exceeded", "slow_down")):
         return AgentFailure("rate_limited", "The provider is rate limiting the session. No retry was sent.")
     if status == 402:
         if code in MISTRAL_QUOTA_CODES:
@@ -102,7 +102,7 @@ class PydanticAIBackend:
 
     async def run(self, question: str, study: StudyPolicy, usage: Usage, budget: Budget) -> Answer:
         from pydantic_ai import Agent, RunUsage, UsageLimits
-        from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
+        from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
         from pydantic_ai.models.wrapper import WrapperModel
         from pydantic_ai.toolsets import FunctionToolset
 
@@ -154,7 +154,7 @@ class PydanticAIBackend:
             raise
         except UsageLimitExceeded:
             raise budget_error() from None
-        except ModelHTTPError as error:
+        except ModelAPIError as error:
             raise provider_error(error) from None
         except TimeoutError:
             raise AgentFailure("timeout", "The inference turn timed out. No retry was sent.") from None

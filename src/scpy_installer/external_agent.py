@@ -120,7 +120,7 @@ class StudyContext:
         entry = f"### {date} · Agent suggestion\n\n- Reference ({kind}): {reference.strip()}\n\n{text.strip()}"
         return {"status": "preview", "notes": notes["notes"], "notes_revision": expected, "entry": entry}
 
-    def snapshot(self):
+    def snapshot(self, *, include_notes_revision=False):
         target = self.notebook_target()
         saved = self.context.describe_saved_context(self.study)
         assembled = self.context.assemble(self.study, {
@@ -149,9 +149,7 @@ class StudyContext:
                          "target": guide["target"], "label": details["label"],
                          "prerequisite": details["requires"]}
 
-        if self.notebook_target() != target:
-            raise ValueError("This study changed while reading its context.")
-        return {
+        snapshot = {
             "schema_version": 1,
             **target,
             "selected_source": saved["selected_dataset"],
@@ -179,3 +177,10 @@ class StudyContext:
                 "changes. For an explanation, answer without editing or running cells."
             ),
         }
+        if include_notes_revision:
+            snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]
+            if self.context.describe_saved_context(self.study) != saved:
+                raise ValueError("The saved context changed while checking its notes.")
+        if self.notebook_target() != target:
+            raise ValueError("This study changed while reading its context.")
+        return snapshot

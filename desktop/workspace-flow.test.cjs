@@ -343,8 +343,9 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
     sessions:new Map([['/selected',{view:{webContents:contents}}]]),
     sessionConfigs:new Map([['/selected',{url:{origin:'http://127.0.0.1'}}]]),
     withTimeout:promise=>promise, readNotebook:()=>{},
-    metadataBackend:async action => action === 'agent-studies' ? {studies:[study]} :
-      {study:'studies/original', study_id:study.study_id, notebook:study.notebook},
+    metadataBackend:async (action, _root, args) => action === 'agent-studies' ? {studies:[study]} :
+      {study:'studies/original', study_id:study.study_id, notebook:study.notebook,
+       ...(action === 'agent-context' && args.includes('--include-notes-revision') ? {notes_revision:'sha256-test'} : {})},
     openStudy:()=>assert.fail('The read-only binding must not open a notebook')});
   vm.runInContext(main.slice(main.indexOf('function invalidateScopedAgentStudies('), main.indexOf('function register(')), context);
   const dispatch = vm.runInContext('dispatchAgent', context);
@@ -354,6 +355,9 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
   const binding = await dispatch(request);
   assert.equal((await dispatch(request)).study_handle, binding.study_handle);
   assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).study_id, study.study_id);
+  assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle})).notes_revision, undefined);
+  assert.equal((await dispatch({action:'get_study_context', handle:binding.study_handle,
+    include_notes_revision:true})).notes_revision, 'sha256-test');
   await assert.rejects(dispatch({...request, study_id:'synthetic-id'}), /exact study ID/);
   await assert.rejects(dispatch({action:'execute_cell', handle:binding.study_handle}), /only permits scientific reading/);
   await assert.rejects(dispatch({action:'read_notebook_cell', handle:binding.study_handle, output:0}), /only permits reading cell source/);

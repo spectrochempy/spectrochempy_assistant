@@ -564,7 +564,9 @@ async function dispatchAgent(request) {
     const input = {guides, expected_context_revision: revision};
     verified = await context('agent-workflow-preview', [], input);
   } else {
-    verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
+    const savedContext = action === 'get_study_context';
+    const extra = savedContext && request.include_notes_revision === true ? ['--include-notes-revision'] : [];
+    verified = await context(savedContext ? 'agent-context' : 'agent-study', extra);
   }
   if (scopeChanged() || agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
   if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};

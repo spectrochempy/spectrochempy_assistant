@@ -174,7 +174,8 @@ class ProjectAgent:
         if action in ("list_notebook_runs", "read_notebook_run", "compare_notebook_runs"):
             return {**binding.run_history(request), "study_handle": handle}
         if action == "get_study_context":
-            return {**binding.snapshot(), "study_handle": handle}
+            return {**binding.snapshot(include_notes_revision=request.get("include_notes_revision") is True),
+                    "study_handle": handle}
         if action == "read_study_notes":
             return {**binding.read_notes(request.get("offset", 0)), "study_handle": handle}
         if action == "propose_study_note":
