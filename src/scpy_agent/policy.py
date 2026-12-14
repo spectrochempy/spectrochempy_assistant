@@ -24,9 +24,13 @@ _QUOTED_CREDENTIAL = re.compile(
     r"|" + _QUOTED + ")"
 )
 _AUTH_HEADER = re.compile(r"""(?i)\bauthorization\s*[:=]\s*(?:basic|bearer)\s+[^\s'"`,;]+""")
+_PATH_COMPONENT = r"""(?:(?!\.(?:\s|$))[^\r\n\t'"<>|,;:()\[\]{}\\/])+"""
+_ABSOLUTE_PATH = re.compile(
+    r"""(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/(?=[^\W\d_]|[._~]))"""
+    rf"(?:{_PATH_COMPONENT}[/\\])*(?:{_PATH_COMPONENT}?\.[\w-]+(?=\.(?:\s|$)|[^\w./\\-]|$)|{_PATH_COMPONENT})"
+)
 _PATH = re.compile(
-    r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
-    r"|\b[\w.-]+[/\\](?:[\w.-]+[/\\][\w./\\-]+|[\w-]+\.[\w.-]+)(?![\w./\\(-])"
+    r"\b(?:[\w.-]+[/\\])+[\w-]+\.[a-zA-Z][\w.-]*(?![\w./\\(-])"
 )
 _QUOTED_FRAGMENT = re.compile(_QUOTED)
 _CODE_FRAGMENT = re.compile(_QUOTED + r"|#[^\n]*|^[ \t]*[!%][^\n]*", re.MULTILINE)
@@ -36,6 +40,11 @@ _LITERAL_PATH = re.compile(
     r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
 )
 _RELATIVE_FOLDER = re.compile(r"(?:[\w .()-]+[/\\])+[\w .()-]+[/\\]?")
+_MARKDOWN_CODE = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
+    r"|(?P<tick>`+)(?!`)(?P<inline>[^\n]*?)(?P=tick)(?!`)",
+    re.MULTILINE,
+)
 
 
 class AgentFailure(RuntimeError):
@@ -83,7 +92,8 @@ def redact_quoted_path(match, *, code=False):
         if _LITERAL_PATH.fullmatch(value) or (code and _RELATIVE_FOLDER.fullmatch(value)):
             return f"{quote}[path]{quote}"
         return fragment
-    return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, fragment))
+    quoted = _QUOTED_FRAGMENT.sub(redact_quoted_path, fragment)
+    return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", quoted))
 
 
 class StudyPolicy:
@@ -112,6 +122,11 @@ class StudyPolicy:
 
     def _redact(self, value, *, code=False):
         text = printable_text(value) if isinstance(value, str) else ""
+        text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
+        text = _AUTH_HEADER.sub("[redacted]", text)
+        text = _SECRET.sub("[redacted]", text)
+        if not code:
+            text = _ABSOLUTE_PATH.sub("[path]", text)
         paths = {
             variant for path in (*self.study_paths, self.source_path) if path
             for variant in (path, path.replace("/", "\\"), path.replace("\\", "/"))
@@ -123,15 +138,26 @@ class StudyPolicy:
             private = printable_text(private)
             if private:
                 text = text.replace(private, replacement)
-        text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
-        text = _AUTH_HEADER.sub("[redacted]", text)
-        text = _SECRET.sub("[redacted]", text)
         if code:
             return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
         return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text))
 
-    def text(self, value, limit):
-        clean = self._redact(value)
+    def text(self, value, limit, *, markdown=False):
+        if markdown and isinstance(value, str):
+            parts = []
+            offset = 0
+            for match in _MARKDOWN_CODE.finditer(value):
+                group = "block" if match.group("block") is not None else "inline"
+                start, end = match.span(group)
+                parts.append(self._redact(value[offset:match.start()]))
+                parts.append(self._redact(value[match.start():start], code=True))
+                parts.append(self._redact(value[start:end], code=True))
+                parts.append(self._redact(value[end:match.end()], code=True))
+                offset = match.end()
+            parts.append(self._redact(value[offset:]))
+            clean = "".join(parts)
+        else:
+            clean = self._redact(value)
         raw = clean.encode("utf-8")
         if len(raw) > limit:
             return raw[:limit - 3].decode("utf-8", errors="ignore") + "…"

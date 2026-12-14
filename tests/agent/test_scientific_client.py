@@ -77,7 +77,9 @@ class ScientificMCP:
         if name == "read_study_notes":
             return {**STUDY, "notes_revision": self.notes_revision, "offset": args["offset"], "next_offset": None,
                     "text": "Check centering. OPENAI_API_KEY=very-private-value\n"
-                            "Study folder: studies/Private Study\nPath: studies\\Private Study\\notes.md"}
+                            "Study folder: studies/Private Study\nPath: studies\\Private Study\\notes.md\n"
+                            "Notebook: /Users/chemist/Work/Private Trial/workspace/studies/Private Study/a.ipynb. "
+                            "Inspect the baseline."}
         if name == "get_agent_capabilities":
             return {"live_notebook": True, "document": "shared" if self.shared else "unshared"}
         if name == "read_open_notebook":
@@ -315,7 +317,27 @@ def test_unquoted_known_study_paths_are_removed_from_provider_notes_payload():
 
     asyncio.run(scenario())
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
-    assert json.loads(output)["text"] == "Check centering. [redacted]\nStudy folder: [path]\nPath: [path]"
+    assert json.loads(output)["text"] == (
+        "Check centering. [redacted]\nStudy folder: [path]\nPath: [path]\nNotebook: [path]. Inspect the baseline."
+    )
+
+
+def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_paths():
+    response_text = ('Compare `scaled = sample/2.0` with the full normalization.\n\n'
+                     '```python\nscaled = sample/reference/integration_time\n'
+                     'source = scp.read("data/confidential sample.spc")\n```')
+
+    def respond(_request):
+        body = openai_reply(False, 1)
+        body["output"][0]["content"][0]["text"] = response_text
+        return httpx2.Response(200, json=body)
+
+    async def scenario():
+        async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
+            answer = await backend.run("Suggest normalization.", StudyPolicy(ScientificMCP(), STUDY), Usage(), Budget())
+        assert answer.text == response_text.replace("data/confidential sample.spc", "[path]")
+
+    asyncio.run(scenario())
 
 
 def test_live_code_is_redacted_without_altering_calculations_in_provider_payload():

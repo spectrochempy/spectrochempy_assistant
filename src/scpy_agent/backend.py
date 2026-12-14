@@ -186,7 +186,7 @@ class PydanticAIBackend:
 
         known_sources = study.sources.union(*(sources for _messages, sources in self._turns))
         text = SOURCE_REFERENCE.sub(lambda match: match[0] if match[1] in known_sources else "[unverified reference]",
-                                    study.text(result.output, 8192))
+                                    study.text(result.output, 8192, markdown=True))
         self._turns.append((result.new_messages(), set(study.sources)))
         self._turns = self._turns[-3:]
         return Answer(text, tuple(sorted(study.sources)))

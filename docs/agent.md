@@ -75,11 +75,11 @@ requests to the selected provider. OpenAI Responses requests use `store: false`.
 
 By default the model can request the saved workflow and an alias for the selected
 source. `--notes` adds saved study notes. `--live` adds cell source, including
-unsaved edits. The client projects and bounds replies and masks common path and
-secret formats. Review free text before opting in to share it. The model receives
-no notebook outputs, raw datasets, workspace paths or study handles. It cannot
-edit the study, run code or inspect the kernel. A change to the authorized study
-revision or loss of access ends the session.
+unsaved edits. The model's tools are limited to these categories. The client
+bounds their replies and masks known study identifiers and common path and
+credential formats. Review prompts, notes and cell source for confidential text
+before sharing them. A change to the authorized study revision or loss of access
+ends the session.
 
 The model can list cell indices and request a cell's source separately. Notes and
 cell source use continuation offsets into redacted text. The client omits files

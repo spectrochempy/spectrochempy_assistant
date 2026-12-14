@@ -91,6 +91,7 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
     echo(f"Study {matches[0].get('title', '')!r} ({study_id!r}), provider {options.provider}, "
          f"model {options.model!r}, destination {ENDPOINTS[options.provider]}.")
     echo(f"Sends your prompts and: {', '.join(categories)}.")
+    echo("Review the text you share for confidential data. Masking covers known identifiers and common formats.")
     echo(f"Local session limits: {budget.requests} API attempts, {budget.tokens} reported tokens. "
          "A final response can exceed the token limit. The provider may charge for requests.")
     if read("Type SEND to approve this transfer and API usage: ") != "SEND":
