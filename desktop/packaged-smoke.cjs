@@ -29,7 +29,8 @@ let application;
   application = await _electron.launch({executablePath:binary,chromiumSandbox:!args.length,args,env,timeout:60000});
   const page = await application.firstWindow();
   await page.waitForFunction(()=>window.assistant && !document.getElementById('choose').disabled);
-  await page.getByRole('heading',{name:'SpectroChemPy Assistant',exact:true}).waitFor();
+  const version = require('./package.json').version;
+  await page.getByRole('heading',{name:`SpectroChemPy Assistant v${version}`,exact:true}).waitFor();
   assert.equal(await page.locator('#status').textContent(),'');
   assert.equal(await page.locator('header img').evaluate(img=>img.complete && img.naturalWidth>0),true);
   const details = await application.evaluate(({app, Menu})=>({
