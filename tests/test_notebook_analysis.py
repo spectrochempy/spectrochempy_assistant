@@ -46,3 +46,12 @@ def test_summary_uses_public_parameters_and_limits_values():
     assert "n_components = 0.999" in text and "n_components = 4" in text
     assert "private" not in text and "bad" not in text
     assert not summary(object(), False)
+
+
+def test_masked_values_are_never_reported_as_observations():
+    from types import SimpleNamespace
+    from scpy_installer.notebook_analysis import _compact
+
+    item = SimpleNamespace(is_masked=True, size=3, shape=(3,), units="mm",
+                           data=SimpleNamespace(tolist=lambda: [1., 999., 3.]))
+    assert _compact(item) == "masked · shape (3,) mm"

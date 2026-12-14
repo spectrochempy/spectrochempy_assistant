@@ -135,7 +135,9 @@ def _compact(value, output=False):
     if isinstance(shape, tuple) and len(shape) <= 8:
         units = str(getattr(value, "units", "") or "")[:30]
         if not output and getattr(value, "size", 0) in range(1, 13):
-            data = value if hasattr(value, "tolist") else getattr(value, "data", None)
+            data = getattr(value, "masked_data", value)
+            if getattr(value, "is_masked", False):
+                return "masked · shape " + str(shape) + " " + units
             if hasattr(data, "tolist"):
                 items = data.tolist()
                 if not isinstance(items, list):

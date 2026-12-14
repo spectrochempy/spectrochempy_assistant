@@ -222,7 +222,13 @@ export function stepExecution(ids,evidence) {
 // Preserve the richer reader, mask and plot links where the local scanner
 // already identified a fit. Match occurrences, including repeated fits.
 export function withAnalysis(paths,cells,fits) {
-  paths=paths.map(path=>({...path,steps:[...path.steps]}));
+  if (!fits.length) return paths;
+  if (new Set(cells.map(c=>c.id)).size!==cells.length || cells.some(c=>!/^[\w-]{1,64}$/.test(c.id))) return [];
+  // Cell IDs cannot distinguish two fits in one cell. When a constructor
+  // is reused the line scanner can also attach a plot to an earlier fit.
+  // Keep the AST sequence together in either case.
+  const grouped=['index','constructor'].some(key=>new Set(fits.map(f=>f[key])).size<fits.length);
+  paths=grouped ? [] : paths.map(path=>({...path,steps:[...path.steps]}));
   const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')).map(step=>({path,step})));
   const extra=[];
   for (const fit of fits) {
@@ -244,9 +250,20 @@ export function withAnalysis(paths,cells,fits) {
       continue;
     }
     const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
-    steps.push(step('Fit 1 · '+method+(names?' on '+names:''),[constructor,index]));
-    if (inspect.length) steps.push(step('Inspect fit 1',inspect));
+    const number=grouped?extra.length+1:1;
+    steps.push(step('Fit '+number+' · '+method+(names?' on '+names:''),[constructor,index]));
+    if (inspect.length) steps.push(step('Inspect fit '+number,inspect));
     extra.push({name:method,fits:1,steps});
+  }
+  if (grouped) {
+    const seen=new Set();
+    const steps=extra.flatMap(path=>path.steps).filter(step=>{
+      const key=JSON.stringify(step);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return [{name:[...new Set(extra.map(path=>path.name))].join(', ').slice(0,100),fits:fits.length,steps}];
   }
   return [...paths,...extra];
 }
