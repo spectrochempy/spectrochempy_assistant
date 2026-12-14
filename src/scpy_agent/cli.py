@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
             logging.disable(log_threshold)
     except AgentFailure as error:
         print(f"Scientific session stopped ({error.code}): {error}", file=sys.stderr)
+        if args.action == "chat":
+            print("To continue manually, give Codex the study ID and your last question "
+                  "in your regular Codex session.", file=sys.stderr)
         return 1
     except (DiagnosticError, ValueError) as error:
         print(f"MCP diagnostic failed: {error}", file=sys.stderr)

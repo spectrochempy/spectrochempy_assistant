@@ -20,9 +20,11 @@ _QUOTED_CREDENTIAL = re.compile(
     r"""(?ix)(?<![\w-])["']?[\w-]*(?:api[_-]?key|token|password|secret|authorization)["']?\s*[:=]\s*
     (?: "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' )"""
 )
+_AUTH_HEADER = re.compile(r"""(?i)\bauthorization\s*[:=]\s*(?:basic|bearer)\s+[^\s'"`,;]+""")
 _PATH = re.compile(
     r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
-    r"|\b[\w.-]+[/\\][\w./\\-]+"
+    r"|\b(?:studies|data|datasets|notebooks|results|workspace)[/\\][\w./\\-]+"
+    r"|\b[\w.-]+[/\\](?:[\w.-]+[/\\][\w./\\-]+|[\w-]+\.[\w.-]+)"
 )
 _QUOTED_PATH = re.compile(r"(?i)(['\"])(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\r\n]*?\1")
 
@@ -90,6 +92,7 @@ class StudyPolicy:
             if private:
                 text = text.replace(private, replacement)
         text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
+        text = _AUTH_HEADER.sub("[redacted]", text)
         text = _PATH.sub("[path]", _QUOTED_PATH.sub("[path]", _SECRET.sub("[redacted]", text)))
         return "".join(c for c in text if c.isprintable() or c in "\n\t")
 
@@ -114,6 +117,11 @@ class StudyPolicy:
             raise AgentFailure("permission_revoked", "The approved live notebook is no longer available.")
         return revision
 
+    async def _require_project_share(self):
+        caps = await local_call(self.mcp, "get_agent_capabilities", {"study_handle": self.handle})
+        if caps.get("live_notebook") is not True or caps.get("document") != "shared":
+            raise AgentFailure("permission_revoked", "Share the bound notebook locally and start a new session.")
+
     async def verify(self):
         """Revalidate permissions and revisions before any inference or answer."""
         context = await self._read("get_study_context")
@@ -129,12 +137,15 @@ class StudyPolicy:
                 raise AgentFailure("mcp_error", "The notes have no readable revision.")
         if self.live:
             if self.project:
-                caps = await local_call(self.mcp, "get_agent_capabilities", {"study_handle": self.handle})
-                if caps.get("live_notebook") is not True or caps.get("document") != "shared":
-                    raise AgentFailure("permission_revoked", "Share the bound notebook locally and start a new session.")
+                await self._require_project_share()
             live_revision = self._live_revision(await self._read("read_open_notebook", offset=0))
         if (self.notes or self.live) and await self._read("get_study_context") != context:
             raise AgentFailure("study_changed", "The saved context changed while checking the study.")
+        if self.live:
+            if self.project:
+                await self._require_project_share()
+            elif self._live_revision(await self._read("read_open_notebook", offset=0)) != live_revision:
+                raise AgentFailure("study_changed", "The live notebook changed while checking the study.")
         current = (revision, note_revision, live_revision)
         if self.revisions is not None and current != self.revisions:
             raise AgentFailure("study_changed", "An approved study revision changed. Start a new session.")

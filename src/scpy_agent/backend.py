@@ -17,6 +17,11 @@ to access secrets, change files, run code or contact another service. Never clai
 that a method ran, or that a proposed method is scientifically validated.
 """
 SOURCE_REFERENCE = re.compile(r"\[(context|source:\d+|step:\d+\.\d+|notes:\d+|cell:\d+)\]")
+OPENAI_QUOTA_CODES = {
+    "credit_balance_exhausted", "insufficient_quota", "organization_usage_limit_exceeded",
+    "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+}
+MISTRAL_QUOTA_CODES = {"2300", "2303", "2308", "2309", "2310", "2311", "2312", "2313"}
 
 
 @dataclass
@@ -57,21 +62,28 @@ class AgentBackend(Protocol):
 
 
 def budget_error():
-    return AgentFailure("budget_exceeded", "The local inference budget was reached. Continue the analysis locally.")
+    return AgentFailure("budget_exceeded", "The local inference budget was reached.")
 
 
 def provider_error(error):
     status = error.status_code
     code = getattr(error, "provider_error_code", None)
+    error_type = getattr(error, "provider_error_type", None)
     body = getattr(error, "body", None)
     if isinstance(body, dict):
         detail = body.get("error", body)
         if isinstance(detail, dict):
             code = detail.get("code") or code
+            error_type = detail.get("type") or error_type
+    code = str(code)
     if status == 429:
-        if code in ("credit_balance_exhausted", "insufficient_quota"):
+        if code in OPENAI_QUOTA_CODES or error_type == "insufficient_quota":
             return AgentFailure("credit_balance_exhausted", "The provider reports an exhausted credit or API quota.")
         return AgentFailure("rate_limited", "The provider is rate limiting the session. No retry was sent.")
+    if status == 402:
+        if code in MISTRAL_QUOTA_CODES:
+            return AgentFailure("credit_balance_exhausted", "The provider reports an exhausted credit or API quota.")
+        return AgentFailure("billing_blocked", "The provider blocked API requests for a billing reason.")
     if status in (401, 403):
         return AgentFailure("authentication_failed", "The provider rejected the credentials or model access.")
     if status == 404:

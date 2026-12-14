@@ -94,5 +94,9 @@ limit before its usage is known. Missing or partial provider usage is identified
 in the summary. Credit or quota exhaustion and temporary rate limiting end the
 session with distinct messages. No failed request is retried automatically.
 
+If the session stops, give the study ID and your last question to
+[Codex Terminal](guides-ai.md#codex-terminal). Continue in your regular Codex
+session with its usual quota. Select which evidence to share when you resume.
+
 Responses identify the evidence read. A suggested analysis still needs scientific
 review. The provider adapters were checked against simulated HTTP exchanges.
