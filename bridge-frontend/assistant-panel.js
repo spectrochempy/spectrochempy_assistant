@@ -1,7 +1,7 @@
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
-import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity} from './pca-branch.js';
+import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
 import {variantTarget,previousSources} from './code-variants.js';
 import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
@@ -1414,7 +1414,7 @@ export const assistantPlugin = {
         for (const [i, [key, step]] of choices.entries()) {
           const active = block.target === key;
           const recipe = original && block.id==='general-import' && key==='step-'+i && importLabels[i];
-          const button = element('button', '', recipe || fits?.get(key)?.text || step.label);
+          const button = element('button', '', recipe || workflowStepLabel(block,key,step.label,fits));
           button.value = key;
           button.disabled = locked;
           button.setAttribute('aria-pressed', String(active));

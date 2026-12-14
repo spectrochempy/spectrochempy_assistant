@@ -36,6 +36,11 @@ export function fitIdentity(label) {
   return match[1];
 }
 
+export function workflowStepLabel(block,key,label,fits) {
+  const step=block.steps[Number(key.slice(5))];
+  return step?.generated_fit===true ? fits?.get(key)?.text || label : label;
+}
+
 export function currentFits(scan,block) {
   const fits=new Map();
   for (const path of scan.paths) for (const fit of path.steps) {
