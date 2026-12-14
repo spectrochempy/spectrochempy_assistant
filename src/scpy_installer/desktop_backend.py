@@ -199,7 +199,7 @@ def stop_workspace(root, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("examples", "check-gallery-import", "home", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-runs", "agent-workflow-preview", "agent-diagnostics", "agent-mcp"))
+    parser.add_argument("action", choices=("gallery-index", "gallery-download", "examples", "check-gallery-import", "home", "status", "open", "open-lab", "create", "stop", "settings", "session-state", "recovery-state", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-runs", "agent-workflow-preview", "agent-diagnostics", "agent-mcp"))
     parser.add_argument("root", type=Path)
     parser.add_argument("--study")
     parser.add_argument("--study-id")
@@ -259,6 +259,12 @@ def main():
                 result = session_state(args.root)
             elif args.action == "recovery-state":
                 result = recovery_state(args.root, args.recovery)
+            elif args.action == "gallery-index":
+                from scpy_installer.gallery_catalog import catalogue
+                result = catalogue()
+            elif args.action == "gallery-download":
+                from scpy_installer.gallery_catalog import download
+                result = download(json.load(sys.stdin))
             elif args.action == "examples":
                 result = {"spectrum": demo_spectrum()}
             elif args.action == "check-gallery-import":
@@ -295,7 +301,7 @@ def main():
             print(f"External agent: {exc}", file=sys.stderr)
             return 1
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
-        if args.action in {"create", "check-gallery-import", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-runs", "agent-workflow-preview"} and isinstance(exc, ValueError):
+        if args.action in {"create", "gallery-index", "gallery-download", "check-gallery-import", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-runs", "agent-workflow-preview"} and isinstance(exc, ValueError):
             message = str(exc)
         if args.action == "stop":
             from scpy_installer.desktop_diagnostics import settings_error

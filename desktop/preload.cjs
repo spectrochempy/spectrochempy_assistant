@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('assistant', Object.freeze({
   setTheme: theme => ipcRenderer.invoke('scpy:theme', theme),
   examples: () => ipcRenderer.invoke('scpy:examples'),
   openResource: key => ipcRenderer.invoke('scpy:resource', key),
+  galleryIndex: () => ipcRenderer.invoke('scpy:gallery-index'),
+  galleryExample: selection => ipcRenderer.invoke('scpy:gallery-example', selection),
   prepareGalleryImport: () => ipcRenderer.invoke('scpy:prepare-gallery-import'),
   resourceAction: (action, draftId) => ipcRenderer.invoke('scpy:resource-action', action, draftId),
   onResourceView: callback => ipcRenderer.on('scpy:resource-view', (_event, state, resumeDialog) => callback(state, resumeDialog)),

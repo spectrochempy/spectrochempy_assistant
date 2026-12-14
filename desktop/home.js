@@ -127,7 +127,11 @@ $('theme').onchange = () => perform('Applying theme…', async () => {
 });
 $('open-study').onclick = () => perform('Choosing study…', () => window.assistant.pickStudy());
 for (const button of document.querySelectorAll('[data-resource]')) {
-  button.onclick = () => perform('', () => window.assistant.openResource(button.dataset.resource));
+  button.onclick = () => {
+    if (button.id==='gallery-start' && ready) return openGallery();
+    if ($('gallery-picker')?.open) $('gallery-picker').close();
+    return perform('', () => window.assistant.openResource(button.dataset.resource));
+  };
 }
 let resourceReturnFocus;
 let resourceFromSettings = false;
@@ -359,3 +363,51 @@ window.assistant.onHome(() => {window.showWorkspaceHome?.(); requestRefresh();})
 window.assistant.onRefresh?.(requestRefresh);
 void perform('Reading workspace…', refresh)
   .finally(() => window.assistant.homeReady?.());
+
+function openGallery() {
+  const picker=$('gallery-picker'), input=$('gallery-query'), list=$('gallery-results');
+  const detail=$('gallery-detail'), choose=$('gallery-choose');
+  input.value='';
+  list.replaceChildren();
+  detail.textContent='Loading the latest SpectroChemPy gallery…';
+  input.oninput=list.onchange=choose.onclick=null;
+  picker.showModal();
+  input.focus();
+  return perform('Loading gallery…',async()=>{
+    try {
+      const {examples,revision}=await window.assistant.galleryIndex();
+      if (!picker.open) return;
+      const selected=()=>examples.find(item=>item.id===list.value);
+      list.onchange=()=>{
+        const item=selected();
+        detail.textContent=item?[item.summary,item.tags].join('\n'):'No matching examples.';
+        choose.disabled=!item;
+      };
+      input.oninput=()=>{
+        const terms=input.value.toLowerCase().trim().split(/\s+/);
+        list.replaceChildren();
+        for (const item of examples) {
+          const text=[item.title,item.tags,item.summary].join(' ').toLowerCase();
+          if (terms.every(term=>text.includes(term))) list.append(new Option(item.title,item.id));
+        }
+        list.selectedIndex=0;
+        list.onchange();
+      };
+      input.oninput();
+      choose.onclick=()=>{
+        const item=selected();
+        if (!item) return;
+        picker.close();
+        return perform('Downloading notebook…',async()=>{
+          const draft=await window.assistant.galleryExample({revision,id:item.id});
+          showStudyDialog('Import gallery notebook','gallery');
+          galleryDraftId=draft.id;
+          $('title').value=draft.title;
+          $('title').focus();
+        });
+      };
+    } catch {
+      detail.textContent='Gallery unavailable. Open documentation or try again later.';
+    }
+  }).finally(()=>{choose.disabled=!list.value;});
+}

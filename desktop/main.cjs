@@ -662,6 +662,16 @@ app.whenReady().then(async () => {
     showResource(resources[key]);
   });
   let galleryDraft;
+  register('scpy:gallery-index', () => backend('gallery-index', '.', [], undefined, 15000));
+  register('scpy:gallery-example', async selection => {
+    const root=state.root;
+    if (!root) throw new Error('Choose a workspace first.');
+    const {source,notebook,title}=await backend('gallery-download','.',[],selection,30000);
+    if (root!==state.root) throw new Error('Workspace changed. Select the example again.');
+    const id=crypto.randomUUID();
+    galleryDraft={id,root,previousRoot:root,source,notebook,catalogue:true};
+    return {id,title};
+  });
   register('scpy:prepare-gallery-import', async () => {
     const clicked = webResources.captureImport();
     const previousRoot = state.root;
@@ -703,6 +713,7 @@ app.whenReady().then(async () => {
     else if (action === 'back-to-settings' || action === 'home') showHome(false);
     else if (action === 'settings-home') { if (!resumeGallerySetup()) showHome(true, true); }
     else if (action === 'cancel-gallery-draft' && galleryDraft && draftId === galleryDraft.id) {
+      if (galleryDraft.catalogue) { galleryDraft=undefined; return; }
       const url = galleryDraft.source;
       galleryDraft = undefined;
       showResource({ title: 'Gallery example', url });
