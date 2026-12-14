@@ -23,6 +23,11 @@ OPENAI_QUOTA_CODES = {
 }
 MISTRAL_QUOTA_CODES = {"2300", "2303", "2308", "2309", "2310", "2311", "2312", "2313"}
 UNALLOCATED_TOKENS = "scpy_unallocated_tokens"
+STOPPED_RESPONSES = {
+    "length": ("response_truncated", "The provider reached its output limit before completing the answer."),
+    "content_filter": ("response_filtered", "The provider filtered the response before completing the answer."),
+    "error": ("provider_error", "The provider stopped before completing the answer."),
+}
 
 
 @dataclass
@@ -127,10 +132,13 @@ class PydanticAIBackend:
                 reply = await super().request(messages, settings, model_request_parameters)
                 if reply.usage.unmeasured_requests or not reply.usage.total_tokens:
                     usage.incomplete = True
-                if reply.finish_reason == "length":
+                stopped = STOPPED_RESPONSES.get(reply.finish_reason)
+                if stopped is None and reply.state != "complete":
+                    stopped = ("response_interrupted", "The provider did not complete the answer.")
+                if stopped is not None:
                     turn_usage.incr(reply.usage)
                     turn_usage.requests += 1
-                    raise AgentFailure("response_truncated", "The provider reached its output limit before completing the answer.")
+                    raise AgentFailure(*stopped)
                 return reply
 
         remaining = budget.tokens - usage.tokens

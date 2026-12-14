@@ -12,6 +12,10 @@ from .assistant_service import StudyService
 from .guide_service import GuideService
 
 
+class NotesTooLargeError(ValueError):
+    """The notes exceed the local MCP read limit."""
+
+
 class StudyContext:
     def __init__(self, workspace, study, identity=None):
         self.guides = GuideService(StudyService(workspace))
@@ -107,11 +111,13 @@ class StudyContext:
                 opened = os.fstat(stream.fileno())
                 if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(opened, path.lstat()):
                     raise ValueError("The study notes are not a regular file.")
+                if opened.st_size > limit:
+                    raise NotesTooLargeError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
                 content = stream.read(limit + 1)
                 if os.fstat(stream.fileno()).st_mtime_ns != opened.st_mtime_ns:
                     raise ValueError("The study notes changed while reading. Retry from offset zero.")
             if len(content) > limit:
-                raise ValueError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
+                raise NotesTooLargeError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
             text = content.decode("utf-8")
         except OSError:
             raise ValueError("The study notes could not be read.") from None
@@ -194,7 +200,10 @@ class StudyContext:
             ),
         }
         if include_notes_revision:
-            snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]
+            try:
+                snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]
+            except NotesTooLargeError:
+                snapshot.update(notes_revision="oversized", notes_omitted=True)
         if self.notebook_target() != target or self.scientific_file_versions(include_notes_revision) != versions:
             raise ValueError("This study changed while reading its context.")
         return snapshot

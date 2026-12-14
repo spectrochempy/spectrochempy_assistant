@@ -38,12 +38,15 @@ def native_model(provider, model, key, http):
         class ResponsesWithFailedUsage(OpenAIResponsesModel):
             def _process_response(self, response, model_settings, model_request_parameters):
                 try:
-                    return super()._process_response(response, model_settings, model_request_parameters)
+                    result = super()._process_response(response, model_settings, model_request_parameters)
                 except ModelAPIError as error:
                     # The error prevents Pydantic AI from recording the response's usage.
                     if response.usage is not None:
                         error.scpy_reported_usage = self._map_usage(response)
                     raise
+                if response.status == "incomplete":
+                    result.state = "interrupted"
+                return result
 
         client = AsyncOpenAI(api_key=key, base_url=ENDPOINTS[provider], http_client=http, max_retries=0)
         return ResponsesWithFailedUsage(model, provider=OpenAIProvider(openai_client=client),

@@ -330,6 +330,36 @@ def test_saved_snapshot_rejects_notes_changed_after_their_revision_was_read(tmp_
         binding.snapshot(include_notes_revision=True)
 
 
+def test_saved_snapshot_omits_notes_above_the_mcp_limit(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_agent.policy import StudyPolicy
+    from scpy_installer.external_agent import StudyContext
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    notes.write_bytes(b"X" * (1024 * 1024 + 1))
+    binding = StudyContext(workspace, study["folder"])
+    snapshot = binding.snapshot(include_notes_revision=True)
+    assert snapshot["notes_omitted"] is True
+    assert snapshot["notes_revision"] == "oversized"
+    assert "text" not in snapshot
+    with pytest.raises(ValueError, match="1 MiB MCP limit"):
+        binding.read_notes(0)
+
+    async def direct_call_tool(name, arguments):
+        assert name == "get_study_context"
+        assert arguments["include_notes_revision"] is True
+        return {**binding.snapshot(include_notes_revision=True), "study_handle": "test-handle"}
+
+    bound = {**snapshot, "study_handle": "test-handle"}
+    policy = StudyPolicy(SimpleNamespace(direct_call_tool=direct_call_tool), bound, notes=True)
+    assert asyncio.run(policy.study_notes()) == {"omitted": "The saved notes exceed the local MCP read limit."}
+    assert not policy.sources
+
+
 def test_live_project_response_rechecks_grant_after_dispatch(tmp_path):
     import asyncio
     from types import SimpleNamespace

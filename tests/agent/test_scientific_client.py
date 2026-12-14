@@ -287,18 +287,24 @@ def test_mistral_keeps_usage_when_response_has_no_choices(reported, incomplete):
     assert usage.incomplete is incomplete
 
 
-@pytest.mark.parametrize(("provider", "model"), [("openai", "gpt-4.1-mini"), ("mistral", "mistral-small-latest")])
-def test_truncated_provider_answer_is_reported_with_usage(provider, model):
+@pytest.mark.parametrize(("provider", "model", "reason", "code"), [
+    ("openai", "gpt-4.1-mini", "max_output_tokens", "response_truncated"),
+    ("openai", "gpt-4.1-mini", "content_filter", "response_filtered"),
+    ("openai", "gpt-4.1-mini", None, "response_interrupted"),
+    ("mistral", "mistral-small-latest", "length", "response_truncated"),
+    ("mistral", "mistral-small-latest", "error", "provider_error"),
+])
+def test_incomplete_provider_answer_is_reported_with_usage(provider, model, reason, code):
     usage = Usage()
 
     def respond(_request):
         if provider == "openai":
             body = openai_reply(False, 1)
-            body.update(status="incomplete", incomplete_details={"reason": "max_output_tokens"})
+            body.update(status="incomplete", incomplete_details={"reason": reason} if reason else None)
             body["output"][0]["content"][0]["text"] = "Use the acquisition method only when"
         else:
             body = mistral_reply(False, 1)
-            body["choices"][0]["finish_reason"] = "length"
+            body["choices"][0]["finish_reason"] = reason
             body["choices"][0]["message"]["content"] = "Use the acquisition method only when"
         return httpx2.Response(200, json=body)
 
@@ -308,7 +314,7 @@ def test_truncated_provider_answer_is_reported_with_usage(provider, model):
 
     with pytest.raises(AgentFailure) as reported:
         asyncio.run(scenario())
-    assert reported.value.code == "response_truncated"
+    assert reported.value.code == code
     assert (usage.requests, usage.input_tokens, usage.output_tokens) == (1, 9, 4)
     assert not usage.incomplete
 

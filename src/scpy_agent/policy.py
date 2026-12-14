@@ -317,7 +317,9 @@ class StudyPolicy:
         if not self.notes:
             raise AgentFailure("consent_required", "Sharing study notes requires local consent.")
         offset = index(offset)
-        await self.verify()
+        context = await self.verify()
+        if context.get("notes_omitted") is True:
+            return {"omitted": "The saved notes exceed the local MCP read limit."}
         if self._seen_page(("notes", offset)):
             return {"omitted": "This notes page was already requested in this turn."}
 

@@ -97,7 +97,8 @@ limit before its usage is known. Missing or partial provider usage is identified
 in the summary. Credit or quota exhaustion and temporary rate limiting end the
 session with distinct messages. No failed request is retried automatically.
 If the provider stops at its output limit, the session reports the truncation
-and includes any reported usage in the summary.
+and includes any reported usage in the summary. It also reports an interrupted
+or filtered response and preserves reported usage for that attempt.
 
 If the session stops, give the study ID and your last question to
 [Codex Terminal](guides-ai.md#codex-terminal). Continue in your regular Codex
