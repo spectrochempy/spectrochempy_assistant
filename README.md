@@ -25,14 +25,16 @@ You can complete the exercise without an AI account.
 **Explore the gallery.** In a ready Desktop workspace, choose **Start from a
 gallery example…** on the Home screen. In either study panel, choose **+ New study…**
 then **Start from → Gallery example**. Search by method, dataset or plugin and import a notebook
-into a new study. Review the code and data requirements before running it.
+into a new study. Search **NMR** or **RMN** for the SpectroChemPy NMR gallery,
+including Bruker 1D and 2D examples. Review the code, data and plugin requirements
+before running it.
 
 ### Compare two MCR-ALS runs
 
 What happens if you stop a fit too early? Try **Augmented MCR-ALS with fixed
 reference concentrations**. The notebook generates its own synthetic spectra.
 
-1. Choose **Review workflow**. Check the suggested inputs and fit, then select
+1. Choose **Review details…**. Check the suggested inputs and fit, then select
    **Add workflow**. Reviewing the steps leaves the notebook unexecuted.
 2. Choose **Clean run…**. This restarts the kernel, clears its variables and
    runs the notebook from the beginning after you confirm.

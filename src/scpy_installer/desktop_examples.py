@@ -100,10 +100,10 @@ def add_demo_material(folder, notebook):
     french = json.loads((folder / "study.json").read_text(encoding="utf-8"))["language"] == "fr"
     cells = [
         ("markdown", "## Comparer deux ACP\n\nCes 12 spectres FTIR sont simulés. "
-         "Dans **Workflow**, choisissez **Review workflow** puis **Add workflow**. "
+         "Dans **Workflow**, choisissez **Add workflow**. "
          "Vérifiez le code et lancez **Run notebook…** au-dessus des onglets." if french else
          "## Compare two PCA fits\n\nThese 12 FTIR spectra are synthetic. "
-         "In **Workflow**, choose **Review workflow** then **Add workflow**. "
+         "In **Workflow**, choose **Add workflow**. "
          "Review and run the notebook using **Run notebook…** above the tabs."),
         ("code", "spectra = scp.read_jcamp('data/demo-ftir.jdx')\nspectra"),
         ("code", "_ = spectra.plot()"),

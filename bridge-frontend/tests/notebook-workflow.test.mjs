@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readHints} from '../read-hints.js';
 import {suggestSteps} from '../workflow-cells.js';
-import {executionEvidence,stepExecution,plotUpdate,alreadyLinked,notebookWorkflows,workflowLinks} from '../notebook-workflow.js';
+import {workflowPreview,executionEvidence,stepExecution,plotUpdate,alreadyLinked,notebookWorkflows,workflowLinks} from '../notebook-workflow.js';
 
 const cells=(...sources)=>sources.map((source,i)=>({id:'c'+i,type:'code',source}));
 
@@ -178,4 +178,28 @@ test('do not trace a different input back to the training dataset',()=>{
     assert.deepEqual(paths.map(p=>p.fits),[1,1]);
     assert.equal(paths[1].steps[0].text,'Input clean · last assignment');
   }
+});
+
+test('FTIR preview names PCA before execution and preserves the detailed workflow',()=>{
+  const [path]=notebookWorkflows(cells(
+    'import spectrochempy as scp',
+    "spectra = scp.read_jcamp('data/demo-ftir.jdx')\nspectra",
+    '_ = spectra.plot()',
+    'pca = scp.PCA(n_components=2)\n_ = pca.fit(spectra)\npca.result',
+    '_ = pca.plot_scree()', '_ = pca.plot_score()'
+  ));
+  const before=structuredClone(path);
+  assert.deepEqual(workflowPreview(path),{title:'PCA analysis',labels:[
+    'Read spectra','Plot spectra','Fit PCA · 2 components','Inspect results · 2 plots'
+  ]});
+  assert.deepEqual(path,before);
+});
+
+test('preview distinguishes repeated fits, thresholds and other estimators',()=>{
+  const steps=['Fit 1 · PCA on X · n_components=0.999','Fit 2 · PCA on X · n_components=1',
+    'Fit 3 · EFA on X · n_components=2, cutoff=None','Inspect fit 3 · 1 plot'].map(text=>({text}));
+  assert.deepEqual(workflowPreview({fits:3,steps}),{title:'PCA + EFA analysis',labels:[
+    'Fit 1 · PCA · n_components=0.999','Fit 2 · PCA · 1 component',
+    'Fit 3 · EFA · n_components=2, cutoff=None','Inspect fit 3 · 1 plot'
+  ]});
 });

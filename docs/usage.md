@@ -60,7 +60,8 @@ downloading a notebook, supplying measurements or connecting an AI account.
 1. In Desktop Home choose **Preview demo** or **Help & resources → Example
    study**, then **Copy to my workspace**. In standalone JupyterLab choose
    **Create FTIR example…** in Assistant Home. Create the study.
-2. In **Workflow**, choose **Review workflow** then **Add workflow**.
+2. In **Workflow**, check the four steps under **PCA analysis**. Choose
+   **Add workflow**. You can inspect the code first with **Review details…**.
    Review the code and select **Run notebook… → Archive and run** above
    the tabs. If you dismissed the offer, **Clean run…** restarts the
    kernel and runs all cells after confirmation.
@@ -97,11 +98,15 @@ Home. In the Desktop or browser study panel, choose **+ New study…**
 then **Start from → Gallery example**. Search by method,
 plugin or dataset. Try **MCRALS** for mixtures, **PLS** for calibration or
 **SIMPLISMA** for initial profiles. Desktop also offers **Open documentation**.
-Select an example, check the study title and create the study. Only the
-catalogue and the chosen notebook are downloaded from the latest documentation.
+Search **NMR** or **RMN** for the plugin gallery. Try **RMN Bruker** and
+select **Read a Bruker TopSpin 1D FID**. Install `spectrochempy-nmr` in the
+workspace before running it. The gallery reads the core and NMR documentation
+indexes independently. If one site is unavailable, the other can still appear.
+Select an example, check the study title and create the study. The Assistant
+downloads only the selected notebook, using its example page for NMR.
 Review code before running. Some examples require additional data or plugins.
 
-**Review workflow** can recognize Python calls to SpectroChemPy estimators,
+**Detected workflow** can recognize Python calls to SpectroChemPy estimators,
 including slices, multiple inputs and chained fits. Check the proposed links.
 Dynamic code, aliases and control flow can leave gaps. Link cells manually
 when needed. Analysis uses the study server and does not run code.
@@ -124,7 +129,7 @@ the same spectra. You can compare the plots without saving a project trial.
    **Explore an IR series with PCA** and select **Import notebook**.
    Create the study. Check **Current study** and open its notebook.
    The example needs the sample file `irdata/nh4y-activation.spg`.
-2. In **Workflow**, choose **Review workflow**. Check the cells linked to
+2. In **Workflow**, choose **Review details…**. Check the cells linked to
    the read, mask, fit and plots. Choose **Add workflow**.
 3. Above **Workflow** and **Project**, choose **Run notebook…** under
    **Restore notebook session**. Review the code and select **Archive and run**.
@@ -143,6 +148,10 @@ the same spectra. You can compare the plots without saving a project trial.
 
 ### Which history do I need?
 
+- **I ran the notebook before adding the workflow.** **Executed** means the
+  notebook shows an execution count. PCA history starts with a complete
+  linked run. Save any kernel variables you need, then choose **Clean run…**
+  to restart and run all cells before changing the component count.
 - **I forgot to record a trial.** Check **Compare notebook runs…** above
   the tabs for the cells run through the panel, even without a workflow.
   For linked PCA plots, also look under the fit for **PCA history**.
@@ -227,7 +236,7 @@ including a note explaining your choice. **Go to Code cell** returns to the cell
 even after you move it. Selecting a linked cell offers **Show step**.
 **Unlink** removes the bookmark and keeps the cell.
 
-**Review workflow** can recognize a fit on a variable assigned in the
+**Detected workflow** can recognize a fit on a variable assigned in the
 notebook, including a model from a plugin such as `scp.iris.IRIS(...)`.
 For example, after `b.fit(X)` and `clean = b.transform()`, a subsequent
 `model.fit(clean)` can appear in the same workflow. **Input X · last assignment**
@@ -242,8 +251,10 @@ keeps an editable custom method with links to those cells. No project trials
 are created. The proposal follows notebook order and can miss indirect calls,
 branches and changes made in the kernel. Review the links after editing code.
 
-For common calls such as `pca.fit(X)`, the panel can suggest **Add & link**
-or **Link**. **Suggested steps** lists recognized calls in notebook order.
+**Detected workflow** groups related cells before execution. **Review details…**
+shows the code for each step. **Add workflow** links the cells without running
+them. For remaining calls such as a separate data import, **Suggested steps**
+can offer **Add & link** or **Link** in notebook order.
 After Shift+Enter, the suggestion stays with the original cell. Click its
 number to inspect the code. **Ignore** hides this suggestion for this version
 of the cell. The local study context remembers up to 256 dismissal hashes.
