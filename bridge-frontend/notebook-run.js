@@ -12,7 +12,7 @@ export function preflight(widget,indices) {
   }
 }
 
-export async function executeCells(widget,cells,indices,commands,current) {
+export async function executeCells(widget,cells,indices,commands,current,onExecuted) {
   const notebook=widget.content;
   const kernel=widget.sessionContext.session?.kernel;
   const counts=cells.map((_,i)=>notebook.model.cells.get(i).executionCount);
@@ -39,6 +39,10 @@ export async function executeCells(widget,cells,indices,commands,current) {
     if (result===false || !cell.executionCount || cell.isDirty || cell.sharedModel.getOutputs().some(o=>o.output_type==='error'))
       throw Error('Execution stopped. Inspect the cell before continuing.');
     check();
+    if (onExecuted) {
+      await onExecuted(i);
+      check();
+    }
   }
 }
 
@@ -85,4 +89,25 @@ export async function prepareRun(kernel,cells,indices,clean=false) {
   if (present==='True') return plan;
   if (present!=='False') throw Error('Could not check scp. Run from the first cell or choose Clean run.');
   return {indices:all,warning:'scp is missing from this kernel. Run from the beginning to import SpectroChemPy and rebuild the notebook variables.'};
+}
+
+// Silent user expressions leave the input counter unchanged. A remote kernel
+// without the bridge still provides ordinary cell displays.
+export async function modelSummary(kernel,fits) {
+  const names=fits.filter(f=>f.variable && /^[A-Za-z_]\w{0,79}$/.test(f.variable))
+    .slice(0,8).map(f=>[f.variable,Number(!!f.result_only)]);
+  if (!names.length) return '';
+  try {
+    if ((await kernel.info)?.language_info?.name?.toLowerCase()!=='python') return '';
+    const expression="__import__('scpy_installer_save_bridge.notebook_analysis',fromlist=['capture']).capture(globals(),"+JSON.stringify(names)+")";
+    const reply=await kernel.requestExecute({code:'',silent:true,store_history:false,allow_stdin:false,
+      user_expressions:{models:expression}}).done;
+    const deadline=Date.now()+2000;
+    while (kernel.status==='busy' && Date.now()<deadline)
+      await new Promise(resolve=>setTimeout(resolve,30));
+    const text=reply.content.user_expressions?.models?.data?.['application/json']?.summary;
+    return typeof text==='string'?text.slice(0,8000):'';
+  } catch {
+    return '';
+  }
 }

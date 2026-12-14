@@ -32,7 +32,8 @@ def _validate_run(entry):
             or not 1 <= len(entry["cells"]) <= 256):
         raise ValueError("Invalid run record.")
     for cell in entry["cells"]:
-        if (not isinstance(cell, dict) or set(cell) != {"id", "source", "count", "outputs"}
+        if (not isinstance(cell, dict) or set(cell) - {"analysis"} != {"id", "source", "count", "outputs"}
+                or not isinstance(cell.get("analysis", ""), str) or len(cell.get("analysis", "")) > 8000
                 or not isinstance(cell["id"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", cell["id"])
                 or not isinstance(cell["source"], str) or not 1 <= len(cell["source"]) <= 50000
                 or type(cell["count"]) is not int or cell["count"] < 1
@@ -195,6 +196,7 @@ def _run_cells(entry):
         source = cell["source"]
         cells.append({"cell_index": index, "cell_id": cell["id"], "execution_count": cell["count"],
                       "source_preview": source[:120],
+                      **({"analysis": cell["analysis"][:2000]} if "analysis" in cell else {}),
                       "output_count": len(cell["outputs"]),
                       "images": [i for i, out in enumerate(cell["outputs"]) if out.get("png")]})
     return cells
@@ -294,6 +296,8 @@ def read_run_history(workspace, target, request):
             pass
     summary["output_count"] = len(cell["outputs"])
     summary.pop("cells")
+    if "analysis" in cell:
+        summary["analysis"] = cell["analysis"]
     summary["written_calls"] = _written_calls(cell["source"])
     return {**summary, "cell_index": index, "source": cell["source"], "output": output,
             "text": text[start:start+4000], "next_text_offset": start+4000 if start+4000 < len(text) else None,

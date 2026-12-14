@@ -71,3 +71,15 @@ test('unambiguous repeated fits retain the mask, options and plots',()=>{
   const fits=[3,5].map(index=>({index,constructor:2,method:'PCA',inputs:[['X',0]],inspect:[index+1]}));
   assert.deepEqual(withAnalysis(local,cells,fits),local);
 });
+import {modelSummary} from '../notebook-run.js';
+
+test('model capture uses a silent expression with name data only',async()=>{
+  const kernel={info:{language_info:{name:'python'}},requestExecute(options){
+    assert.equal(options.silent,true);
+    assert.equal(options.store_history,false);
+    assert.ok(options.user_expressions.models.endsWith('globals(),[["foo",0]])'));
+    return {done:{content:{user_expressions:{models:{data:{'application/json':{summary:'summary'}}}}}}};
+  }};
+  assert.equal(await modelSummary(kernel,[{variable:'foo'},{variable:'bar()'}]),'summary');
+  assert.equal(await modelSummary(kernel,[{variable:'bar()'}]),'');
+});
