@@ -9,7 +9,7 @@ import {cellLabels, linkCell, locateCell, observeCells, scanNotebook, currentSug
 import { studySelection } from './study-selection';
 import { ILayoutRestorer } from '@jupyterlab/application';
 import { Notification, Dialog, ICommandPalette, IMovableSectionRegistry, MainAreaWidget, showDialog } from '@jupyterlab/apputils';
-import {withAnalysis,notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
+import {workflowPreview,withAnalysis,notebookWorkflows,executionEvidence,stepExecution,workflowLinks,alreadyLinked,plotUpdate} from './notebook-workflow.js';
 import {planWorkflow,insertWorkflow,snapshot} from './workflow-preview.js';
 import {reviewWorkflow} from './preview-dialog.js';
 import { readHint, readHints } from './read-hints.js';
@@ -229,7 +229,10 @@ class StudyForm extends Widget {
         this.studyTitle.value=suggested=item?.title || '';
       }
       this.gallery=item ? {id:item.id,revision:catalogue.revision} : null;
-      if (catalogue) detail.textContent=item ? [item.summary,item.tags].join('\n') : 'No matching examples.';
+      if (catalogue) {
+        const details=item?[item.summary,item.tags]:['No matching examples.'];
+        detail.textContent=[catalogue.notice,...details].filter(Boolean).join('\n');
+      }
       this.studyTitle.setCustomValidity(item ? '' : 'Select a gallery example first.');
       this.studyTitle.dispatchEvent(new Event('input',{bubbles:true}));
     };
@@ -436,8 +439,16 @@ export const assistantPlugin = {
     const later=element('button','','Later');
     const restoreActions=element('div','scpy-method-actions');
     restoreActions.append(restoreRun,later);
-    restore.append(element('strong','','Restore notebook session'),
-      element('div','','No cells have run in this kernel. Run the notebook to recreate datasets and models.'),restoreActions);
+    const restoreTitle=element('strong');
+    const restoreHint=element('div');
+    const guideFirstRun=detected=>{
+      restoreTitle.textContent=detected?'Start here':'Restore notebook session';
+      restoreHint.textContent=detected ?
+        'Choose Add workflow below, then Run notebook… to save your first linked run.' :
+        'No cells have run in this kernel. Run the notebook to recreate datasets and models.';
+      restoreRun.classList.toggle('scpy-assistant-primary',!detected);
+    };
+    restore.append(restoreTitle,restoreHint,restoreActions);
     restore.hidden=true;
     const compareRuns=element('button','scpy-quiet','Compare notebook runs…');
     executionTools.append(orderNotice,restore,runButtons,compareRuns);
@@ -597,10 +608,14 @@ export const assistantPlugin = {
       return button;
     };
     let observedNotebook, stopObserving, stopRestore, dismissRestore;
+    const firstPcaRun=()=>restore.hidden ?
+      'No PCA runs saved yet. Clean run… restarts the kernel and saves the first linked run. Save any variables you need first.' :
+      'No PCA runs saved yet. Choose Run notebook… above to save the first linked run.';
     const updateRestore=()=>{
       restore.hidden=!dismissRestore || !restoreRun.onclick;
       const remaining=runButtons.firstElementChild;
       if (remaining) remaining.hidden=!restore.hidden;
+      for (const hint of blocks.querySelectorAll('.scpy-empty-history')) hint.textContent=firstPcaRun();
     };
     const activeNotebook = study => {
       const widget = app.shell.currentWidget;
@@ -673,6 +688,7 @@ export const assistantPlugin = {
     },settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/variants');
     const workflowHistory=(study,values)=>branchRequest(study,{fitId:'~'},values);
     const runIndexes=new WeakMap();
+    const runLabel=value=>value==='Run recorded'?'Executed':value==='No run recorded'?'Not run':value;
     const historyPanel=(study,notebook,branch,locked,active)=>{
       const group=element('div','scpy-pca-history');
       const past=element('button','scpy-quiet','PCA history…');
@@ -693,6 +709,10 @@ export const assistantPlugin = {
       index.get(branch.fitId).then(entries=>{
         if (!group.isConnected || !entries) return;
         const n=entries.length;
+        if (!n) {
+          group.replaceChildren(element('div','scpy-assistant-muted scpy-empty-history',firstPcaRun()));
+          return;
+        }
         past.textContent=n>1?'Compare PCA runs ('+n+')…':'PCA history ('+n+')…';
         if (!active) return;
         for (const {components,saved} of entries.slice(-3).reverse()) {
@@ -914,10 +934,10 @@ export const assistantPlugin = {
       status.textContent='Variant applied. Review and run the cell yourself. Code history is available in Try a variant.';
       await notebook.scrollToItem(target.index,'center');
     });
-    const reviewPath = (study,state,notebook,cells,path) => run(async()=>{
+    const canLinkPath=(path,state,update)=>path.steps.length<=32 &&
+      path.steps.every(step=>step.ids.length<=32) && (!!update || state.guides.length<8);
+    const reviewPath = async (cells,path,update,allowed) => {
       const labels=cellLabels(cells);
-      const update=plotUpdate(path,state.guides);
-      const original=JSON.stringify(state.guides);
       const body=new Widget({node:element('div','scpy-notebook-preview')});
       body.node.append(element('p','','Proposed from notebook order. Expand a step to check the code. No execution or results verified.'));
       const list=element('div','scpy-preview-list');
@@ -932,7 +952,6 @@ export const assistantPlugin = {
         }
         list.append(part);
       }
-      const allowed=path.steps.length<=32 && path.steps.every(step=>step.ids.length<=32) && (update || state.guides.length<8);
       body.node.append(element('p','',allowed ? update ?
         'Insert the new plot steps into the existing method. Keep all existing links and decisions.' :
         'Add an editable method with links to these cells. The notebook and project trials stay unchanged.' :
@@ -940,12 +959,19 @@ export const assistantPlugin = {
       const buttons=[Dialog.cancelButton({label:allowed?'Cancel':'Close'})];
       if (allowed) buttons.push(Dialog.okButton({label:update?'Update workflow':'Add workflow'}));
       const answer=await showDialog({title:'Notebook workflow · '+path.name,body,buttons});
-      if (!allowed || !answer.button.accept) return;
+      return answer.button.accept;
+    };
+    const addPath = (study,state,notebook,cells,path,reviewDetails) => run(async()=>{
+      const update=plotUpdate(path,state.guides);
+      const original=JSON.stringify(state.guides);
+      const allowed=canLinkPath(path,state,update);
+      if ((reviewDetails || update || !allowed) && !await reviewPath(cells,path,update,allowed)) return;
+      if (!allowed) return;
       if (selected()!==study || activeNotebook(study)!==notebook ||
           JSON.stringify(state.guides)!==original || JSON.stringify(snapshot(notebook))!==JSON.stringify(cells) || alreadyLinked(path,state.guides)) {
         throw new Error('The notebook or workflow changed. Analyze it again.');
       }
-      const block=update?.block || activeGuides.append(study.folder,{id:'custom',title:'Custom method',steps:path.steps.map(step=>step.text)});
+      const block=update?.block || activeGuides.append(study.folder,{id:'custom',title:workflowPreview(path).title,steps:path.steps.map(step=>step.text)});
       if (update) {
         editSteps(block,steps=>{
           for (const i of update.insertions) steps.splice(i,0,{text:path.steps[i].text,enabled:true});
@@ -972,6 +998,7 @@ export const assistantPlugin = {
     };
     const renderSuggestions = async (study,state,notebook,locked,rescan=false,scan=null) => {
       const generation = ++scanGeneration;
+      guideFirstRun(false);
       suggestions.hidden = true;
       analyze.disabled = locked || !notebook;
       analyze.title = notebook ? 'Review code locally without running it.' : 'Open the study notebook first.';
@@ -1001,7 +1028,7 @@ export const assistantPlugin = {
       if (!valid()) return;
       const paths = withAnalysis(scan?.paths || notebookWorkflows(cells),cells,fits);
       const proposed = paths.filter(path=>!alreadyLinked(path,state.guides));
-      const covered = new Set(paths.filter(path=>alreadyLinked(path,state.guides))
+      const covered = new Set(paths.filter(path=>alreadyLinked(path,state.guides) || canLinkPath(path,state,plotUpdate(path,state.guides)))
         .flatMap(path=>path.steps.flatMap(step=>step.ids)));
       const matches = [];
       for (const row of rows) {
@@ -1021,18 +1048,36 @@ export const assistantPlugin = {
       suggestions.hidden = !matches.length && !rescan && !proposed.length;
       for (const path of proposed) {
         const update=plotUpdate(path,state.guides);
-        const button=element('button','scpy-path-button',update ?
-          'Review new plot'+(update.insertions.length===1?'':'s')+' · '+path.name : 'Review workflow · '+path.name+' · '+path.fits+(path.fits===1?' fit':' fits'));
-        button.disabled=locked;
-        button.onclick=()=>{if (valid()) void reviewPath(study,state,notebook,cells,path);};
-        suggestions.append(button);
+        const action=(label,style,reviewDetails)=>{
+          const button=element('button',style,label);
+          button.disabled=locked;
+          button.onclick=()=>{if (valid()) void addPath(study,state,notebook,cells,path,reviewDetails);};
+          return button;
+        };
+        if (update) {
+          suggestions.append(action('Review new plot'+(update.insertions.length===1?'':'s')+' · '+path.name,'scpy-path-button',true));
+          continue;
+        }
+        const {title,labels}=workflowPreview(path);
+        const card=element('section','scpy-detected-workflow');
+        const steps=element('ol');
+        for (const label of labels) steps.append(element('li','',label));
+        card.append(element('div','scpy-assistant-muted','Detected workflow'),
+          element('strong','',title),steps);
+        if (canLinkPath(path,state,update)) {
+          card.append(element('div','scpy-assistant-muted','Links these cells without running them.'),
+            action('Add workflow','scpy-assistant-primary',false));
+          if (!state.guides.length) guideFirstRun(true);
+        } else card.append(element('div','','This workflow exceeds the study limits.'));
+        card.append(action('Review details…','scpy-quiet',true));
+        suggestions.append(card);
       }
       if (!matches.length && proposed.length) return;
       if (suggestions.hidden) return;
       const details = element('details','scpy-suggestions');
       details.open = view.open && (!proposed.length || rescan);
       details.ontoggle = () => {if (details.isConnected) view.open = details.open;};
-      details.append(element('summary','', 'Suggested steps ('+matches.length+')'),
+      details.append(element('summary','', (proposed.length?'Other suggested steps (':'Suggested steps (')+matches.length+')'),
         element('div','scpy-assistant-muted',matches.length ? 'Detected in code · Execution not checked' :
           'No new links detected. You can still link cells manually.'));
       const reads = readHints(notebook);
@@ -1277,6 +1322,10 @@ export const assistantPlugin = {
       if (changed) activeGuides.changed(study.folder);
       renderCell(study,state,notebook,locked,labels);
       if (!targetCard.hidden) void renderSuggestions(study,state,notebook,locked,false,scan);
+      else {
+        scanGeneration++;
+        guideFirstRun(false);
+      }
       resetWorkflow.hidden = !state.guides.length && !state.ignored?.length;
       const full = state.guides.length >= 8;
       previewTools.hidden = !state.guides.length;
@@ -1349,7 +1398,7 @@ export const assistantPlugin = {
           const count = block.cell_links?.[key]?.length;
           const execution=block.id==='custom' && stepExecution(block.cell_links?.[key],evidence);
           if (execution) {
-            const badge=element('span','scpy-step-mark',execution);
+            const badge=element('span','scpy-step-mark',runLabel(execution));
             badge.title='Notebook execution record only. Check the execution order above this cell.';
             button.appendChild(badge);
           }
@@ -1426,7 +1475,7 @@ export const assistantPlugin = {
             const caption = index >= 0 ? 'Go to '+labels[index] : notebook ? 'Cell missing or ambiguous' : 'Open linked cell';
             const record=execution && evidence.get(id);
             const go = element('button','scpy-quiet',caption);
-            if (record && index>=0 && ids.length>1) row.appendChild(element('span','scpy-step-mark',record));
+            if (record && index>=0 && ids.length>1) row.appendChild(element('span','scpy-step-mark',runLabel(record)));
             go.disabled = locked || (!!notebook && index < 0);
             go.onclick = () => showCell(study,id);
             const remove = element('button','scpy-quiet','Unlink');
@@ -1544,7 +1593,7 @@ export const assistantPlugin = {
               const linked=cells.flatMap((cell,i)=>cell.type==='code' && ids.includes(cell.id)?[labels[i]]:[]);
               if (!linked.length) continue;
               const badge=button.querySelector('.scpy-step-mark');
-              if (badge?.textContent==='Run recorded') badge.textContent=linked.join(', ');
+              if (badge?.textContent==='Executed') badge.textContent=linked.join(', ');
               else if (!badge) button.append(element('span','scpy-step-mark',linked.join(', ')));
             }
           }

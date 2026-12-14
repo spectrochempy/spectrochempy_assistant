@@ -36,7 +36,7 @@ de données. Dans Home, choisis **Preview demo** ou **Example study**, puis
 **Copy to my workspace**. Dans JupyterLab seul, choisis **Create FTIR example…**.
 Crée l’étude, puis suis les indications du notebook.
 
-1. Choisis **Review workflow → Add workflow**, puis **Run notebook… → Archive and run**.
+1. Choisis **Add workflow**, puis **Run notebook… → Archive and run**.
 2. Remplace `n_components=2` par `n_components=3` et confirme **Run remaining cells…**.
 3. Ouvre **Fit 1 → Compare PCA runs…**. La troisième composante explique
    environ 4,6 % de la variance des douze spectres simulés. Les deux premiers
@@ -44,6 +44,11 @@ Crée l’étude, puis suis les indications du notebook.
    si tu garderais la troisième composante et pourquoi.
 
 ## Pour aller plus loin avec la galerie
+
+Pour explorer la RMN, choisis **+ New study… → Gallery example** et cherche
+**RMN** ou **NMR**. Avec **RMN Bruker**, tu trouveras notamment **Read a Bruker
+TopSpin 1D FID**. Installe `spectrochempy-nmr` dans le workspace avant de
+lancer cet exemple.
 
 Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
 Pour cet exercice, garde les mêmes spectres et le même masque. Seule la
@@ -55,7 +60,7 @@ façon de choisir le nombre de composantes va changer.
    ouvre **Explore an IR series with PCA**, puis clique sur **Import notebook**.
    Crée l’étude et vérifie son nom dans **Current study**. L’exemple utilise
    le fichier de démonstration `irdata/nh4y-activation.spg`.
-2. Dans **Workflow**, ouvre **Review workflow**. Vérifie les liens entre
+2. Dans **Workflow**, ouvre **Review details…**. Vérifie les liens entre
    la lecture, le masque, l’ajustement et les graphiques, puis choisis
    **Add workflow**. Cliquer sur une étape permet de retrouver son code.
    Une même cellule peut contenir plusieurs étapes.
@@ -105,7 +110,7 @@ façon de choisir le nombre de composantes va changer.
 - **Code cell 5** désigne la cinquième cellule de code dans le document.
   Le nombre entre crochets, par exemple `[9]`, indique l’ordre d’exécution
   dans le noyau. Les cellules de texte ne comptent pas dans cette numérotation.
-- **Run recorded** indique qu’une exécution a été enregistrée. Après une
+- **Executed** indique une trace d’exécution dans le notebook. L’historique PCA se remplit après avoir lié les cellules et relancé le calcul et ses graphiques. Après une
   réouverture, les figures peuvent encore être visibles alors que le noyau
   est vide. En cas de doute, utilise **Clean run…** après avoir sauvegardé
   les variables utiles.

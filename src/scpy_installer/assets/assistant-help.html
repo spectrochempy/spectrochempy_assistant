@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="a50d5f8fe716fc9df716a5e69b5805703cf43d8665ea339ee5d263a0e267e809">
+<meta name="scpy-help-source-sha256" content="54fba3d839c7d2132b388ab9a219315127865703eab154b4306e912d06432608">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -57,7 +57,8 @@ downloading a notebook, supplying measurements or connecting an AI account.</p>
 <li>In Desktop Home choose <strong>Preview demo</strong> or <strong>Help &amp; resources → Example
 study</strong>, then <strong>Copy to my workspace</strong>. In standalone JupyterLab choose
 <strong>Create FTIR example…</strong> in Assistant Home. Create the study.</li>
-<li>In <strong>Workflow</strong>, choose <strong>Review workflow</strong> then <strong>Add workflow</strong>.
+<li>In <strong>Workflow</strong>, check the four steps under <strong>PCA analysis</strong>. Choose
+<strong>Add workflow</strong>. You can inspect the code first with <strong>Review details…</strong>.
 Review the code and select <strong>Run notebook… → Archive and run</strong> above
 the tabs. If you dismissed the offer, <strong>Clean run…</strong> restarts the
 kernel and runs all cells after confirmation.</li>
@@ -88,10 +89,14 @@ Home. In the Desktop or browser study panel, choose <strong>+ New study…</stro
 then <strong>Start from → Gallery example</strong>. Search by method,
 plugin or dataset. Try <strong>MCRALS</strong> for mixtures, <strong>PLS</strong> for calibration or
 <strong>SIMPLISMA</strong> for initial profiles. Desktop also offers <strong>Open documentation</strong>.
-Select an example, check the study title and create the study. Only the
-catalogue and the chosen notebook are downloaded from the latest documentation.
+Search <strong>NMR</strong> or <strong>RMN</strong> for the plugin gallery. Try <strong>RMN Bruker</strong> and
+select <strong>Read a Bruker TopSpin 1D FID</strong>. Install <code>spectrochempy-nmr</code> in the
+workspace before running it. The gallery reads the core and NMR documentation
+indexes independently. If one site is unavailable, the other can still appear.
+Select an example, check the study title and create the study. The Assistant
+downloads only the selected notebook, using its example page for NMR.
 Review code before running. Some examples require additional data or plugins.</p>
-<p><strong>Review workflow</strong> can recognize Python calls to SpectroChemPy estimators,
+<p><strong>Detected workflow</strong> can recognize Python calls to SpectroChemPy estimators,
 including slices, multiple inputs and chained fits. Check the proposed links.
 Dynamic code, aliases and control flow can leave gaps. Link cells manually
 when needed. Analysis uses the study server and does not run code.</p>
@@ -111,7 +116,7 @@ the same spectra. You can compare the plots without saving a project trial.</p>
 <strong>Explore an IR series with PCA</strong> and select <strong>Import notebook</strong>.
 Create the study. Check <strong>Current study</strong> and open its notebook.
 The example needs the sample file <code>irdata/nh4y-activation.spg</code>.</li>
-<li>In <strong>Workflow</strong>, choose <strong>Review workflow</strong>. Check the cells linked to
+<li>In <strong>Workflow</strong>, choose <strong>Review details…</strong>. Check the cells linked to
 the read, mask, fit and plots. Choose <strong>Add workflow</strong>.</li>
 <li>Above <strong>Workflow</strong> and <strong>Project</strong>, choose <strong>Run notebook…</strong> under
 <strong>Restore notebook session</strong>. Review the code and select <strong>Archive and run</strong>.
@@ -130,6 +135,10 @@ the first two axes.</li>
 </ol>
 <h3>Which history do I need?</h3>
 <ul>
+<li><strong>I ran the notebook before adding the workflow.</strong> <strong>Executed</strong> means the
+notebook shows an execution count. PCA history starts with a complete
+linked run. Save any kernel variables you need, then choose <strong>Clean run…</strong>
+to restart and run all cells before changing the component count.</li>
 <li><strong>I forgot to record a trial.</strong> Check <strong>Compare notebook runs…</strong> above
 the tabs for the cells run through the panel, even without a workflow.
 For linked PCA plots, also look under the fit for <strong>PCA history</strong>.
@@ -203,7 +212,7 @@ step and click <strong>Link current</strong>. You can link several cells to a st
 including a note explaining your choice. <strong>Go to Code cell</strong> returns to the cell
 even after you move it. Selecting a linked cell offers <strong>Show step</strong>.
 <strong>Unlink</strong> removes the bookmark and keeps the cell.</p>
-<p><strong>Review workflow</strong> can recognize a fit on a variable assigned in the
+<p><strong>Detected workflow</strong> can recognize a fit on a variable assigned in the
 notebook, including a model from a plugin such as <code>scp.iris.IRIS(...)</code>.
 For example, after <code>b.fit(X)</code> and <code>clean = b.transform()</code>, a subsequent
 <code>model.fit(clean)</code> can appear in the same workflow. <strong>Input X · last assignment</strong>
@@ -216,8 +225,10 @@ inspect its source cells, including masks and plot calls. <strong>Add workflow</
 keeps an editable custom method with links to those cells. No project trials
 are created. The proposal follows notebook order and can miss indirect calls,
 branches and changes made in the kernel. Review the links after editing code.</p>
-<p>For common calls such as <code>pca.fit(X)</code>, the panel can suggest <strong>Add &amp; link</strong>
-or <strong>Link</strong>. <strong>Suggested steps</strong> lists recognized calls in notebook order.
+<p><strong>Detected workflow</strong> groups related cells before execution. <strong>Review details…</strong>
+shows the code for each step. <strong>Add workflow</strong> links the cells without running
+them. For remaining calls such as a separate data import, <strong>Suggested steps</strong>
+can offer <strong>Add &amp; link</strong> or <strong>Link</strong> in notebook order.
 After Shift+Enter, the suggestion stays with the original cell. Click its
 number to inspect the code. <strong>Ignore</strong> hides this suggestion for this version
 of the cell. The local study context remembers up to 256 dismissal hashes.

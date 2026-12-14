@@ -380,12 +380,13 @@ function openGallery() {
   input.focus();
   return perform('Loading gallery…',async()=>{
     try {
-      const {examples,revision}=await window.assistant.galleryIndex();
+      const {examples,revision,notice}=await window.assistant.galleryIndex();
       if (!picker.open) return;
       const selected=()=>examples.find(item=>item.id===list.value);
       list.onchange=()=>{
         const item=selected();
-        detail.textContent=item?[item.summary,item.tags].join('\n'):'No matching examples.';
+        const details=item?[item.summary,item.tags]:['No matching examples.'];
+        detail.textContent=[notice,...details].filter(Boolean).join('\n');
         choose.disabled=!item;
       };
       input.oninput=()=>{

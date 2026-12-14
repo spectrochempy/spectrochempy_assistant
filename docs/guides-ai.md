@@ -34,8 +34,10 @@ including a note explaining your choice. **Go to cell** returns to the cell
 even after you move it. Selecting a linked cell offers **Show step**.
 **Unlink** removes the bookmark and keeps the cell.
 
-For common calls such as `pca.fit(X)`, the panel can suggest **Add & link**
-or **Link**. **Suggested steps** lists recognized calls in notebook order.
+**Detected workflow** groups related cells before execution. **Review details…**
+shows the code for each step. **Add workflow** links the cells without running
+them. For remaining calls such as a separate data import, **Suggested steps**
+can offer **Add & link** or **Link** in notebook order.
 After Shift+Enter, the suggestion stays with the original cell. Click its
 number to inspect the code. **Ignore** hides this suggestion for this version
 of the cell. The local study context remembers up to 256 dismissal hashes.

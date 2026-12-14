@@ -125,6 +125,25 @@ export function notebookWorkflows(cells) {
   }));
 }
 
+// Keep the full code-oriented labels for links, editing and review.
+export function workflowPreview(path) {
+  const methods=new Set();
+  const labels=path.steps.map(({text})=>{
+    const fit=/^Fit (\d+) · (\w+)(?: on [^·]+?)?(?: · (.+))?$/.exec(text);
+    if (fit) {
+      const [,number,method,options]=fit;
+      methods.add(method);
+      const count=/^n_components\s*=\s*([1-9]\d*)$/.exec(options)?.[1];
+      const detail=count ? count+(count==='1'?' component':' components') : options;
+      return (path.fits>1?'Fit '+number+' · ':'Fit ')+method+(detail?' · '+detail:'');
+    }
+    if (/^(Read|Plot|Input) /.test(text)) return text.split(' · ')[0];
+    return path.fits===1 ? text.replace(/^Inspect fit 1\b/,'Inspect results') : text;
+  });
+  const title=methods.size ? [...methods].join(' + ')+' analysis' : 'Notebook analysis';
+  return {title:title.length<=80?title:'Notebook analysis',labels};
+}
+
 export function workflowLinks(candidate) {
   return Object.fromEntries(candidate.steps.map((step,i)=>['step-'+i,step.ids]));
 }

@@ -424,3 +424,14 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-assistant-panel .scpy-study-management {border-bottom:1px solid var(--jp-border-color2);margin-bottom:4px;}
 .scpy-assistant-panel .scpy-study-management button:first-child {font-weight:600;}
 .scpy-assistant-panel .scpy-study-management .scpy-delete-study {margin-left:auto;color:var(--jp-error-color1);}
+
+.scpy-detected-workflow {
+  margin: 8px 0;
+  padding: 9px;
+  border-left: 3px solid var(--jp-brand-color1);
+  background: color-mix(in srgb, var(--jp-brand-color1) 7%, var(--jp-layout-color1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.scpy-detected-workflow ol { margin: 6px 0; padding-left: 1.5em; }
+.scpy-assistant-panel .scpy-detected-workflow button { width: 100%; margin-top: 5px; }
