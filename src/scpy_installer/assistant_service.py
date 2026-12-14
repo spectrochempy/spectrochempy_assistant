@@ -134,7 +134,7 @@ class StudyService:
 
     def create(self, values):
         self._root()
-        if not isinstance(values, dict) or set(values) - {"title", "language", "data_dir", "link_data", "demo"}:
+        if not isinstance(values, dict) or set(values) - {"title", "language", "data_dir", "link_data", "demo", "gallery"}:
             raise ValueError("Provide a study title, language and optional data folder")
         if not isinstance(values.get("title"), str) or not isinstance(values.get("language", "en"), str) or values.get("language", "en") not in {"en", "fr"}:
             raise ValueError("Provide a title and an English or French document language")
@@ -145,10 +145,17 @@ class StudyService:
         demo = values.get("demo", False)
         if not isinstance(demo, bool) or (demo and values.get("data_dir")):
             raise ValueError("The FTIR example uses its own synthetic data.")
+        starter = add_demo_material if demo else None
+        if "gallery" in values:
+            from .desktop_examples import downloaded_gallery_starter
+            from .gallery_catalog import download
+            if demo or values.get("data_dir"):
+                raise ValueError("Gallery studies use a separate data folder.")
+            starter = downloaded_gallery_starter(download(values["gallery"]))
         packages = [{"name": dist.name, "version": dist.version} for dist in metadata.distributions()]
         folder = create_study_files(self.workspace, values["title"], packages, language=values.get("language", "en"),
                                     data_dir=values.get("data_dir") or None, link_data=values.get("link_data", True),
-                                    starter=add_demo_material if demo else None)
+                                    starter=starter)
         return self._item(folder)
 
     def _data_entries(self, values):
@@ -472,3 +479,15 @@ class AssistantAnalysisHandler(APIHandler):
         except ValueError:
             raise web.HTTPError(400, "Unsupported notebook size or format.") from None
         self.finish(result)
+
+
+class AssistantGalleryHandler(APIHandler):
+    @web.authenticated
+    @authorized(action="read", resource="contents")
+    async def get(self):
+        from .gallery_catalog import catalogue
+
+        try:
+            self.finish(await asyncio.to_thread(catalogue))
+        except ValueError as exc:
+            raise web.HTTPError(502, str(exc)) from exc

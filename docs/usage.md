@@ -83,6 +83,31 @@ In browser-only Lab, open the command palette with **View → Activate Command
 Palette** and search for **New SpectroChemPy study**. Other occasional study
 commands are also available there.
 
+## Find a gallery notebook
+
+With a ready workspace, choose **Start from a gallery example…** on Desktop
+Home or **Gallery examples…** above **Current study** in browser JupyterLab.
+In Desktop's study panel, expand **Study tools** to find the same button. Search by method,
+plugin or dataset. Try **MCRALS** for mixtures, **PLS** for calibration or
+**SIMPLISMA** for initial profiles. Desktop also offers **Open documentation**.
+Select an example, check the study title and create the study. Only the
+catalogue and the chosen notebook are downloaded from the latest documentation.
+Review code before running. Some examples require additional data or plugins.
+
+**Review workflow** can recognize Python calls to SpectroChemPy estimators,
+including slices, multiple inputs and chained fits. Check the proposed links.
+Dynamic code, aliases and control flow can leave gaps. Link cells manually
+when needed. Analysis uses the study server and does not run code.
+
+For a comparison, use **Run from here…** or **Clean run…** twice, changing
+a model setting between runs. Open **Compare notebook runs…**. Where available,
+**Model at cell completion** shows selected public settings, result parameters,
+diagnostics and output shapes. The model must still be named in the Python
+kernel and the kernel needs the Assistant bridge. A later fit in the same cell
+can replace it. A missing summary leaves the code and displays available.
+Check inputs and units before interpreting differences. Only confirmed runs
+collect these summaries. A single Shift+Enter does not archive a general run.
+
 ## First comparison with the PCA gallery example
 
 How much variance do you gain by keeping five components? Try two fits on

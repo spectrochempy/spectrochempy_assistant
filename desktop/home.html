@@ -45,7 +45,7 @@
             <h2 id="start-heading">Start</h2>
             <div class="card-content start-actions">
               <button id="start-study" class="primary">New study</button>
-              <button data-resource="gallery">Start from a gallery example…</button>
+              <button id="gallery-start" data-resource="gallery">Start from a gallery example…</button>
               <button id="open-study">Open study…</button>
               <button id="resume" hidden>Resume study</button>
             </div>
@@ -77,6 +77,19 @@
         </div>
       </div>
     </div>
+    <dialog id="gallery-picker" aria-labelledby="gallery-heading">
+      <h2 id="gallery-heading">Gallery examples</h2>
+      <label>Search by method, dataset or plugin
+        <input id="gallery-query" type="search" placeholder="PCA, PLS, MCRALS…">
+      </label>
+      <select id="gallery-results" aria-label="Gallery examples" size="8"></select>
+      <p class="muted" id="gallery-detail" aria-live="polite"></p>
+      <form method="dialog">
+        <button>Cancel</button>
+        <button type="button" data-resource="gallery">Open documentation</button>
+        <button type="button" id="gallery-choose" class="primary">Import notebook</button>
+      </form>
+    </dialog>
     <dialog id="workspace-choice" aria-labelledby="workspace-choice-heading">
       <h2 id="workspace-choice-heading">Workspaces</h2>
       <div class="workspace-options">
