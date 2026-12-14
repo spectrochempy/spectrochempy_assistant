@@ -62,3 +62,12 @@ test('display after fit and retained fits use the actual call index',()=>{
   assert.equal(paths.length,2);
   assert.equal(paths[0].steps[1].text,'Fit 1 · PLS on X');
 });
+
+test('unambiguous repeated fits retain the mask, options and plots',()=>{
+  const cells=['X = scp.read("a")','X[0] = scp.MASKED','m = scp.PCA(n_components=2)',
+    'm.fit(X)','m.plot_score()','m.fit(X)','m.plot_score()']
+    .map((source,id)=>({type:'code',source,id:String(id)}));
+  const local=notebookWorkflows(cells);
+  const fits=[3,5].map(index=>({index,constructor:2,method:'PCA',inputs:[['X',0]],inspect:[index+1]}));
+  assert.deepEqual(withAnalysis(local,cells,fits),local);
+});
