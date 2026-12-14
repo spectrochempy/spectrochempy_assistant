@@ -114,6 +114,12 @@ def redact_quoted_path(match, *, code=False):
     return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", quoted))
 
 
+def redact_paths(text, *, code=False):
+    if code and not _SHELL_CELL.match(text):
+        return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
+    return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
+
+
 class StudyPolicy:
     """Keep the handle local. Only these reads are exposed as model tools."""
 
@@ -137,8 +143,8 @@ class StudyPolicy:
         self.pages = set()
         self._text_cache = {}
 
-    def _redact(self, value, *, code=False):
-        text = redact_credentials(printable_text(value)) if isinstance(value, str) else ""
+    def _mask_sensitive(self, value):
+        text = printable_text(value) if isinstance(value, str) else ""
         paths = {
             variant for path in (*self.study_paths, self.source_path) if path
             for variant in (path, path.replace("/", "\\"), path.replace("\\", "/"))
@@ -156,24 +162,25 @@ class StudyPolicy:
                 text = text.replace(f"{quote}{source_name}{quote}", f"{quote}[path]{quote}")
             if "." in source_name:
                 text = re.sub(rf"(?<![\w.-]){re.escape(source_name)}(?![\w-]|\.[\w-])", "[path]", text)
-        if code and not _SHELL_CELL.match(text):
-            return _CODE_FRAGMENT.sub(lambda match: redact_quoted_path(match, code=True), text)
-        return _PATH.sub("[path]", _ABSOLUTE_PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_quoted_path, text)))
+        return redact_credentials(text)
+
+    def _redact(self, value, *, code=False):
+        return redact_paths(self._mask_sensitive(value), code=code)
 
     def text(self, value, limit, *, markdown=False):
         if markdown and isinstance(value, str):
-            value = redact_credentials(printable_text(value))
+            value = self._mask_sensitive(value)
             parts = []
             offset = 0
             for match in _MARKDOWN_CODE.finditer(value):
                 group = "block" if match.group("block") is not None else "inline"
                 start, end = match.span(group)
-                parts.append(self._redact(value[offset:match.start()]))
-                parts.append(self._redact(value[match.start():start], code=True))
-                parts.append(self._redact(value[start:end], code=True))
-                parts.append(self._redact(value[end:match.end()], code=True))
+                parts.append(redact_paths(value[offset:match.start()]))
+                parts.append(value[match.start():start])
+                parts.append(redact_paths(value[start:end], code=True))
+                parts.append(value[end:match.end()])
                 offset = match.end()
-            parts.append(self._redact(value[offset:]))
+            parts.append(redact_paths(value[offset:]))
             clean = "".join(parts)
         else:
             clean = self._redact(value)

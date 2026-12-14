@@ -313,7 +313,11 @@ def test_truncated_provider_answer_is_reported_with_usage(provider, model):
     assert not usage.incomplete
 
 
-def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evidence():
+@pytest.mark.parametrize("source", [
+    "/Users/chemist/Work (Internal)/Private Cohort.raw",
+    "/private/Test Folder/api_key=abcdef Confidential Batch 92/spectra",
+])
+def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evidence(source):
     received = []
 
     def respond(request):
@@ -325,7 +329,7 @@ def test_notes_mask_known_paths_and_credentials_without_replaying_optional_evide
 
     async def scenario():
         server = ScientificMCP()
-        server.source_path = "/Users/chemist/Work (Internal)/Private Cohort.raw"
+        server.source_path = source
         policy = StudyPolicy(server, STUDY, notes=True)
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
             usage = Usage()
