@@ -7,7 +7,7 @@ def test_plugin_and_sliced_inputs():
     fits = analyze(["X = source()\ny = reference()", "m = scp.plugin.NewModel(\n n=4)",
                     "with warnings.catch_warnings():\n    _ = m.fit([X[:20], y], y[:20])",
                     "m.plot_scores()"])["fits"]
-    assert fits == [dict(method="plugin.NewModel", constructor=1, index=2, variable="m",
+    assert fits == [dict(simple=False, method="plugin.NewModel", constructor=1, index=2, variable="m",
                          inputs=[("X", 0), ("y", 0)], inspect=[3], result_only=False)]
 
 

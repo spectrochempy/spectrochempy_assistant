@@ -222,20 +222,27 @@ export function stepExecution(ids,evidence) {
 // Preserve the richer reader, mask and plot links where the local scanner
 // already identified a fit. Match occurrences, including repeated fits.
 export function withAnalysis(paths,cells,fits) {
-  const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')));
+  paths=paths.map(path=>({...path,steps:[...path.steps]}));
+  const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')).map(step=>({path,step})));
   const extra=[];
   for (const fit of fits) {
     const {index,constructor,inputs,method,inspect}=fit;
-    const match=known.findIndex(step=>step.indices.at(-1)===index && step.text.includes(' · '+method+' on '));
-    if (match>=0) {
-      known.splice(match,1);
-      continue;
-    }
     const step=(text,links)=>{
       const indices=[...new Set(links)].sort((a,b)=>a-b);
       return {text,indices,ids:indices.map(i=>cells[i].id)};
     };
     const steps=inputs.filter(([,i])=>i!=null).map(([name,i])=>step('Input '+name.slice(0,80)+' · last assignment',[i]));
+    const match=known.findIndex(({step})=>fit.simple!==false && step.indices.at(-1)===index &&
+      step.indices[0]===constructor && step.text.split(' · ')[1]===method+' on '+inputs[0]?.[0]);
+    if (match>=0) {
+      const [{path,step:local}]=known.splice(match,1);
+      const linked=new Set(path.steps.flatMap(item=>item.indices));
+      const position=path.steps.indexOf(local);
+      const missing=inspect.filter(i=>!linked.has(i));
+      if (missing.length) path.steps.splice(position+1,0,step('Inspect '+method,missing));
+      path.steps.splice(position,0,...steps.filter(item=>!linked.has(item.indices[0])));
+      continue;
+    }
     const names=inputs.map(([name])=>name.slice(0,80)).join(', ');
     steps.push(step('Fit 1 · '+method+(names?' on '+names:''),[constructor,index]));
     if (inspect.length) steps.push(step('Inspect fit 1',inspect));
