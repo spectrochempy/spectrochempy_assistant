@@ -2269,7 +2269,7 @@ export const assistantPlugin = {
     gallery.onclick=()=>run(async()=>{
       status.textContent='Loading the latest SpectroChemPy gallery…';
       const {examples,revision}=await request('GET',undefined,settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/gallery');
-      const body=new Widget({node:element('div','scpy-gallery-picker')});
+      const body=new Widget({node:element('div','scpy-data-picker scpy-gallery-picker')});
       const search=element('input','');
       search.placeholder='Method, dataset or plugin';
       search.type='search';

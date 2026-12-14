@@ -20,7 +20,8 @@ stay in the study folder and remain accessible without an AI account.
 
 Start with the [included FTIR example](docs/usage.md#try-the-included-ftir-example).
 Choose **Start from a gallery example…** in a ready Desktop workspace
-or **Study tools → Gallery examples…** in JupyterLab. Search for PLS,
+or **Gallery examples…** above **Current study** in browser JupyterLab.
+In Desktop's study panel, expand **Study tools** to find the same button. Search for PLS,
 MCRALS or SIMPLISMA. Review the imported notebook and its data requirements.
 Use **Compare notebook runs…** to see available model parameters and diagnostics
 after two confirmed runs. See the [walkthrough](docs/usage.md).

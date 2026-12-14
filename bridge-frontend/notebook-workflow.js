@@ -83,7 +83,7 @@ export function notebookWorkflows(cells) {
         }
         if (!data) continue;
         const step={text:'Fit '+(++data.fits)+' · '+model.name+' on '+input+
-          (model.options?' · '+model.options:''),indices:[model.index]};
+          (model.options?' · '+model.options:''),fitIndex:index,indices:[model.index]};
         add(step);
         data.steps.push(step);
         model.result={data,step,index,number:data.fits,origin};
@@ -237,15 +237,27 @@ export function withAnalysis(paths,cells,fits) {
     }
     groups.push(group);
   }
-  const collisions=groups.filter(g=>g.length>1);
+  const local=paths.flatMap(path=>path.steps.filter(step=>step.fitIndex!==undefined));
+  const collisions=groups.filter(g=>g.length>1 && (
+    new Set(g.map(f=>f.index)).size!==g.length ||
+    g.some(f=>!local.some(step=>matchesFit(step,f)))
+  ));
   const shared=new Set(collisions.flat().map(f=>f.index));
   const retained=paths.map(path=>{
     const removed=new Set();
     for (const step of path.steps) {
       const match=/^Fit (\d+) · /.exec(step.text);
-      if (match && shared.has(step.indices.at(-1))) removed.add(match[1]);
+      if (match && shared.has(step.fitIndex)) removed.add(match[1]);
     }
     const steps=path.steps.filter(step=>!removed.has(/^(?:Fit|Inspect fit) (\d+)\b/.exec(step.text)?.[1]));
+    if (removed.size) {
+      let number=0;
+      for (const [i,step] of steps.entries()) {
+        if (step.fitIndex!==undefined) number++;
+        const text=step.text.replace(/^(Fit|Inspect fit) \d+\b/,(_,kind)=>kind+' '+number);
+        if (text!==step.text) steps[i]={...step,text};
+      }
+    }
     return {...path,steps,fits:path.fits-removed.size};
   }).filter(path=>path.fits);
   const result=mergeFits(retained,cells,fits.filter(f=>!shared.has(f.index)),false);
@@ -254,6 +266,11 @@ export function withAnalysis(paths,cells,fits) {
     result.push(...mergeFits([],cells,group,true));
   }
   return result;
+}
+
+function matchesFit(step,fit) {
+  return fit.simple!==false && step.fitIndex===fit.index && step.indices[0]===fit.constructor &&
+    step.text.split(' · ')[1]===fit.method+' on '+fit.inputs[0]?.[0];
 }
 
 function mergeFits(paths,cells,fits,grouped) {
@@ -266,8 +283,7 @@ function mergeFits(paths,cells,fits,grouped) {
       return {text,indices,ids:indices.map(i=>cells[i].id)};
     };
     const steps=inputs.filter(([,i])=>i!=null).map(([name,i])=>step('Input '+name.slice(0,80)+' · last assignment',[i]));
-    const match=known.findIndex(({step})=>fit.simple!==false && step.indices.at(-1)===index &&
-      step.indices[0]===constructor && step.text.split(' · ')[1]===method+' on '+inputs[0]?.[0]);
+    const match=known.findIndex(({step})=>matchesFit(step,fit));
     if (match>=0) {
       const [{path,step:local}]=known.splice(match,1);
       const linked=new Set(path.steps.flatMap(item=>item.indices));

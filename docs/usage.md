@@ -86,7 +86,8 @@ commands are also available there.
 ## Find a gallery notebook
 
 With a ready workspace, choose **Start from a gallery example…** on Desktop
-Home or **Study tools → Gallery examples…** in JupyterLab. Search by method,
+Home or **Gallery examples…** above **Current study** in browser JupyterLab.
+In Desktop's study panel, expand **Study tools** to find the same button. Search by method,
 plugin or dataset. Try **MCRALS** for mixtures, **PLS** for calibration or
 **SIMPLISMA** for initial profiles. Desktop also offers **Open documentation**.
 Select an example, check the study title and create the study. Only the
