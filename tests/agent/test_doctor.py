@@ -53,7 +53,10 @@ def test_project_does_not_find_a_launcher_in_the_current_directory(tmp_path, mon
 
 def test_project_finds_the_windows_executable_on_absolute_path(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "WINDOWS", True)
-    monkeypatch.setenv("PATH", str(tmp_path))
+    wrapper_dir = tmp_path / "wrapper"
+    wrapper_dir.mkdir()
+    (wrapper_dir / "spectrochempy-assistant-project.exe.cmd").touch(mode=0o700)
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, (wrapper_dir, tmp_path))))
     launcher = tmp_path / "spectrochempy-assistant-project.exe"
     launcher.touch(mode=0o700)
     assert project_config(tmp_path, None, saved_only=False).command == launcher
@@ -181,6 +184,7 @@ def test_offline_doctor_uses_a_single_scoped_server(peer, mode, capfd):
 @pytest.mark.parametrize(("mode", "behavior", "message"), [
     ("desktop", "no-workspace", "Select an Assistant workspace"),
     ("desktop", "malformed-list", "Could not verify the study ID"),
+    ("desktop", "invalid-entry", "Could not verify the study ID"),
     ("project-saved", "disabled", "Check that its MCP grant is enabled"),
     ("project-live", "revoked", "check project capabilities"),
     ("project-live", "wrong-live", "check project capabilities"),
@@ -220,6 +224,12 @@ def test_desktop_rejects_a_duplicate_study_id(peer):
     assert calls == ["get_active_context", "list_studies"]
 
 
+def test_desktop_ignores_legacy_studies_without_an_id(peer):
+    start, _ = peer
+    lines = asyncio.run(connection.doctor(start("desktop", "legacy-entry"), "synthetic-id"))
+    assert "Study checked by ID: 'synthetic-id'" in lines
+
+
 def test_live_project_without_study_checks_general_capabilities(peer):
     start, trace = peer
     output = "\n".join(asyncio.run(connection.doctor(start("project-live"), None)))
@@ -241,15 +251,24 @@ def test_windows_desktop_checks_running_application_without_launching(peer, monk
     assert calls == ["connect"]
 
 
-def test_windows_desktop_rejects_a_launcher_without_the_no_start_option(peer, monkeypatch):
+@pytest.mark.parametrize(("properties", "duplicate", "message"), [
+    ({}, False, "Update Assistant Desktop"),
+    ({"start_desktop": None}, False, "Update Assistant Desktop"),
+    ({"start_desktop": {"type": "string"}}, False, "Update Assistant Desktop"),
+    ({"start_desktop": {"type": "boolean"}}, True, "duplicate tool names"),
+])
+def test_windows_desktop_rejects_incompatible_tool_schemas(peer, monkeypatch, properties, duplicate, message):
     start, _ = peer
     monkeypatch.setattr(connection, "WINDOWS", True)
 
     class LegacyTools:
         async def list_tools(self):
-            return [SimpleNamespace(name=name, inputSchema={"properties": {}}) for name in (
+            advertised = [SimpleNamespace(name=name, inputSchema={"properties": properties}) for name in (
                 "connect_assistant", "list_studies", "open_study", "get_study_context", "get_active_context",
             )]
+            if duplicate:
+                advertised.append(advertised[0])
+            return advertised
 
         async def direct_call_tool(self, name, args):
             pytest.fail(f"The diagnostic must not call {name} with a legacy launcher on Windows")
@@ -259,5 +278,16 @@ def test_windows_desktop_rejects_a_launcher_without_the_no_start_option(peer, mo
         yield LegacyTools()
 
     monkeypatch.setattr(connection, "connect", connect_legacy)
-    with pytest.raises(connection.DiagnosticError, match="Update Assistant Desktop"):
+    with pytest.raises(connection.DiagnosticError, match=message):
         asyncio.run(connection.doctor(start("desktop"), None))
+
+
+def test_windows_refuses_sdk_substitution_of_the_consented_executable(peer, monkeypatch):
+    from mcp.os.win32 import utilities
+
+    start, trace = peer
+    monkeypatch.setattr(connection, "WINDOWS", True)
+    monkeypatch.setattr(utilities, "get_windows_executable_command", lambda path: path + ".cmd")
+    with pytest.raises(connection.DiagnosticError, match="resolves to a different file"):
+        asyncio.run(connection.doctor(start("desktop"), None))
+    assert not trace.exists()

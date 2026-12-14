@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -21,17 +20,20 @@ class ConnectionConfig:
     reset_pyinstaller: bool = False
 
 
+def _is_executable(path: Path) -> bool:
+    try:
+        return path.is_file() and os.access(path, os.X_OK)
+    except (OSError, ValueError):
+        return False
+
+
 def executable(path: Path) -> Path:
     # Keep a virtual environment's launcher path even when it is a symlink.
     if not path.is_absolute():
         raise ValueError("Use an absolute path for the MCP launcher.")
-    if WINDOWS and path.suffix.lower() in {".bat", ".cmd"}:
-        raise ValueError("Use the executable MCP launcher on Windows, without a batch wrapper.")
-    try:
-        usable = path.is_file() and os.access(path, os.X_OK)
-    except (OSError, ValueError):
-        usable = False
-    if not usable:
+    if WINDOWS and path.suffix.lower() != ".exe":
+        raise ValueError("Use the .exe MCP launcher on Windows, without a script wrapper.")
+    if not _is_executable(path):
         raise ValueError("The MCP launcher is missing or not executable. Check its path.")
     return path
 
@@ -82,9 +84,9 @@ def project_config(project: Path, launcher: Path | None, *, saved_only: bool) ->
         name = f"{PROJECT_COMMAND}.exe" if WINDOWS else PROJECT_COMMAND
         for directory in os.get_exec_path():
             if Path(directory).is_absolute():
-                installed = shutil.which(str(Path(directory) / name))
-                if installed:
-                    launcher = Path(installed)
+                candidate = Path(directory) / name
+                if _is_executable(candidate):
+                    launcher = candidate
                     break
     if launcher is None:
         raise ValueError("Install the Assistant Lab MCP extra or specify --project-launcher with its absolute path.")

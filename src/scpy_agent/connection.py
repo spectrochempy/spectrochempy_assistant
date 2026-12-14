@@ -33,6 +33,15 @@ async def connect(config: ConnectionConfig):
     from fastmcp.client.transports import StdioTransport
     from pydantic_ai.mcp import MCPToolset
 
+    if WINDOWS:
+        from mcp.os.win32.utilities import get_windows_executable_command
+
+        # MCP can substitute PATHEXT siblings even for an absolute .exe argument.
+        resolved = get_windows_executable_command(str(config.command))
+        if Path(resolved) != config.command:
+            raise DiagnosticError("The Windows MCP launcher resolves to a different file. "
+                                  "Check the chosen executable and PATHEXT.")
+
     # The MCP SDK already supplies a short list of platform defaults.
     allowed = ("TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL")
     if config.mode == "desktop":
@@ -76,7 +85,10 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
         async with connect(config) as tools:
             stage = "list tools. Check that the selected launcher serves Assistant MCP"
             async with asyncio.timeout(CALL_TIMEOUT):
-                available = {tool.name: tool for tool in await tools.list_tools()}
+                inventory = await tools.list_tools()
+            available = {tool.name: tool for tool in inventory}
+            if len(available) != len(inventory):
+                raise DiagnosticError("The MCP server advertised duplicate tool names.")
             required = {"connect_assistant", "list_studies", "open_study", "get_study_context"}
             required.add("get_active_context" if config.mode == "desktop" else "get_agent_capabilities")
             if not required <= available.keys() or (
@@ -92,7 +104,8 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
             connect_args = {}
             if WINDOWS and config.mode == "desktop":
                 props = available["connect_assistant"].inputSchema.get("properties", {})
-                if not isinstance(props, dict) or "start_desktop" not in props:
+                no_start = props.get("start_desktop") if isinstance(props, dict) else None
+                if not isinstance(no_start, dict) or no_start.get("type") != "boolean":
                     raise DiagnosticError("Update Assistant Desktop and export its MCP configuration again. "
                                           "On Windows the diagnostic requires Desktop to be open already.")
                 connect_args["start_desktop"] = False
@@ -114,9 +127,16 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
                 studies = listing.get("studies") if isinstance(listing, dict) else None
                 if not isinstance(studies, list):
                     raise DiagnosticError(f"Could not {stage}.")
-                matches = sum(
-                    isinstance(item, dict) and item.get("study_id") == study_id for item in studies
-                )
+                matches = 0
+                for item in studies:
+                    if not isinstance(item, dict) or "study_id" not in item:
+                        raise DiagnosticError(f"Could not {stage}.")
+                    listed_id = item["study_id"]
+                    if config.mode == "desktop" and listed_id is None:
+                        continue  # Older Desktop studies can have no saved identity.
+                    if not isinstance(listed_id, str) or not listed_id.strip():
+                        raise DiagnosticError(f"Could not {stage}.")
+                    matches += listed_id == study_id
                 if matches == 0:
                     raise DiagnosticError("The study ID was not found. Use an exact ID from the active workspace.")
                 if matches > 1:

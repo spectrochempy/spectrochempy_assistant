@@ -44,6 +44,10 @@ class Endpoint:
                 return {"studies": [study, {**study, "name": "other-folder"}]}
             if behavior == "malformed-list":
                 return {"studies": "private invalid payload"}
+            if behavior == "invalid-entry":
+                return {"studies": [study, {"study_id": []}]}
+            if behavior == "legacy-entry":
+                return {"studies": [{"study_id": None}, study]}
             return {"studies": [study]}
         if action == "get_agent_capabilities":
             if behavior == "revoked":
