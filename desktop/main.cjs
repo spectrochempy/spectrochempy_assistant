@@ -53,6 +53,7 @@ const sessions = new Map();
 const sessionConfigs = new Map();
 const failedLoads = new Set();
 const agentStudies = new Map();
+let agentWorkspaceEpoch = 0;
 const agentGrants = new Map();
 let agentDeletionPending = false;
 const agentConnection = agentBridge(profile, dispatchAgent);
@@ -213,6 +214,7 @@ async function settingsAction(action, values = {}) {
   if (['scientific','extension','plugins','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
+    if (state.root !== result.root) invalidateScopedAgentStudies();
     state.root = result.root; installationDestination = undefined; saveState();
   }
   if (action === 'uninstall') {
@@ -399,7 +401,27 @@ function metadataBackend(action, root, args, input) {
   return backend(action, root, args, input, 10000);
 }
 
-async function dispatchAgent(request) {
+function invalidateScopedAgentStudies() {
+  agentWorkspaceEpoch++;
+  for (const [handle, binding] of agentStudies) {
+    if (binding.scoped) agentStudies.delete(handle);
+  }
+}
+
+function agentWorkspaceId(root, epoch) {
+  return crypto.createHash('sha256').update(JSON.stringify([root, epoch])).digest('hex');
+}
+
+function scientificFileVersions(root, folder, notes) {
+  const files = ['study.json', 'assistant-context.local.json'];
+  if (notes) files.push(path.basename(notes));
+  return files.map(file => {
+    const info = fs.lstatSync(path.join(root, 'workspace', folder, file), {bigint:true, throwIfNoEntry:false});
+    return info ? [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':') : '';
+  }).join('|');
+}
+
+async function dispatchAgent(request, confirmSaved = true) {
   if (state.agentConnectionEnabled !== true || !win || win.isDestroyed()) throw new Error('Enable external agents in Assistant settings.');
   const {action, study, selector = 'auto', handle, offset, cell, output, text_offset: textOffset} = request || {};
   if (action === 'connect') return {status: 'connected', workspace_selected: Boolean(state.root)};
@@ -414,7 +436,38 @@ async function dispatchAgent(request) {
         active === lab && sessions.get(root) === lab,
       (command, args) => metadataBackend(command, root, args));
   }
-  if (action === 'list_studies') return metadataBackend('agent-studies', rootRequired());
+  if (action === 'list_studies') {
+    const root = rootRequired();
+    const epoch = agentWorkspaceEpoch;
+    const listing = await metadataBackend('agent-studies', root);
+    if (state.root !== root || agentWorkspaceEpoch !== epoch || !state.agentConnectionEnabled) throw new Error('The active workspace changed.');
+    return {...listing, workspace_id: agentWorkspaceId(root, epoch)};
+  }
+  if (action === 'bind_study') {
+    const root = rootRequired();
+    const epoch = agentWorkspaceEpoch;
+    if (request.workspace_id !== agentWorkspaceId(root, epoch)) {
+      throw new Error('The active workspace changed. List the studies again.');
+    }
+    const {study_id: studyId} = request;
+    if (typeof studyId !== 'string' || !studyId) throw new Error('Provide an exact study ID.');
+    const {studies} = await metadataBackend('agent-studies', root);
+    const matches = studies.filter(item => item.study_id === studyId);
+    if (matches.length !== 1) throw new Error('Choose one exact study ID from list_studies.');
+    const item = matches[0];
+    const folder = 'studies/' + item.name;
+    const target = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', studyId]);
+    if (state.root !== root || agentWorkspaceEpoch !== epoch || !state.agentConnectionEnabled || target.notebook !== item.notebook) {
+      throw new Error('The active workspace or study changed. Connect again.');
+    }
+    const previous = [...agentStudies].find(([, binding]) => binding.scoped && binding.root === root &&
+      binding.studyId === studyId && binding.folder === folder && binding.notebook === target.notebook &&
+      binding.notes === target.notes);
+    const studyHandle = previous?.[0] ?? crypto.randomUUID();
+    if (!previous) agentStudies.set(studyHandle, {root, folder, studyId, notebook: target.notebook,
+      notes: target.notes, scoped: true});
+    return {...target, title: item.title, study_handle: studyHandle};
+  }
   if (action === 'get_workspace_diagnostics') {
     const root = rootRequired();
     const diagnostics = await metadataBackend('agent-diagnostics', root);
@@ -480,7 +533,7 @@ async function dispatchAgent(request) {
       if (message || !lab) throw new Error(message || 'The study is unavailable. Reopen the study.');
       const current = await metadataBackend('agent-study', root, ['--study', folder, '--study-id', context.study_id]);
       if (current.notebook !== context.notebook) throw new Error('The study notebook changed. Reopen the study.');
-      const previous = [...agentStudies].find(([, binding]) =>
+      const previous = [...agentStudies].find(([, binding]) => !binding.scoped &&
         binding.root === root && binding.studyId === current.study_id && binding.notebook === current.notebook);
       const studyHandle = previous?.[0] ?? crypto.randomUUID();
       if (!previous) agentStudies.set(studyHandle, {root, folder, studyId: current.study_id, notebook: current.notebook});
@@ -498,7 +551,19 @@ async function dispatchAgent(request) {
   const binding = agentStudies.get(handle);
   if (!binding) throw new Error('This study handle is unavailable. Use open_study again.');
   const {root, folder, studyId, notebook} = binding;
+  const scopeChanged = () => binding.scoped && (root !== state.root || !state.agentConnectionEnabled);
+  if (scopeChanged()) throw new Error('The active workspace changed. Bind the study again.');
+  if (binding.scoped && !['get_study_context', 'read_study_notes', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+    throw new Error('This study handle only permits scientific reading.');
+  }
+  if (binding.scoped && action === 'read_notebook_cell' && output != null) {
+    throw new Error('This study handle only permits reading cell source.');
+  }
   const context = (action = 'agent-study', extra = [], input) => metadataBackend(action, root, ['--study', folder, '--study-id', studyId, ...extra], input);
+  const includeLive = action === 'get_study_context' && request.include_live_revision === true;
+  if (includeLive && !binding.scoped) throw new Error('Use bind_study for a scoped scientific check.');
+  const scopedNotes = request.include_notes_revision === true ? binding.notes : undefined;
+  const initialVersions = includeLive ? scientificFileVersions(root, folder, scopedNotes) : null;
   let verified;
   if (runHistory) {
     verified = await context('agent-runs', [], request);
@@ -514,9 +579,22 @@ async function dispatchAgent(request) {
     const input = {guides, expected_context_revision: revision};
     verified = await context('agent-workflow-preview', [], input);
   } else {
-    verified = await context(action === 'get_study_context' ? 'agent-context' : 'agent-study');
+    const savedContext = action === 'get_study_context';
+    const extra = savedContext && request.include_notes_revision === true ? ['--include-notes-revision'] : [];
+    verified = await context(savedContext ? 'agent-context' : 'agent-study', extra);
   }
-  if (agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
+  if (scopeChanged() || agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
+  if (includeLive) {
+    if (request.include_notes_revision === true && scopedNotes !== verified.notes) {
+      throw new Error('The study notes changed location. Bind the study again.');
+    }
+    // The coordinated check validates saved files locally after the final renderer read.
+    const liveContext = await dispatchAgent({action:'read_open_notebook', handle, offset:0}, false);
+    const changed = initialVersions !== scientificFileVersions(root, folder, scopedNotes);
+    if (scopeChanged() || agentStudies.get(handle) !== binding) throw new Error('The active workspace changed.');
+    return {...verified, study_handle:handle, scope_changed:changed,
+      live_status:liveContext.status, live_revision:liveContext.revision};
+  }
   if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
@@ -587,10 +665,13 @@ Cell ID: ${args.cell_id}`,
   const page = await withTimeout(contents.executeJavaScript(
     `(${readNotebook.toString()})(${JSON.stringify(origin)}, ${JSON.stringify(notebook)}, ${JSON.stringify(acting || detail ? 0 : offset)}, ${JSON.stringify(detail)}, ${JSON.stringify(studyId)}, ${operation})`
   ), acting ? 17000 : 5000, acting ? 'Notebook outcome is unknown. Reread before acting and reuse the same execution attempt ID.' : 'Notebook did not respond');
-  if (agentStudies.get(handle) !== binding || (await context()).notebook !== notebook) {
+  if ((confirmSaved && (await context()).notebook !== notebook) || agentStudies.get(handle) !== binding || scopeChanged()) {
     throw new Error('The study notebook changed. Reopen the study.');
   }
-  return {...page, study: folder, study_handle: handle, notebook};
+  const result = binding.scoped && action === 'read_open_notebook' && Array.isArray(page.cells)
+    ? {...page, cells: page.cells.map(({index, type}) => ({index, type}))}
+    : page;
+  return {...result, study: folder, study_handle: handle, notebook};
 }
 
 function register(channel, handler, readOnly = false) {
@@ -753,6 +834,7 @@ app.whenReady().then(async () => {
       state.root = previous;
       throw error;
     }
+    if (root !== previous) invalidateScopedAgentStudies();
   }
   register('scpy:choose-workspace', async () => {
     const workspace = await pickWorkspace();
@@ -801,6 +883,7 @@ app.whenReady().then(async () => {
   register('scpy:agent-disable', () => {
     state.agentConnectionEnabled = false;
     saveState();
+    invalidateScopedAgentStudies();
     agentStudies.clear();
     agentGrants.clear();
     agentConnection.stop();

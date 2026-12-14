@@ -204,6 +204,7 @@ def main():
     parser.add_argument("--study")
     parser.add_argument("--study-id")
     parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--include-notes-revision", action="store_true")
     parser.add_argument("--desktop-command")
     parser.add_argument("--title")
     parser.add_argument("--language", choices=("en", "fr"), default="en")
@@ -243,7 +244,7 @@ def main():
                 root, _ = read_installation(args.root)
                 binding = StudyContext(root / "workspace", args.study, args.study_id)
                 if args.action == "agent-context":
-                    result = binding.snapshot()
+                    result = binding.snapshot(include_notes_revision=args.include_notes_revision)
                 elif args.action == "agent-runs":
                     result = binding.run_history(json.load(sys.stdin))
                 elif args.action == "agent-workflow-preview":

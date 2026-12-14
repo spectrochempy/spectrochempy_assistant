@@ -61,6 +61,7 @@ class ProjectAgent:
         self.workspace = project / "workspace"
         self.config = config
         self.handles = {}
+        self.readonly_handles = set()
         self.notebook_relay = notebook_relay
         self.token = None
 
@@ -75,6 +76,7 @@ class ProjectAgent:
             token = None
         if token != self.token:
             self.handles.clear()
+            self.readonly_handles.clear()
             self.token = token
         return grant if token else None
 
@@ -128,6 +130,8 @@ class ProjectAgent:
         if not isinstance(request, dict):
             raise ValueError("Invalid MCP request.")
         action = request.get("action")
+        if action == "get_study_context" and request.get("include_live_revision") is True:
+            raise ValueError("Live notebook context requires the running JupyterLab project.")
         if action == "connect":
             return {"status": "connected", "workspace_selected": True,
                     "mode": "jupyterlab" if self.notebook_relay else "saved",
@@ -142,21 +146,38 @@ class ProjectAgent:
         if action == "list_studies":
             return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")}
                                 for study in self._studies()]}
-        if action == "open_study":
-            item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
+        if action in ("open_study", "bind_study"):
+            if action == "bind_study":
+                item, binding = self._select_study(request.get("study_id"), "id")
+                target = binding.notebook_target()
+                for existing, (bound, notebook) in self.handles.items():
+                    if (existing in self.readonly_handles and bound.identity == binding.identity
+                            and bound.study == binding.study and notebook == target["notebook"]):
+                        return {**target, "title": item["title"], "study_handle": existing}
+                if len(self.handles) >= 512:
+                    raise ValueError("Too many study handles. Restart the local project MCP session.")
+            else:
+                item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
             if len(self.handles) >= 512:
-                self.handles.pop(next(iter(self.handles)))
+                oldest = next(iter(self.handles))
+                self.handles.pop(oldest)
+                self.readonly_handles.discard(oldest)
             handle = uuid4().hex
             self.handles[handle] = (binding, item["notebook"])
+            if action == "bind_study":
+                self.readonly_handles.add(handle)
             return {**binding.notebook_target(), "title": item["title"], "study_handle": handle}
         binding, notebook = self.study_binding(request)
         handle = request["handle"]
+        if handle in self.readonly_handles and action not in ("get_agent_capabilities", "get_study_context", "read_study_notes"):
+            raise ValueError("This study handle only permits scientific reading.")
         if action == "get_agent_capabilities":
             return self.capabilities(grant, binding, notebook)
         if action in ("list_notebook_runs", "read_notebook_run", "compare_notebook_runs"):
             return {**binding.run_history(request), "study_handle": handle}
         if action == "get_study_context":
-            return {**binding.snapshot(), "study_handle": handle}
+            return {**binding.snapshot(include_notes_revision=request.get("include_notes_revision") is True),
+                    "study_handle": handle}
         if action == "read_study_notes":
             return {**binding.read_notes(request.get("offset", 0)), "study_handle": handle}
         if action == "propose_study_note":
@@ -181,18 +202,44 @@ class ProjectAgent:
         if not isinstance(request, dict):
             raise ValueError("Invalid MCP request.")
         action = request.get("action")
+        if action == "get_study_context" and request.get("include_live_revision") is True:
+            handle = request.get("handle")
+            binding, notebook = self.study_binding(request)
+            if handle not in self.readonly_handles:
+                raise ValueError("Use bind_study for a scoped scientific check.")
+            include_notes = request.get("include_notes_revision") is True
+            versions = binding.scientific_file_versions(include_notes)
+            saved = self.dispatch_saved({**request, "include_live_revision": False}, grant)
+            live = await self.dispatch({"action": "read_open_notebook", "handle": handle, "offset": 0}, grant)
+            checked_binding, _ = self.study_binding(request)
+            changed = checked_binding is not binding or versions != binding.scientific_file_versions(include_notes)
+            shared = self.notebook_relay and self.capabilities(grant, binding, notebook).get("document") == "shared"
+            current_grant = self.current_grant()
+            if not shared or current_grant is None or current_grant.get("token") != grant.get("token"):
+                return {**saved, "live_status": "unavailable"}
+            return {**saved, "scope_changed": changed,
+                    "live_status": live.get("status"), "live_revision": live.get("revision")}
         edit = ("insert_cell", "update_cell", "delete_cell", "save_notebook")
         live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel",
                 "read_open_notebook", "read_notebook_cell")
         if action not in live:
             return self.dispatch_saved(request, grant)
         binding, notebook = self.study_binding(request)
+        scoped = request["handle"] in self.readonly_handles
+        if scoped and action not in ("read_open_notebook", "read_notebook_cell"):
+            raise ValueError("This study handle only permits scientific reading.")
+        if scoped and action == "read_notebook_cell" and request.get("output") is not None:
+            raise ValueError("This study handle only permits reading cell source.")
         right = "edit" if action in edit else "execute" if action == "execute_cell" else None
         if right and grant.get(right) is not True:
             raise ValueError(f"This operation requires explicit {right} permission for the project.")
         if not self.notebook_relay:
             return {"status": "live_notebook_unavailable"}
         result = await self.notebook_relay.request(binding, notebook, request, grant)
+        if scoped and action == "read_open_notebook" and isinstance(result.get("cells"), list):
+            result = {**result, "cells": [
+                {"index": cell["index"], "type": cell["type"]} for cell in result["cells"]
+            ]}
         return {**result, "study": binding.study, "study_handle": request["handle"], "notebook": notebook}
 
 
@@ -231,6 +278,9 @@ class LocalAgentHandler(web.RequestHandler):
         except OSError:
             result = {"error": "The project is unavailable. Reopen it in JupyterLab."}
         body = json.dumps(result).encode()
+        current = self.relay.current_grant()
+        if current is None or not hmac.compare_digest(current["token"].encode(), grant["token"].encode()):
+            raise web.HTTPError(403)
         self.set_header("Content-Type", "application/json")
         self.set_header("X-Scpy-Proof", relay_proof(grant["token"], "reply", self.generation, self.port, challenge, body))
         self.finish(body)
@@ -335,7 +385,6 @@ class SavedProjectConnection:
     """Expose the saved study service directly, without opening JupyterLab."""
 
     def __init__(self, config):
-        self.config = config
         self.service = ProjectAgent(config.parent, config)
         self.token = None
 
@@ -343,18 +392,19 @@ class SavedProjectConnection:
         return self.request("connect")
 
     def request(self, action, **arguments):
-        try:
-            grant = private_record(self.config / "mcp-access.json")
-            token = grant["token"]
-            if not isinstance(token, str):
-                raise ValueError("Invalid local grant.")
-        except (OSError, KeyError, ValueError):
-            raise RuntimeError("Enable local MCP access for the project.") from None
+        grant = self.service.current_grant()
+        if grant is None:
+            raise RuntimeError("Enable local MCP access for the project.")
+        token = grant["token"]
         if self.token is None:
             self.token = token
         if not hmac.compare_digest(token.encode(), self.token.encode()):
             raise RuntimeError("Project MCP access was revoked. Restart the client.")
-        return self.service.dispatch_saved({"action": action, **arguments}, grant)
+        result = self.service.dispatch_saved({"action": action, **arguments}, grant)
+        current = self.service.current_grant()
+        if current is None or not hmac.compare_digest(current["token"].encode(), token.encode()):
+            raise RuntimeError("Project MCP access was revoked. Restart the client.")
+        return result
 
 def run_mcp_command(project, operation, *, edit=False, execute=False, saved_only=False):
     config = project_directory(project)

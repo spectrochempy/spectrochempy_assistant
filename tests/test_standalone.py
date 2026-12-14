@@ -240,8 +240,160 @@ def test_project_capabilities_match_opaque_study_ids_without_trimming(tmp_path):
     assert agent.dispatch_saved({**request, "study_id": opaque_id}, grant)["document"] == "shared"
     assert agent.dispatch_saved({**request, "study_id": opaque_id.strip()}, grant)["document"] == "unshared"
     assert not agent.handles
+    bound = agent.dispatch_saved({"action": "bind_study", "study_id": opaque_id}, grant)
+    assert bound["study_id"] == opaque_id
+    assert agent.dispatch_saved({"action": "bind_study", "study_id": opaque_id}, grant) == bound
+    with pytest.raises(ValueError, match="only permits scientific reading"):
+        agent.dispatch_saved({"action": "propose_study_note", "handle": bound["study_handle"]}, grant)
     legacy = agent.dispatch_saved({"action": "open_study", "study": opaque_id, "selector": "id"}, grant)
     assert legacy["study_id"] == opaque_id.strip()
+
+
+def test_scoped_live_study_reads_cell_source_without_outputs(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_installer.standalone_agent import ProjectAgent
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+
+    async def read(_binding, _notebook, request, _grant):
+        if request["action"] == "read_open_notebook":
+            return {"cells": [{"index": 0, "type": "code", "outputs": ["private output"]}]}
+        return {"text": "source" if request.get("output") is None else "private output"}
+
+    agent = ProjectAgent(workspace.parent, workspace.parent / "config", SimpleNamespace(request=read))
+    scoped = agent.dispatch_saved({"action": "bind_study", "study_id": study["study_id"]}, {})["study_handle"]
+    legacy = agent.dispatch_saved({"action": "open_study", "study": study["study_id"], "selector": "id"}, {})["study_handle"]
+
+    async def scenario():
+        preview = {"action": "read_open_notebook"}
+        cell = {"action": "read_notebook_cell", "cell": 0, "text_offset": 0}
+        assert (await agent.dispatch({**preview, "handle": scoped}, {}))["cells"] == [{"index": 0, "type": "code"}]
+        assert (await agent.dispatch({**preview, "handle": legacy}, {}))["cells"][0]["outputs"] == ["private output"]
+        assert (await agent.dispatch({**cell, "handle": scoped}, {}))["text"] == "source"
+        assert (await agent.dispatch({**cell, "handle": legacy, "output": 0}, {}))["text"] == "private output"
+        with pytest.raises(ValueError, match="only permits reading cell source"):
+            await agent.dispatch({**cell, "handle": scoped, "output": 0}, {})
+
+    asyncio.run(scenario())
+
+
+def test_scoped_context_reports_note_changes_during_live_round_trip(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_installer.standalone_agent import ProjectAgent, project_directory, write_record
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    config = project_directory(workspace.parent)
+    write_record(config / "mcp-access.json", {"token": "synthetic-project-token"})
+
+    async def read(_binding, _notebook, _request, _grant):
+        notes.write_text("Updated during live read", encoding="utf-8")
+        return {"status": "open", "revision": "live-revision"}
+
+    relay = SimpleNamespace(request=read, shared_status=lambda *_: "shared")
+    agent = ProjectAgent(workspace.parent, config, relay)
+    grant = agent.current_grant()
+    scoped = agent.dispatch_saved({"action": "bind_study", "study_id": study["study_id"]}, grant)["study_handle"]
+    initial = agent.dispatch_saved({"action": "read_study_notes", "handle": scoped}, grant)
+    result = asyncio.run(agent.dispatch({"action": "get_study_context", "handle": scoped,
+                                         "include_notes_revision": True, "include_live_revision": True}, grant))
+    updated = agent.dispatch_saved({"action": "read_study_notes", "handle": scoped}, grant)
+    assert result["live_revision"] == "live-revision"
+    assert result["live_status"] == "open"
+    assert result["scope_changed"] is True
+    assert result["notes_revision"] == initial["notes_revision"] != updated["notes_revision"]
+    assert "Updated during live read" not in str(result)
+
+
+def test_saved_snapshot_rejects_notes_changed_after_their_revision_was_read(tmp_path, monkeypatch):
+    from scpy_installer.external_agent import StudyContext
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    binding = StudyContext(workspace, study["folder"])
+    read = binding.read_notes
+
+    def update_notes(offset):
+        page = read(offset)
+        notes.write_text("Updated after reading the notes", encoding="utf-8")
+        return page
+
+    monkeypatch.setattr(binding, "read_notes", update_notes)
+    with pytest.raises(ValueError, match="study changed"):
+        binding.snapshot(include_notes_revision=True)
+
+
+def test_saved_snapshot_omits_notes_above_the_mcp_limit(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from scpy_agent.policy import StudyPolicy
+    from scpy_installer.external_agent import StudyContext
+
+    workspace = initialize_project(tmp_path / "project")
+    study = StudyService(workspace).create({"title": "Synthetic PCA"})
+    notes = workspace / study["notes"]
+    notes.write_bytes(b"X" * (1024 * 1024 + 1))
+    binding = StudyContext(workspace, study["folder"])
+    snapshot = binding.snapshot(include_notes_revision=True)
+    assert snapshot["notes_omitted"] is True
+    assert snapshot["notes_revision"] == "oversized"
+    assert "text" not in snapshot
+    with pytest.raises(ValueError, match="1 MiB MCP limit"):
+        binding.read_notes(0)
+
+    async def direct_call_tool(name, arguments):
+        assert name == "get_study_context"
+        assert arguments["include_notes_revision"] is True
+        return {**binding.snapshot(include_notes_revision=True), "study_handle": "test-handle"}
+
+    bound = {**snapshot, "study_handle": "test-handle"}
+    policy = StudyPolicy(SimpleNamespace(direct_call_tool=direct_call_tool), bound, notes=True)
+    assert asyncio.run(policy.study_notes()) == {"omitted": "The saved notes exceed the local MCP read limit."}
+    assert not policy.sources
+
+
+def test_live_project_response_rechecks_grant_after_dispatch(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from tornado.web import HTTPError
+
+    from scpy_installer.standalone_agent import (
+        LocalAgentHandler,
+        ProjectAgent,
+        project_directory,
+        write_record,
+    )
+
+    workspace = initialize_project(tmp_path / "project")
+    config = project_directory(workspace.parent)
+    record = config / "mcp-access.json"
+    write_record(record, {"token": "synthetic-project-token"})
+    project = ProjectAgent(workspace.parent, config)
+    grant = project.current_grant()
+
+    async def rotate_during_dispatch(_request, _grant):
+        write_record(record, {"token": "replacement-project-token"})
+        return {"result": "saved study evidence"}
+
+    handler = SimpleNamespace(
+        challenge=lambda: "test-challenge", generation="test-generation", port=1234,
+        request=SimpleNamespace(headers={}, body=b'{"action":"get_study_context"}'),
+        relay=SimpleNamespace(authenticate=lambda *_: grant, dispatch=rotate_during_dispatch,
+                              current_grant=project.current_grant),
+        finish=lambda *_: pytest.fail("A revoked grant must not receive the reply"),
+    )
+    with pytest.raises(HTTPError) as denied:
+        asyncio.run(LocalAgentHandler.post(handler))
+    assert denied.value.status_code == 403
 
 
 def test_relay_refuses_ambiguous_live_document_and_reports_detachment(tmp_path):

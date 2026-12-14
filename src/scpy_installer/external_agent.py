@@ -12,6 +12,10 @@ from .assistant_service import StudyService
 from .guide_service import GuideService
 
 
+class NotesTooLargeError(ValueError):
+    """The notes exceed the local MCP read limit."""
+
+
 class StudyContext:
     def __init__(self, workspace, study, identity=None):
         self.guides = GuideService(StudyService(workspace))
@@ -36,6 +40,21 @@ class StudyContext:
             raise ValueError("This study has changed. Reopen it from the agent.")
         return {"study": self.study, "study_id": self.identity, "notebook": item["notebook"],
                 "notes": item["notes"], "language": item["language"]}
+
+    def scientific_file_versions(self, include_notes):
+        folder, context = self.context._context_path(self.study)
+        paths = [folder / "study.json", context]
+        if include_notes:
+            paths.append(folder / Path(self.notebook_target()["notes"]).name)
+        versions = []
+        for path in paths:
+            try:
+                status = path.lstat()
+            except FileNotFoundError:
+                versions.append(None)
+            else:
+                versions.append((status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns, status.st_ctime_ns))
+        return versions
 
     def run_history(self, request):
         from .study_variants import read_run_history
@@ -92,11 +111,13 @@ class StudyContext:
                 opened = os.fstat(stream.fileno())
                 if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(opened, path.lstat()):
                     raise ValueError("The study notes are not a regular file.")
+                if opened.st_size > limit:
+                    raise NotesTooLargeError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
                 content = stream.read(limit + 1)
                 if os.fstat(stream.fileno()).st_mtime_ns != opened.st_mtime_ns:
                     raise ValueError("The study notes changed while reading. Retry from offset zero.")
             if len(content) > limit:
-                raise ValueError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
+                raise NotesTooLargeError("The notes exceed the 1 MiB MCP limit. Open them in JupyterLab.")
             text = content.decode("utf-8")
         except OSError:
             raise ValueError("The study notes could not be read.") from None
@@ -120,7 +141,8 @@ class StudyContext:
         entry = f"### {date} · Agent suggestion\n\n- Reference ({kind}): {reference.strip()}\n\n{text.strip()}"
         return {"status": "preview", "notes": notes["notes"], "notes_revision": expected, "entry": entry}
 
-    def snapshot(self):
+    def snapshot(self, *, include_notes_revision=False):
+        versions = self.scientific_file_versions(include_notes_revision)
         target = self.notebook_target()
         saved = self.context.describe_saved_context(self.study)
         assembled = self.context.assemble(self.study, {
@@ -149,9 +171,7 @@ class StudyContext:
                          "target": guide["target"], "label": details["label"],
                          "prerequisite": details["requires"]}
 
-        if self.notebook_target() != target:
-            raise ValueError("This study changed while reading its context.")
-        return {
+        snapshot = {
             "schema_version": 1,
             **target,
             "selected_source": saved["selected_dataset"],
@@ -179,3 +199,11 @@ class StudyContext:
                 "changes. For an explanation, answer without editing or running cells."
             ),
         }
+        if include_notes_revision:
+            try:
+                snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]
+            except NotesTooLargeError:
+                snapshot.update(notes_revision="oversized", notes_omitted=True)
+        if self.notebook_target() != target or self.scientific_file_versions(include_notes_revision) != versions:
+            raise ValueError("This study changed while reading its context.")
+        return snapshot

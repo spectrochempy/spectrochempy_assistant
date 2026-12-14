@@ -18,6 +18,7 @@ def main():
         base = "scpy_installer/assets/"
         required = {
             "scpy_agent/cli.py", "scpy_agent/config.py", "scpy_agent/connection.py",
+            "scpy_agent/backend.py", "scpy_agent/policy.py", "scpy_agent/providers.py", "scpy_agent/session.py",
             "scpy_installer/study_files.py", "scpy_installer/assistant_service.py",
             "scpy_installer/guide_service.py", "scpy_installer/active_context.py", "scpy_installer/mcp_connection.py", "scpy_installer/notebook_save.py", base + "profile.json",
             base + "save_bridge/__init__.py",

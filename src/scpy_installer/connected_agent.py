@@ -152,9 +152,22 @@ def serve_connection(assistant, *, desktop=True, live=True):
         """
         return assistant.request("open_study", study=study, selector=selector)
 
+    @server.tool()
+    def bind_study(study_id: str, workspace_id: str | None = None) -> dict:
+        """Select an exact study ID for reading without opening or saving a notebook."""
+        if desktop:
+            return assistant.request("bind_study", study_id=study_id, workspace_id=workspace_id)
+        return assistant.request("bind_study", study_id=study_id)
+
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-    def get_study_context(study_handle: str) -> dict:
+    def get_study_context(study_handle: str, include_notes_revision: bool = False,
+                          include_live_revision: bool = False) -> dict:
         """Read the saved source, ordered guide steps and selected focus for this study handle."""
+        if include_live_revision:
+            return assistant.request("get_study_context", handle=study_handle,
+                                     include_notes_revision=include_notes_revision, include_live_revision=True)
+        if include_notes_revision:
+            return assistant.request("get_study_context", handle=study_handle, include_notes_revision=True)
         return assistant.request("get_study_context", handle=study_handle)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))

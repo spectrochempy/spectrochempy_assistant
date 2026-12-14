@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Ask an AI model about one study.** The optional `spectrochempy-agent chat`
+  command offers read-only access through OpenAI Responses or Mistral after
+  you approve the transfer and set session limits.
 - **Diagnose a local MCP connection.** The optional `spectrochempy-agent doctor`
   command checks Desktop and independent JupyterLab projects without an AI account.
 
