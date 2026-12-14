@@ -15,6 +15,8 @@ trace = Path(trace)
 trace.write_text(json.dumps({
     "pid": os.getpid(),
     "inherited": sorted(set(os.environ) & {"OPENAI_API_KEY", "MISTRAL_API_KEY", "PYTHONPATH", "SENTINEL_SECRET"}),
+    "display": os.getenv("DISPLAY"),
+    "wayland": os.getenv("WAYLAND_DISPLAY"),
     "reset": os.getenv("PYINSTALLER_RESET_ENVIRONMENT"),
 }), encoding="utf-8")
 print("private server stderr", file=sys.stderr, flush=True)
@@ -35,6 +37,7 @@ class Endpoint:
         if action == "list_studies":
             return {"studies": [{"study_id": "synthetic-id", "name": "alias", "title": "Private study"}]}
         if action == "open_study":
+            assert mode != "desktop", "Desktop diagnostics must leave the active notebook in place"
             if behavior == "timeout":
                 time.sleep(60)
             assert args == {"study": "synthetic-id", "selector": "id"}

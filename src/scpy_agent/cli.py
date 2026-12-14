@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import logging
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--project", type=Path, help="Independent Assistant project directory")
     diagnostic.add_argument("--saved-only", action="store_true", help="Use the project’s saved context without JupyterLab")
     diagnostic.add_argument("--project-launcher", type=Path, help="Absolute path to the project launcher")
-    diagnostic.add_argument("--study-id", help="Also open and check this exact study ID")
+    diagnostic.add_argument("--study-id", help="Also check this exact study ID")
     diagnostic.add_argument("--yes", action="store_true", help="Authorize the displayed local launcher without a prompt")
     args = parser.parse_args(argv)
     if args.mcp_config is not None and (args.saved_only or args.project_launcher is not None):
@@ -38,17 +39,22 @@ def main(argv: list[str] | None = None) -> int:
             print("Connecting may start Assistant Desktop.", file=sys.stderr)
         study_id = args.study_id.strip() if args.study_id is not None else None
         if study_id is not None:
-            print(f"Will open study ID {study_id!r}.", file=sys.stderr)
-            if config.mode == "desktop":
-                print("Desktop may take up to 20 minutes to open the study. Ctrl-C cancels the diagnostic.",
-                      file=sys.stderr)
+            print(f"Will check study ID {study_id!r}.", file=sys.stderr)
         if not args.yes:
             if not sys.stdin.isatty():
                 raise ValueError("Review the trusted launcher above and pass --yes to run it without a terminal.")
             if input("Launch this local executable? [y/N] ").strip().lower() not in {"y", "yes"}:
                 print("Cancelled. The MCP launcher was not started.", file=sys.stderr)
                 return 1
-        for line in asyncio.run(doctor(config, study_id)):
+        # The stdio parser can log raw server output when a frame is malformed.
+        stdio_logger = logging.getLogger("mcp.client.stdio")
+        was_disabled = stdio_logger.disabled
+        stdio_logger.disabled = True
+        try:
+            lines = asyncio.run(doctor(config, study_id))
+        finally:
+            stdio_logger.disabled = was_disabled
+        for line in lines:
             print(line)
     except (DiagnosticError, ValueError) as error:
         print(f"MCP diagnostic failed: {error}", file=sys.stderr)
