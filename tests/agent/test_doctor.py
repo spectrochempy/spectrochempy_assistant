@@ -58,6 +58,38 @@ def test_cli_requires_explicit_launch_when_unattended(tmp_path, monkeypatch, cap
     assert not output.out
 
 
+def test_cli_sanitizes_launcher_filesystem_errors(tmp_path, monkeypatch, capsys):
+    config_path = tmp_path / "config.json"
+    export_config(config_path)
+    is_file = Path.is_file
+
+    def fail_launcher_path(path):
+        if path == Path(sys.executable):
+            raise OSError("private launcher path failure")
+        return is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", fail_launcher_path)
+    assert cli.main(["doctor", "--mcp-config", str(config_path), "--yes"]) == 1
+    error = capsys.readouterr().err
+    assert "launcher is missing or not executable" in error
+    assert "private launcher path failure" not in error
+
+
+@pytest.mark.parametrize(("source", "message"), [
+    ("--mcp-config", "valid small JSON export"),
+    ("--project", "existing Assistant project directory"),
+])
+def test_cli_sanitizes_unresolvable_home_paths(source, message, monkeypatch, capsys):
+    def fail_home_path(_path):
+        raise RuntimeError("private home path failure")
+
+    monkeypatch.setattr(Path, "expanduser", fail_home_path)
+    assert cli.main(["doctor", source, "~unresolvable/project", "--yes"]) == 1
+    error = capsys.readouterr().err
+    assert message in error
+    assert "private home path failure" not in error
+
+
 @pytest.mark.parametrize("frame", [
     "SYNTHETIC_PRIVATE_RELAY_VALUE",
     ('{"jsonrpc":"2.0","method":"notifications/message",'

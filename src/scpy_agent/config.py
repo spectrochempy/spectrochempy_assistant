@@ -26,7 +26,11 @@ def executable(path: Path) -> Path:
         raise ValueError("Use an absolute path for the MCP launcher.")
     if os.name == "nt" and path.suffix.lower() in {".bat", ".cmd"}:
         raise ValueError("Use the executable MCP launcher on Windows, without a batch wrapper.")
-    if not path.is_file() or not os.access(path, os.X_OK):
+    try:
+        usable = path.is_file() and os.access(path, os.X_OK)
+    except (OSError, ValueError):
+        usable = False
+    if not usable:
         raise ValueError("The MCP launcher is missing or not executable. Check its path.")
     return path
 
@@ -41,7 +45,7 @@ def desktop_config(path: Path) -> ConnectionConfig:
         if len(data) > MAX_CONFIG_BYTES:
             raise ValueError
         record = json.loads(data.decode("utf-8-sig"))
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RuntimeError):
         raise ValueError("Read a valid small JSON export from Desktop’s Other MCP client settings.") from None
 
     if (
@@ -66,8 +70,12 @@ def desktop_config(path: Path) -> ConnectionConfig:
 
 
 def project_config(project: Path, launcher: Path | None, *, saved_only: bool) -> ConnectionConfig:
-    project = project.expanduser().absolute()
-    if not project.is_dir():
+    try:
+        project = project.expanduser().absolute()
+        usable = project.is_dir()
+    except (OSError, ValueError, RuntimeError):
+        usable = False
+    if not usable:
         raise ValueError("Choose an existing Assistant project directory.")
     if launcher is None:
         for directory in os.get_exec_path():
