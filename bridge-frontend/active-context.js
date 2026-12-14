@@ -89,6 +89,7 @@ export function editSteps(guide, edit) {
   // Editing resets completion. Explicit bookmarks follow the step until removal.
   const before = guide.steps.map(step => ({step, text:step.text}));
   edit(guide.steps);
+  for (const {step,text} of before) if (step.text!==text) delete step.generated_fit;
   for (const map of ['progress','cell_links']) {
     if (!guide[map]) continue;
     const updated = {};
@@ -178,7 +179,8 @@ export function contextSnapshot(state) {
   return {guides:state.guides.map(({id,title,instance,steps,target,progress,cell_links})=>({id,
     ...(id==='custom' && title ? {title} : {}),
     ...(cell_links && Object.keys(cell_links).length ? {cell_links:structuredClone(cell_links)} : {}),
-    ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),steps:steps.map(({text,enabled})=>({text,enabled}))})),
+    ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),
+    steps:steps.map(({text,enabled,generated_fit})=>({text,enabled,...(generated_fit===true?{generated_fit:true}:{})}))})),
     ...(state.ignored?.length ? {ignored_suggestions:[...state.ignored]} : {}),
     selected_dataset:state.selectedDataset || null};
 }

@@ -275,3 +275,14 @@ test('cancel and apply preserve unsaved import controls across method reordering
   assert.equal(drafts.get(guides[1]),settings);
   assert.equal(Object.hasOwn(guides[1],'target'),false);
 });
+
+test('editing a generated fit keeps links but ends automatic label updates',async()=>{
+  const {contextSnapshot,editSteps}=await import('../active-context.js');
+  const step={text:'Fit 1 · PLSRegression on X, y · n_components=4',enabled:true,generated_fit:true};
+  const block={id:'custom',steps:[step],cell_links:{'step-0':['fit']}};
+  const snapshot=()=>contextSnapshot({guides:[block]}).guides[0];
+  assert.equal(snapshot().steps[0].generated_fit,true);
+  editSteps(block,steps=>{steps[0].text='Fit 1 · PLSRegression on X, y · calibration=2026';});
+  assert.equal(snapshot().steps[0].generated_fit,undefined);
+  assert.deepEqual(snapshot().cell_links,{'step-0':['fit']});
+});

@@ -979,6 +979,9 @@ export const assistantPlugin = {
         });
         for (const i of update.insertions) block.cell_links['step-'+i]=path.steps[i].ids;
       } else block.cell_links=workflowLinks(path);
+      for (const i of update?.insertions ?? block.steps.keys()) {
+        if (fitIdentity(block.steps[i].text)) block.steps[i].generated_fit=true;
+      }
       expanded.add(block);
       activeGuides.changed(study.folder);
       status.textContent=update?'Workflow updated. No cells ran.':'Workflow added. No cells ran.';
@@ -1335,7 +1338,7 @@ export const assistantPlugin = {
         fitsByBlock.set(block,fits);
         for (const [key,fit] of fits) {
           const step=block.steps[Number(key.slice(5))];
-          if (scan.analysis && !locked && !dialog && !editing && stepExecution(fit.ids,evidence)==='Run recorded' && step.text!==fit.text) {
+          if (step.generated_fit===true && scan.analysis && !locked && !dialog && !editing && stepExecution(fit.ids,evidence)==='Run recorded' && step.text!==fit.text) {
             step.text=fit.text;
             changed=true;
           }
