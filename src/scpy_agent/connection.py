@@ -11,7 +11,6 @@ from .config import ConnectionConfig
 INIT_TIMEOUT = 15
 CALL_TIMEOUT = 30
 CONNECT_TIMEOUT = 120
-PROJECT_STUDY_TIMEOUT = 30
 DESKTOP_SESSION_ENV = (
     "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS",
 )
@@ -97,36 +96,38 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
             if mode and status.get("mode") != mode:
                 raise DiagnosticError("The project reported a different connection mode. Check the launcher.")
 
-            capability_args = {}
             output = []
             if study_id is not None:
                 stage = "verify the study ID against the active workspace and MCP access"
                 async with asyncio.timeout(CALL_TIMEOUT):
                     listing = await tools.direct_call_tool("list_studies", {})
                 studies = listing.get("studies") if isinstance(listing, dict) else None
-                if not isinstance(studies, list) or not any(
+                if not isinstance(studies, list):
+                    raise DiagnosticError(f"Could not {stage}.")
+                matches = sum(
                     isinstance(item, dict) and item.get("study_id") == study_id for item in studies
-                ):
+                )
+                if matches == 0:
                     raise DiagnosticError("The study ID was not found. Use an exact ID from the active workspace.")
+                if matches > 1:
+                    raise DiagnosticError("The study ID is ambiguous in the active workspace.")
                 output.append(f"Study checked by ID: {study_id!r}")
-                if mode:
-                    stage = "open the project study. Check its exact ID and MCP access"
-                    async with asyncio.timeout(PROJECT_STUDY_TIMEOUT):
-                        study = await tools.direct_call_tool("open_study", {"study": study_id, "selector": "id"})
-                    handle = study.get("study_handle") if isinstance(study, dict) else None
-                    if not isinstance(handle, str) or not handle:
-                        raise DiagnosticError(f"Could not {stage}.")
-                    capability_args["study_handle"] = handle
 
             if mode:
                 stage = "check project capabilities. Verify that MCP access and the target are still active"
+                live = config.mode == "project-live"
+                scoped = live and study_id is not None
+                capability_args = {"study_id": study_id} if scoped else {}
                 async with asyncio.timeout(CALL_TIMEOUT):
                     capabilities = await tools.direct_call_tool("get_agent_capabilities", capability_args)
-                if not isinstance(capabilities, dict) or capabilities.get("saved_context") is not True:
+                if (not isinstance(capabilities, dict) or capabilities.get("saved_context") is not True
+                        or capabilities.get("live_notebook") is not live):
                     raise DiagnosticError(f"Could not {stage}.")
-                if study_id is not None and config.mode == "project-live":
+                if scoped:
                     sharing = capabilities.get("document")
-                    sharing = sharing if sharing in ("shared", "unshared", "ambiguous") else "unknown"
+                    if sharing not in ("shared", "unshared", "ambiguous"):
+                        raise DiagnosticError("The project did not report sharing for this study. "
+                                              "Check the Lab extension version and restart JupyterLab.")
                     output.append(f"Live notebook sharing: {sharing}")
             stage = "close the MCP launcher cleanly"
     except DiagnosticError:

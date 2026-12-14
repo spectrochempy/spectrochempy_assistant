@@ -126,8 +126,12 @@ def serve_connection(assistant, *, desktop=True, live=True):
 
     if not desktop:
         @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-        def get_agent_capabilities(study_handle: str | None = None) -> dict:
-            """Report available operations and whether the selected live notebook is shared."""
+        def get_agent_capabilities(study_handle: str | None = None, study_id: str | None = None) -> dict:
+            """Report operations and sharing. Use an exact study ID to check sharing without opening it."""
+            if study_id is not None:
+                if study_handle is not None:
+                    raise ValueError("Provide either a study ID or a study handle.")
+                return assistant.request("get_agent_capabilities", study_id=study_id)
             return assistant.request("get_agent_capabilities", handle=study_handle)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))

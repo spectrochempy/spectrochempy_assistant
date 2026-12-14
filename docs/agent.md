@@ -46,6 +46,6 @@ client's. For unattended checks, `--yes` authorizes the displayed launcher.
 Pass `--study-id` with an exact ID obtained from `list_studies` to check a
 specific study. In Desktop, this checks the study list without switching the
 active notebook. In independent live mode, the diagnostic reports whether the
-notebook is uniquely shared, unshared, or shared in multiple views. The diagnostic
-reads neither notebook cells nor kernel state. Ctrl-C closes the diagnostic and
-its MCP subprocess.
+notebook is uniquely shared, unshared, or shared in multiple views. Use a current
+Lab extension for this per-study sharing check. The diagnostic reads neither
+notebook cells nor kernel state. Ctrl-C closes the diagnostic and its MCP subprocess.

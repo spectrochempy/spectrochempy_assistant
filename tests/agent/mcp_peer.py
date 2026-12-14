@@ -35,18 +35,24 @@ class Endpoint:
         if action == "get_active_context":
             return {"notebook": "private notebook from the Desktop relay"}
         if action == "list_studies":
-            return {"studies": [{"study_id": "synthetic-id", "name": "alias", "title": "Private study"}]}
-        if action == "open_study":
-            assert mode != "desktop", "Desktop diagnostics must leave the active notebook in place"
-            if behavior == "timeout":
-                time.sleep(60)
-            assert args == {"study": "synthetic-id", "selector": "id"}
-            return {"study_handle": "private-handle", "notebook": "private notebook path"}
+            study = {"study_id": "synthetic-id", "name": "alias", "title": "Private study"}
+            if behavior == "duplicate":
+                return {"studies": [study, {**study, "name": "other-folder"}]}
+            if behavior == "malformed-list":
+                return {"studies": "private invalid payload"}
+            return {"studies": [study]}
         if action == "get_agent_capabilities":
             if behavior == "revoked":
                 raise RuntimeError("Private path or token from the project relay")
-            assert args == {"handle": "private-handle"}
-            return {"saved_context": True, "document": "unshared"}
+            if behavior == "timeout":
+                time.sleep(60)
+            live = mode == "project-live"
+            scoped = "study_id" in args
+            assert args == ({"study_id": "synthetic-id"} if live and scoped else {"handle": None})
+            result = {"saved_context": True, "live_notebook": live and behavior != "wrong-live"}
+            if scoped and behavior != "missing-document":
+                result["document"] = "unshared"
+            return result
         raise AssertionError(f"Unexpected diagnostic call: {action}")
 
 

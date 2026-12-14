@@ -186,6 +186,14 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     first = dispatch({"action": "open_study", "study": "First"}, grant)
     second = dispatch({"action": "open_study", "study": "Second"}, grant)
     assert first["study_handle"] != second["study_handle"]
+    relay.handles.update({str(index): relay.handles[first["study_handle"]] for index in range(510)})
+    before = tuple(relay.handles)
+    capabilities = dispatch({"action": "get_agent_capabilities", "study_id": first["study_id"]}, grant)
+    assert capabilities["document"] == "unshared"
+    assert tuple(relay.handles) == before
+    with pytest.raises(ValueError, match="either a study ID or a study handle"):
+        dispatch({"action": "get_agent_capabilities", "study_id": first["study_id"],
+                  "handle": second["study_handle"]}, grant)
     request = {"action": "get_study_context", "handle": first["study_handle"]}
     assert (dispatch(request, grant))["study"] == "studies/first"
     with pytest.raises(ValueError, match="explicit edit permission"):

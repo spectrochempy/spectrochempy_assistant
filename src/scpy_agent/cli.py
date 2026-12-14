@@ -46,14 +46,13 @@ def main(argv: list[str] | None = None) -> int:
             if input("Launch this local executable? [y/N] ").strip().lower() not in {"y", "yes"}:
                 print("Cancelled. The MCP launcher was not started.", file=sys.stderr)
                 return 1
-        # The stdio parser can log raw server output when a frame is malformed.
-        stdio_logger = logging.getLogger("mcp.client.stdio")
-        was_disabled = stdio_logger.disabled
-        stdio_logger.disabled = True
+        # The SDK can log raw frames and validation errors, including through the root logger.
+        log_threshold = logging.getLogger().manager.disable
+        logging.disable(logging.CRITICAL)
         try:
             lines = asyncio.run(doctor(config, study_id))
         finally:
-            stdio_logger.disabled = was_disabled
+            logging.disable(log_threshold)
         for line in lines:
             print(line)
     except (DiagnosticError, ValueError) as error:

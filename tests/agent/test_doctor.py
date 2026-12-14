@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -57,14 +58,23 @@ def test_cli_requires_explicit_launch_when_unattended(tmp_path, monkeypatch, cap
     assert not output.out
 
 
-def test_cli_hides_malformed_server_output(tmp_path, caplog, capsys):
+@pytest.mark.parametrize("frame", [
+    "SYNTHETIC_PRIVATE_RELAY_VALUE",
+    ('{"jsonrpc":"2.0","method":"notifications/message",'
+     '"params":{"level":"invalid-level","data":"SYNTHETIC_PRIVATE_RELAY_VALUE"}}'),
+])
+def test_cli_hides_malformed_server_output(tmp_path, caplog, capsys, frame):
     pytest.importorskip("pydantic_ai.mcp")
     config_path = tmp_path / "config.json"
-    export_config(config_path, args=["-c", "print('SYNTHETIC_' + 'PRIVATE_RELAY_VALUE', flush=True)"])
+    code = ("import sys, time; sys.stdin.readline(); "
+            f"print(bytes.fromhex({frame.encode().hex()!r}).decode(), flush=True); time.sleep(0.5)")
+    export_config(config_path, args=["-c", code])
+    log_threshold = logging.getLogger().manager.disable
     assert cli.main(["doctor", "--mcp-config", str(config_path), "--yes"]) == 1
     output = capsys.readouterr()
     assert "Could not start the MCP server" in output.err
     assert "SYNTHETIC_PRIVATE_RELAY_VALUE" not in output.out + output.err + caplog.text
+    assert logging.getLogger().manager.disable == log_threshold
 
 
 @pytest.fixture
@@ -100,12 +110,9 @@ def test_offline_doctor_uses_a_single_scoped_server(peer, mode, capfd):
         assert [item["action"] for item in calls] == ["get_active_context", "list_studies"]
         assert (process["display"], process["wayland"]) == (":5", "wayland-7")
     else:
-        assert {"action": "open_study", "study": "synthetic-id", "selector": "id"} in calls
-        assert calls[-1] == {"action": "get_agent_capabilities", "handle": "private-handle"}
+        expected = {"study_id": "synthetic-id"} if mode == "project-live" else {"handle": None}
+        assert calls == [{"action": "list_studies"}, {"action": "get_agent_capabilities", **expected}]
         assert (process["display"], process["wayland"]) == (None, None)
-    assert {item["action"] for item in calls} <= {
-        "get_active_context", "list_studies", "open_study", "get_agent_capabilities",
-    }
     if os.name == "posix":
         with pytest.raises(ProcessLookupError):
             os.kill(process["pid"], 0)
@@ -113,8 +120,11 @@ def test_offline_doctor_uses_a_single_scoped_server(peer, mode, capfd):
 
 @pytest.mark.parametrize(("mode", "behavior", "message"), [
     ("desktop", "no-workspace", "Select an Assistant workspace"),
+    ("desktop", "malformed-list", "Could not verify the study ID"),
     ("project-saved", "disabled", "Check that its MCP grant is enabled"),
     ("project-live", "revoked", "check project capabilities"),
+    ("project-live", "wrong-live", "check project capabilities"),
+    ("project-live", "missing-document", "did not report sharing"),
 ])
 def test_offline_failure_reports_stage_without_server_details(peer, mode, behavior, message):
     start, _ = peer
@@ -123,10 +133,10 @@ def test_offline_failure_reports_stage_without_server_details(peer, mode, behavi
     assert "Private path" not in str(error.value)
 
 
-def test_study_timeout_closes_child(peer, monkeypatch):
+def test_capability_timeout_closes_child(peer, monkeypatch):
     start, trace = peer
-    monkeypatch.setattr(connection, "PROJECT_STUDY_TIMEOUT", 1)
-    with pytest.raises(connection.DiagnosticError, match="open the project study"):
+    monkeypatch.setattr(connection, "CALL_TIMEOUT", 2)
+    with pytest.raises(connection.DiagnosticError, match="check project capabilities"):
         asyncio.run(connection.doctor(start("project-live", "timeout"), "synthetic-id"))
     if os.name == "posix":
         child = json.loads(trace.read_text(encoding="utf-8").splitlines()[0])["pid"]
@@ -140,3 +150,20 @@ def test_study_alias_is_rejected_before_opening(peer):
         asyncio.run(connection.doctor(start("desktop"), "alias"))
     calls = [json.loads(line)["action"] for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
     assert calls == ["get_active_context", "list_studies"]
+
+
+def test_desktop_rejects_a_duplicate_study_id(peer):
+    start, trace = peer
+    with pytest.raises(connection.DiagnosticError, match="ambiguous"):
+        asyncio.run(connection.doctor(start("desktop", "duplicate"), "synthetic-id"))
+    calls = [json.loads(line)["action"] for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
+    assert calls == ["get_active_context", "list_studies"]
+
+
+def test_live_project_without_study_checks_general_capabilities(peer):
+    start, trace = peer
+    output = "\n".join(asyncio.run(connection.doctor(start("project-live"), None)))
+    assert "MCP connected (project-live)" in output
+    assert "Live notebook sharing" not in output
+    calls = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()[1:]]
+    assert calls == [{"action": "get_agent_capabilities", "handle": None}]
