@@ -6,6 +6,8 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from scpy_installer.connected_agent import GATEWAY_CHILD
+
 from .config import WINDOWS, ConnectionConfig
 
 INIT_TIMEOUT = 15
@@ -29,7 +31,7 @@ async def discard_progress(_progress, _total, _message):
 
 
 @asynccontextmanager
-async def connect(config: ConnectionConfig):
+async def connect(config: ConnectionConfig, *, gateway_child=False):
     from fastmcp.client.transports import StdioTransport
     from pydantic_ai.mcp import MCPToolset
 
@@ -50,6 +52,8 @@ async def connect(config: ConnectionConfig):
     search_path = [directory for directory in os.get_exec_path() if Path(directory).is_absolute()]
     env["PATH"] = os.pathsep.join(search_path or [str(config.command.parent)])
     env["PYTHONUTF8"] = "1"
+    if gateway_child:
+        env[GATEWAY_CHILD] = "1"
     if config.reset_pyinstaller:
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     transport = StdioTransport(

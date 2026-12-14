@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Delegate a scientific question from Codex.** The optional MCP Gateway
+  uses a locally approved study, provider, model and session budget.
 - **Ask an AI model about one study.** The optional `spectrochempy-agent chat`
   command offers read-only access through OpenAI Responses or Mistral after
   you approve the transfer and set session limits.

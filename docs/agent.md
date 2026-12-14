@@ -104,5 +104,79 @@ If the session stops, give the study ID and your last question to
 [Codex Terminal](guides-ai.md#codex-terminal). Continue in your regular Codex
 session with its usual quota. Select which evidence to share when you resume.
 
+## Delegate a question from Codex
+
+The optional stdio Gateway exposes one tool, `delegate_analysis(question)`.
+Use it to request a scientific review or a proposed workflow step for an
+approved study. Codex can then review the result and decide which changes
+or checks to carry out. The same read-only study policy as `chat` applies.
+
+From a local terminal, review the saved workflow and the text you want to share.
+Approve the Gateway profile by entering `SEND` when prompted. This step uses
+the local MCP connection and creates a consent file. It uses no API credits.
+
+```sh
+spectrochempy-agent mcp approve --project /absolute/path/to/project --saved-only \
+  --project-launcher /absolute/path/to/spectrochempy-assistant-project \
+  --study-id "$STUDY_ID" --provider openai --model "$OPENAI_MODEL" --allow-api \
+  --consent-file /absolute/private/path/pca-gateway.approval
+```
+
+Keep the consent file in your own private directory. For an open Desktop
+workspace, use `--mcp-config` with its local JSON export in place of the project
+options. For a live independent project, omit `--saved-only` and keep JupyterLab
+running. Add `--notes` to include notes or `--live` to include approved live
+cell source, including unsaved edits. Match all these options in the server
+configuration.
+
+Supply the provider key in the local environment and forward only its variable
+name in the Codex configuration. Use the same values for the launcher, study
+ID, model, approval file and limits as in the approval command. On Windows,
+use the absolute paths to the `.exe` launchers.
+
+```toml
+[mcp_servers.spectrochempy_gateway]
+command = "/absolute/path/to/spectrochempy-agent"
+args = [
+  "mcp", "serve", "--project", "/absolute/path/to/project", "--saved-only",
+  "--project-launcher", "/absolute/path/to/spectrochempy-assistant-project",
+  "--study-id", "<exact-study-id>", "--provider", "openai", "--model", "<approved-model>",
+  "--allow-api", "--consent-file", "/absolute/private/path/pca-gateway.approval",
+]
+env_vars = ["OPENAI_API_KEY"]
+enabled_tools = ["delegate_analysis"]
+startup_timeout_sec = 225
+tool_timeout_sec = 225
+```
+
+For Mistral, use `--provider mistral`, its approved model name and
+`MISTRAL_API_KEY` in the matching commands and configuration. Configure any
+direct Assistant MCP server under its own name. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+
+In Codex, try “Use `spectrochempy_gateway` to suggest one verification before
+PCA and cite the saved step that supports it.” Send a bounded question and
+include only the text you intend to share with the selected provider.
+
+The structured result includes the status, answer, verified citations, a
+saved context revision when available, a request ID and usage for the task
+and process. Cited notes and live cells include a revision fingerprint in
+`source_revisions`. An answer with no verified citation is marked as general guidance.
+The Gateway asks the model for a synthesis and checks for reproduced tool
+results, complete text excerpts and copied numeric arrays.
+It also withholds answers over 8,192 UTF-8 bytes after redaction.
+There is one active task per process, with a default timeout of
+210 seconds. `--timeout` accepts 1 through 900 seconds. The session defaults
+remain 16 API attempts and 64,000 reported tokens. A new process starts new
+counters. The returned counters describe reported usage and API attempts.
+
+Changing the approved study or its evidence requires a new approval.
+Remove the consent file to revoke the profile and close the MCP server to
+cancel work in progress. A client can also cancel an individual MCP request.
+Attempts already sent still count against the session budget. For a budget or
+credit error, use the manual continuation in a regular Codex session with the
+study ID and question, subject to the same study permissions and your sharing
+policy. Set `--no-manual-fallback` on both commands to omit the continuation
+suggestion. The Gateway sends no automatic replacement request.
+
 Responses identify the evidence read. A suggested analysis still needs scientific
 review. The provider adapters were checked against simulated HTTP exchanges.

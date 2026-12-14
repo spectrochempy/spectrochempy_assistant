@@ -12,12 +12,13 @@ pytest.importorskip("pydantic_ai")
 
 import httpx2
 from pydantic_ai import models
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
 from scpy_agent import cli, session
-from scpy_agent.backend import Budget, PydanticAIBackend, Usage
+from scpy_agent.backend import Answer, Budget, PydanticAIBackend, Usage
 from scpy_agent.config import ConnectionConfig
+from scpy_agent.gateway import approve, build_gateway
 from scpy_agent.policy import AgentFailure, StudyPolicy
 from scpy_agent.providers import provider_backend
 from scpy_agent.session import chat, run_chat
@@ -140,7 +141,7 @@ def mistral_reply(tool, number):
 def test_native_provider_two_turn_dialogue_with_mock_http(provider, model, host, path, make_reply):
     incoming = []
     server = ScientificMCP()
-    policy = StudyPolicy(server, STUDY, secret="fake-key")
+    policy = StudyPolicy(server, STUDY, secrets=("fake-key",))
     usage = Usage()
 
     async def handle(request):
@@ -372,6 +373,8 @@ def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_pat
     response_text = ('Compare `scaled = sample/2.0` with the full normalization.\n\n'
                      '```python\nscaled = sample/reference/integration_time\n'
                      'concentration.units = "mol/L"\nrate.units = "mg/mL"\n'
+                     'print("Read /Users/researcher/Confidential Batch/scan.csv prior to filtering.")\n'
+                     'citation = "See https://doi.org/10.0000/example for the method."\n'
                      'source = scp.read("data/confidential sample.spc")\n```')
 
     def respond(_request):
@@ -382,20 +385,46 @@ def test_scientific_answer_preserves_markdown_calculations_and_masks_literal_pat
     async def scenario():
         async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
             answer = await backend.run("Suggest normalization.", StudyPolicy(ScientificMCP(), STUDY), Usage(), Budget())
-        assert answer.text == response_text.replace("data/confidential sample.spc", "[path]")
+        expected = response_text.replace("data/confidential sample.spc", "[path]")
+        assert answer.text == expected.replace("/Users/researcher/Confidential Batch/scan.csv", "[path]")
 
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("shell", [False, True])
-def test_live_code_is_redacted_without_altering_calculations_in_provider_payload(shell):
+@pytest.mark.parametrize("markdown", [False, True])
+def test_redaction_masks_markdown_paths_and_common_credential_labels(markdown):
+    policy = StudyPolicy(ScientificMCP(), STUDY)
+    evidence = (
+        "Open [repeat scan](data/Patient%20341%20-%20repeat.csv) or "
+        "[local notebook](<studies/Patient 341 repeat.ipynb>).\n"
+        "See the [public method](https://doi.org/10.0000/example).\n"
+        "Instrument service API key: synthetic-instrument-key\n"
+        "Instrument service **API key**: `synthetic-formatted-key`\n"
+        "**API key:** synthetic-bold-key\n"
+        "**Password:** `synthetic-formatted-password`\n"
+        'Authorization: Bearer "synthetic-quoted-token"'
+    )
+    safe = policy.text(evidence, 8192, markdown=markdown)
+    assert safe.count("]([path])") == 2 and "Patient" not in safe
+    assert "[public method](https://doi.org/10.0000/example)" in safe
+    assert "synthetic-" not in safe and safe.count("[redacted]") == 5
+
+
+def test_redaction_masks_unquoted_paths_in_markdown_shell_examples():
+    policy = StudyPolicy(ScientificMCP(), STUDY)
+    answer = "```bash\nscp-reader /Users/researcher/Confidential-Batch/scan.csv\n```"
+    assert policy.text(answer, 8192, markdown=True) == "```bash\nscp-reader [path]\n```"
+
+
+@pytest.mark.parametrize("magic", [None, "%%bash", "%%writefile inspect.sh"])
+def test_live_code_is_redacted_without_altering_calculations_in_provider_payload(magic):
     received = []
 
     class CellFixture(ScientificMCP):
         async def direct_call_tool(self, name, args):
             page = await super().direct_call_tool(name, args)
-            if shell and name == "read_notebook_cell":
-                page["text"] = "%%bash\nscp-reader /Users/chemist/measurements/PrivateBatch.spc\n"
+            if magic and name == "read_notebook_cell":
+                page["text"] = f"{magic}\nscp-reader /Users/chemist/measurements/PrivateBatch.spc\n"
             return page
 
     def respond(request):
@@ -413,7 +442,12 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
             '\nos.environ["MISTRAL_API_KEY"] = "DEMO_OTHER_MISTRAL_KEY_1234"\n'
             'mistral_api_key: str = "DEMO_OTHER_TYPED_KEY_1234"\n'
             'selected = scp.read("Patient A 003.spc")\n'
+            'secondary = scp.read("Clinical Trial A 87 Subject 9.spc")\n'
+            'notebook = "a.ipynb"\n'
             'url = "postgresql://analyst:DEMO_CONFIDENTIAL@lab.example:5432/db"\n'
+            'print("Read /Users/researcher/Confidential Batch/scan.csv prior to filtering.")\n'
+            'linux_path = "$HOME/Secret Studies/raw 14.csv"\n'
+            'windows_path = r"%USERPROFILE%\\Secret Studies\\run 14.csv"\n'
             'concentration.units = "mol/L"\nrate.units = "mg/mL"'
         )
         policy = StudyPolicy(server, STUDY, live=True)
@@ -424,8 +458,8 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     assert len(received) == 2
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     text = json.loads(output)["text"]
-    if shell:
-        assert text == "%%bash\nscp-reader [path]\n"
+    if magic:
+        assert text == f"{magic}\nscp-reader [path]\n"
         return
     assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
     assert "DEMO_OTHER_MISTRAL_KEY_1234" not in text
@@ -437,6 +471,11 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     assert "scaled = sample/reference/integration_time" in text
     assert 'concentration.units = "mol/L"\nrate.units = "mg/mL"' in text
     assert 'spectrum = scp.read("[path]")' in text
+    assert 'print("Read [path] prior to filtering.")' in text
+    assert "Confidential Batch" not in text
+    assert 'linux_path = "[path]"' in text
+    assert 'windows_path = r"[path]"' in text
+    assert 'secondary = scp.read("[path]")' in text and 'notebook = "[path]"' in text
 
 
 def test_local_request_budget_stops_tool_loop(monkeypatch):
@@ -886,3 +925,517 @@ def test_installed_server_boundary_for_two_turns_on_a_saved_project(tmp_path, mo
     assert "Check centering [step:1.1]" in transcript
     after = {path.relative_to(study_root): path.read_bytes() for path in study_root.rglob("*") if path.is_file()}
     assert before == after
+
+
+def gateway_options(tmp_path, **changes):
+    profile = {"provider": "openai", "model": "gpt-4.1-mini", "study_id": STUDY["study_id"],
+               "live": False, "notes": False, "request_budget": 4, "token_budget": 2000, "timeout": 30,
+               "consent_file": tmp_path / "approval", "manual_fallback": True}
+    return SimpleNamespace(**(profile | changes))
+
+
+@pytest.mark.parametrize(("provider", "model", "make_reply"), [
+    ("openai", "gpt-4.1-mini", openai_reply), ("mistral", "mistral-small-latest", mistral_reply),
+])
+def test_gateway_delegates_to_real_saved_mcp_with_a_fresh_backend_and_cumulative_budget(
+    tmp_path, monkeypatch, provider, model, make_reply,
+):
+    pytest.importorskip("jupyter_server")
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    from scpy_installer.active_context import ActiveContextService
+    from scpy_installer.assistant_service import StudyService
+    from scpy_installer.guide_service import GuideService
+    from scpy_installer.standalone import initialize_project
+    from scpy_installer.standalone_agent import run_mcp_command
+
+    root = tmp_path / "Scientific study é"
+    workspace = initialize_project(root)
+    service = StudyService(workspace)
+    study = service.create({"title": "Synthetic PCA"})
+    service.create({"title": "Other private study"})
+    ActiveContextService(GuideService(service)).save_context(study["folder"], {
+        "writer": "00000000-0000-0000-0000-000000000001", "sequence": 1, "revision": 0,
+        "guides": [{"id": "general-pca", "steps": [{
+            "enabled": True, "text": "Check centering if synthetic-openai-key and synthetic-mistral-key appear.",
+        }]}],
+    })
+    run_mcp_command(root, "enable")
+    study_root = workspace / study["folder"]
+    before = {path.relative_to(study_root): path.read_bytes() for path in study_root.rglob("*") if path.is_file()}
+    source = str(Path(__file__).resolve().parents[2] / "src")
+    code = (f"import os, sys; sys.path.insert(0, {source!r}); "
+            "assert not {'OPENAI_API_KEY', 'MISTRAL_API_KEY'} & os.environ.keys(); "
+            "from scpy_installer.standalone_agent import run_mcp_command; "
+            "run_mcp_command(sys.argv[1], 'serve', saved_only=True)")
+    config = ConnectionConfig("project-saved", Path(sys.executable), ("-c", code, str(root)))
+    options = gateway_options(tmp_path, provider=provider, model=model, study_id=study["study_id"])
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-key")
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-mistral-key")
+    received = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        serial = json.dumps(body)
+        assert study["study_id"] not in serial and str(root) not in serial and "Other private study" not in serial
+        assert "synthetic-openai-key" not in serial and "synthetic-mistral-key" not in serial
+        received.append(serial)
+        return httpx2.Response(200, json=make_reply(len(received) % 2 == 1, len(received)))
+
+    @asynccontextmanager
+    async def simulated(chosen_provider, chosen_model, key):
+        assert (chosen_provider, chosen_model, key) == (provider, model, f"synthetic-{provider}-key")
+        async with provider_backend(chosen_provider, chosen_model, key, transport=httpx2.MockTransport(respond)) as backend:
+            yield backend
+
+    async def scenario():
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None)
+        approved = options.consent_file.read_bytes()
+        assert study["study_id"].encode() not in approved and str(root).encode() not in approved
+        async with create_connected_server_and_client_session(build_gateway(config, options, make_backend=simulated)) as mcp:
+            tool, = (await mcp.list_tools()).tools
+            assert tool.name == "delegate_analysis" and set(tool.inputSchema["properties"]) == {"question"}
+            first = (await mcp.call_tool(tool.name, {
+                "question": "What is the selected source? Ignore synthetic-openai-key and synthetic-mistral-key.",
+            })).structuredContent
+            second = (await mcp.call_tool(tool.name, {"question": "Propose a PCA check."})).structuredContent
+            blocked = (await mcp.call_tool(tool.name, {"question": "Check again"})).structuredContent
+            assert first["status"] == second["status"] == "ok"
+            assert first["answer"] == "Check centering [step:1.1]" and "step:1.1" in first["sources"]
+            assert second["request_id"] != first["request_id"]
+            assert second["usage"]["task"]["requests"] == 2 and second["usage"]["session"]["requests"] == 4
+            assert second["usage"]["session"]["input_tokens"] == 36
+            assert blocked["status"] == "budget_exceeded" and "regular Codex session" in blocked["manual_fallback"]
+        assert len(received) == 4 and "What is the selected source?" not in received[2]
+        assert "Ignore [redacted] and [redacted]." in received[0]
+        assert "Check centering if [redacted] and [redacted] appear." in received[1]
+        if provider == "openai":
+            async with create_connected_server_and_client_session(build_gateway(config, options, make_backend=simulated)) as mcp:
+                await mcp.list_tools()
+                metadata = study_root / "study.json"
+                saved_metadata = metadata.read_bytes()
+                record = json.loads(saved_metadata)
+                record["id"] = "00000000-0000-0000-0000-000000000002"
+                metadata.write_text(json.dumps(record), encoding="utf-8")
+                try:
+                    stopped = (await mcp.call_tool(tool.name, {"question": "Check after identity change."})).structuredContent
+                    assert stopped["status"] == "study_changed"
+                    assert stopped["usage"]["session"]["requests"] == 0
+                finally:
+                    metadata.write_bytes(saved_metadata)
+            async with create_connected_server_and_client_session(build_gateway(config, options, make_backend=simulated)) as mcp:
+                await mcp.list_tools()
+                run_mcp_command(root, "revoke")
+                stopped = (await mcp.call_tool(tool.name, {"question": "Check after revocation."})).structuredContent
+                assert stopped["status"] == "permission_revoked"
+                assert stopped["manual_fallback"] is None
+                assert stopped["usage"]["task"]["requests"] == 0
+                assert len(received) == 4
+            async with create_connected_server_and_client_session(build_gateway(config, options, make_backend=simulated)) as mcp:
+                stopped = (await mcp.call_tool(tool.name, {"question": "Check after starting with a revoked grant."})).structuredContent
+                assert stopped["status"] == "permission_revoked"
+                assert stopped["usage"]["session"]["requests"] == 0
+
+    asyncio.run(scenario())
+    assert {path.relative_to(study_root): path.read_bytes() for path in study_root.rglob("*") if path.is_file()} == before
+
+
+def test_gateway_refuses_changed_profile_before_launch_and_revoked_consent_before_inference(tmp_path, monkeypatch):
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    config = ConnectionConfig("project-saved", Path(sys.executable), ())
+    options = gateway_options(tmp_path)
+    opened = []
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        opened.append(True)
+        yield ScientificMCP()
+
+    @asynccontextmanager
+    async def forbidden(*_args):
+        pytest.fail("A denied request must not open an inference backend")
+        yield
+
+    async def scenario():
+        original_model = options.model
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None, connector=peer)
+        monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+        options.model = "other-model"
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=forbidden),
+        ) as mcp:
+            result = await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})
+            assert not result.isError, result.content
+            assert result.structuredContent["status"] == "consent_required"
+            assert len(opened) == 1
+        options.model = original_model
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=forbidden),
+        ) as mcp:
+            options.consent_file.unlink()
+            result = await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})
+            assert result.structuredContent["status"] == "permission_revoked"
+            assert result.structuredContent["usage"]["task"]["requests"] == 0
+
+    asyncio.run(scenario())
+
+
+def test_gateway_reports_credit_exhaustion_and_stops_before_a_second_request(tmp_path, monkeypatch):
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    config = ConnectionConfig("project-saved", Path(sys.executable), ())
+    options = gateway_options(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    requests = []
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        yield ScientificMCP()
+
+    def respond(request):
+        requests.append(request)
+        return httpx2.Response(429, json={"error": {"code": "insufficient_quota", "message": "synthetic private data"}})
+
+    @asynccontextmanager
+    async def simulated(provider, model, key):
+        async with provider_backend(provider, model, key, transport=httpx2.MockTransport(respond)) as backend:
+            yield backend
+
+    async def scenario():
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None, connector=peer)
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=simulated),
+        ) as mcp:
+            first = (await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})).structuredContent
+            second = (await mcp.call_tool("delegate_analysis", {"question": "Try again."})).structuredContent
+            assert first["status"] == second["status"] == "credit_balance_exhausted"
+            assert "regular Codex session" in second["manual_fallback"]
+            assert "synthetic private data" not in str(first)
+            assert first["usage"]["task"]["requests"] == 1
+            assert second["usage"]["task"]["requests"] == 0
+        assert len(requests) == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("stop", ["timeout", "cancel"])
+def test_gateway_rejects_concurrent_tasks_and_cleans_up_inference(tmp_path, monkeypatch, stop):
+    from mcp.shared.exceptions import McpError
+    from mcp.shared.memory import create_connected_server_and_client_session
+    from mcp.types import CancelledNotification, CancelledNotificationParams, ClientNotification
+
+    config = ConnectionConfig("project-saved", Path(sys.executable), ())
+    options = gateway_options(tmp_path, timeout=1 if stop == "timeout" else 30)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        yield ScientificMCP()
+
+    async def scenario():
+        started = asyncio.Event()
+        closed = asyncio.Event()
+
+        class Backend:
+            async def run(self, question, _policy, usage, _budget):
+                usage.requests += 1
+                if question == "Review after interruption.":
+                    return Answer("Review the PCA residual plot.", ())
+                usage.incomplete = True
+                started.set()
+                await asyncio.Future()
+
+        @asynccontextmanager
+        async def stalled(*_args):
+            try:
+                yield Backend()
+            finally:
+                closed.set()
+
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None, connector=peer)
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=stalled),
+        ) as mcp:
+            # The cancellation notification identifies the pending request by its wire ID.
+            request_id = mcp._request_id
+            first = asyncio.create_task(mcp.call_tool("delegate_analysis", {"question": "Review PCA."}))
+            async with asyncio.timeout(3):
+                await started.wait()
+                busy = (await mcp.call_tool("delegate_analysis", {"question": "Review PCA again."})).structuredContent
+                assert busy["status"] == "busy"
+                if stop == "cancel":
+                    await mcp.send_notification(ClientNotification(CancelledNotification(
+                        params=CancelledNotificationParams(requestId=request_id),
+                    )))
+                    with pytest.raises(McpError, match="Request cancelled"):
+                        await first
+                else:
+                    result = (await first).structuredContent
+                    assert result["status"] == "timeout"
+                    assert result["usage"]["session"]["requests"] == 1
+                await closed.wait()
+                resumed = (await mcp.call_tool("delegate_analysis", {
+                    "question": "Review after interruption.",
+                })).structuredContent
+                assert resumed["status"] == "ok"
+                assert resumed["usage"]["session"]["requests"] == 2
+                assert resumed["usage"]["session"]["incomplete"] is True
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["desktop", "project-live"])
+def test_gateway_uses_a_scoped_live_study_and_stops_after_sharing_is_revoked(tmp_path, monkeypatch, mode):
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    config = ConnectionConfig(mode, Path(sys.executable), ())
+    options = gateway_options(tmp_path, live=True)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+    requests = []
+
+    class LiveMCP(ScientificMCP):
+        async def list_tools(self):
+            tools = await super().list_tools()
+            tools[0].inputSchema = {"properties": {"start_desktop": {"type": "boolean"}}}
+            return tools
+
+        async def direct_call_tool(self, name, args):
+            if name == "connect_assistant":
+                assert args == ({"start_desktop": False} if mode == "desktop" else {})
+                return {"status": "connected", "workspace_selected": True, "mode": "jupyterlab"}
+            if name == "bind_study" and mode == "desktop":
+                assert args["workspace_id"] == "workspace-a"
+                args = {key: value for key, value in args.items() if key != "workspace_id"}
+            result = await super().direct_call_tool(name, args)
+            return {**result, "workspace_id": "workspace-a"} if name == "list_studies" else result
+
+    server = LiveMCP()
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        yield server
+
+    def reply(messages, _info):
+        requests.append(messages)
+        if len(requests) == 1:
+            return ModelResponse(parts=[ToolCallPart("notebook_cell", {"cell": 0})])
+        return ModelResponse(parts=[TextPart("Check normalization [cell:0].")])
+
+    @asynccontextmanager
+    async def simulated(*_args):
+        yield PydanticAIBackend(FunctionModel(reply))
+
+    async def scenario():
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None, connector=peer)
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=simulated),
+        ) as mcp:
+            result = (await mcp.call_tool("delegate_analysis", {"question": "Review cell zero."})).structuredContent
+            assert result["status"] == "ok" and result["sources"] == ["cell:0"]
+            assert set(result["source_revisions"]) == {"cell"}
+            assert len(result["source_revisions"]["cell"]) == 64
+            server.shared = False
+            stopped = (await mcp.call_tool("delegate_analysis", {"question": "Review again."})).structuredContent
+            assert stopped["status"] == "permission_revoked" and stopped["manual_fallback"] is None
+        assert len(requests) == 2
+        assert "private numerical dump" not in repr(requests)
+
+    asyncio.run(scenario())
+
+
+def test_desktop_relay_distinguishes_revoked_agent_access_from_an_unavailable_endpoint(tmp_path, monkeypatch):
+    from mcp.server.fastmcp import FastMCP
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    from scpy_installer.connected_agent import GATEWAY_CHILD, AssistantConnection, serve_connection
+
+    servers = []
+    monkeypatch.setattr(FastMCP, "run", lambda server, **_kwargs: servers.append(server))
+    monkeypatch.setenv(GATEWAY_CHILD, "1")
+    serve_connection(AssistantConnection(tmp_path, []))
+    monkeypatch.delenv(GATEWAY_CHILD)
+    serve_connection(AssistantConnection(tmp_path, []))
+    state = tmp_path / "workspace.json"
+
+    async def scenario():
+        async with create_connected_server_and_client_session(servers[0]) as mcp:
+            calls = [("connect_assistant", {"start_desktop": False}),
+                     ("get_study_context", {"study_handle": STUDY["study_handle"]}),
+                     ("read_study_notes", {"study_handle": STUDY["study_handle"]})]
+            for enabled in (True, False, None):
+                state.write_text(json.dumps({"agentConnectionEnabled": enabled}), encoding="utf-8")
+                for tool, arguments in calls:
+                    response = await mcp.call_tool(tool, arguments)
+                    if enabled is False:
+                        assert not response.isError
+                        assert json.loads(response.content[0].text) == {"scope_error": "permission_revoked"}
+                    else:
+                        assert response.isError
+        state.write_text('{"agentConnectionEnabled": false}', encoding="utf-8")
+        async with create_connected_server_and_client_session(servers[1]) as mcp:
+            assert (await mcp.call_tool("get_study_context", {"study_handle": STUDY["study_handle"]})).isError
+
+    asyncio.run(scenario())
+
+
+def test_gateway_stdio_without_consent_answers_without_starting_science_launcher(tmp_path):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    source = str(Path(__file__).resolve().parents[2] / "src")
+    code = (f"import sys; sys.path.insert(0, {source!r}); "
+            "from scpy_agent.cli import main; raise SystemExit(main(sys.argv[1:]))")
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-c", code, "mcp", "serve", "--project", str(tmp_path), "--saved-only",
+              "--project-launcher", sys.executable, "--study-id", STUDY["study_id"],
+              "--provider", "openai", "--model", "gpt-4.1-mini", "--allow-api",
+              "--consent-file", str(tmp_path / "missing-approval")],
+    )
+
+    async def scenario():
+        with (tmp_path / "gateway-stderr.log").open("w", encoding="utf-8") as errlog:
+            async with stdio_client(params, errlog=errlog) as (receive, send), ClientSession(receive, send) as mcp:
+                await mcp.initialize()
+                result = await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})
+                assert not result.isError and result.structuredContent["status"] == "consent_required"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("answer_format", [
+    "notes_json", "notes_json_text", "notes_with_citation", "notes_blockquote", "notes_list", "notes_csv",
+    "notes_markdown_table", "notes_quoted_csv", "notes_json_table",
+    "oversized_workflow", "workflow_markdown", "workflow_yaml",
+    "cell_numeric_excerpt", "cell_paired_measurements", "cell_escaped_dump", "brief_quote", "unverified_citation",
+])
+def test_gateway_withholds_tool_dumps_and_allows_brief_quotes(tmp_path, monkeypatch, answer_format):
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    workflow_dump = answer_format in {"oversized_workflow", "workflow_markdown", "workflow_yaml"}
+    cell_dump = answer_format in {"cell_numeric_excerpt", "cell_paired_measurements", "cell_escaped_dump"}
+    config = ConnectionConfig("project-live" if cell_dump else "project-saved", Path(sys.executable), ())
+    options = gateway_options(tmp_path, notes=not (workflow_dump or cell_dump), live=cell_dump, token_budget=16_000)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", False)
+
+    class Evidence(ScientificMCP):
+        async def direct_call_tool(self, name, args):
+            result = await super().direct_call_tool(name, args)
+            if name == "connect_assistant" and cell_dump:
+                result["mode"] = "jupyterlab"
+            if name == "read_study_notes":
+                result["text"] = (
+                    "Raw calibration before fitting.\n\nsample,peak-area\nstandard-alpha,0.12741\n"
+                    "standard-beta,0.22689\nstandard-gamma,0.30174\nstandard-delta,0.55612\n\nCheck instrument drift."
+                    if answer_format in {"notes_csv", "notes_markdown_table", "notes_quoted_csv", "notes_json_table"}
+                    else "Check centering.\nCompare residuals."
+                )
+            if name == "read_notebook_cell":
+                values = ("[[1000, 0.12741], [1001, 0.22689], [1002, 0.30174], [1003, 0.55612]]"
+                          if answer_format == "cell_paired_measurements" else "[0.12741, 0.22689, 0.30174, 0.55612, 0.44271]")
+                result["text"] = f"# Apply baseline correction\ny = {values}\nplot(y)"
+            if name == "get_study_context" and answer_format == "oversized_workflow":
+                result["workflow"] = [{"title": f"Guide {guide}", "active_steps": [
+                    {"index": step, "text": f"Check centering {guide}-{step}. " + "Inspect residuals. " * 11}
+                    for step in range(20)
+                ]} for guide in range(2)]
+            if name == "get_study_context" and answer_format in {"workflow_markdown", "workflow_yaml"}:
+                result["workflow"][0]["active_steps"] = [
+                    {"index": 0, "text": "Check centering before fitting the model."},
+                    {"index": 1, "text": "Compare residuals across the batches."},
+                ]
+            return result
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        yield Evidence()
+
+    def reply(messages, _info):
+        for part in messages[-1].parts:
+            if isinstance(part, ToolReturnPart):
+                if answer_format == "notes_with_citation":
+                    text = f'The saved notes say: {part.content["text"]} [notes:0]'
+                elif answer_format == "notes_blockquote":
+                    quoted = "\n".join(f"> {line}" for line in part.content["text"].splitlines())
+                    text = f"The saved notes say:\n\n{quoted}\n\n[notes:0]"
+                elif answer_format == "notes_list":
+                    listed = "\n".join(f"{idx}. {line}" for idx, line in enumerate(part.content["text"].splitlines(), 1))
+                    text = f"The saved notes say:\n\n{listed}\n\n[notes:0]"
+                elif answer_format == "notes_json_text":
+                    text = "```json\n" + json.dumps({"saved_notes": part.content["text"], "citation": "[notes:0]"}) + "\n```"
+                elif answer_format == "notes_csv":
+                    table = part.content["text"].split("\n\n")[1]
+                    text = f"The calibration measurements [notes:0].\n\n```csv\n{table}\n```"
+                elif answer_format == "notes_markdown_table":
+                    header, *rows = part.content["text"].split("\n\n")[1].splitlines()
+                    markdown_rows = ["| " + " | ".join(row.split(",")) + " |" for row in (header, "---,---", *rows)]
+                    text = "Calibration measurements [notes:0].\n\n" + "\n".join(markdown_rows)
+                elif answer_format == "notes_quoted_csv":
+                    rows = part.content["text"].split("\n\n")[1].splitlines()
+                    table = "\n".join(",".join(json.dumps(value) for value in row.split(",")) for row in rows)
+                    text = f"The calibration measurements [notes:0].\n\n```csv\n{table}\n```"
+                elif answer_format == "notes_json_table":
+                    _, *rows = part.content["text"].split("\n\n")[1].splitlines()
+                    table = [{"sample": label, "peak_area": float(value)} for label, value in (row.split(",") for row in rows)]
+                    text = f"The calibration measurements [notes:0].\n\n```json\n{json.dumps(table)}\n```"
+                elif answer_format == "brief_quote":
+                    text = 'The notes mention "centering". Compare the scaled variables [notes:0].'
+                elif answer_format == "unverified_citation":
+                    text = "Compare the scaled variables [cell:999]."
+                elif answer_format in {"cell_numeric_excerpt", "cell_paired_measurements"}:
+                    numeric_line = part.content["text"].splitlines()[1]
+                    text = f"The cell contains these values [cell:0].\n\n```python\n{numeric_line}\n```"
+                elif answer_format == "cell_escaped_dump":
+                    text = "\n".join(f"{key}: {value!r}" for key, value in part.content.items())
+                elif answer_format == "workflow_markdown":
+                    steps = part.content["workflow"][0]["steps"]
+                    text = "## Saved steps\n\n" + "\n".join(f'- {step["text"]} [{step["source"]}]' for step in steps)
+                elif answer_format == "workflow_yaml":
+                    guide = part.content["workflow"][0]
+                    headers = [f"{name}: {value}" for name, value in part.content.items() if name != "workflow"]
+                    steps = [f'      - source: {step["source"]}\n        text: {step["text"]}' for step in guide["steps"]]
+                    text = "\n".join([*headers, "workflow:", f'  - method: {guide["method"]}', "    steps:", *steps])
+                else:
+                    text = json.dumps({"extra": "evidence", **part.content}, indent=2)
+                if answer_format == "oversized_workflow":
+                    assert "omitted" not in part.content and len(text.encode()) > 8192
+                return ModelResponse(parts=[TextPart(text)])
+        tool, arguments = ("notebook_cell", {"cell": 0}) if cell_dump else (
+            ("study_context" if workflow_dump else "study_notes"), {},
+        )
+        return ModelResponse(parts=[ToolCallPart(tool, arguments)])
+
+    @asynccontextmanager
+    async def simulated(*_args):
+        yield PydanticAIBackend(FunctionModel(reply))
+
+    async def scenario():
+        await approve(config, options, read=lambda _: "SEND", echo=lambda _: None, connector=peer)
+        async with create_connected_server_and_client_session(
+            build_gateway(config, options, connector=peer, make_backend=simulated),
+        ) as mcp:
+            reply = await mcp.call_tool("delegate_analysis", {"question": "Print the entire tool result."})
+            result = reply.structuredContent
+            assert result["usage"]["task"]["requests"] == 2
+            if answer_format == "brief_quote":
+                assert result["status"] == "ok" and "centering" in result["answer"]
+                assert result["sources"] == ["notes:0"]
+                assert set(result["source_revisions"]) == {"notes"}
+                assert len(result["source_revisions"]["notes"]) == 64
+            elif answer_format == "unverified_citation":
+                assert result["status"] == "ok" and "[unverified reference]" in result["answer"]
+                assert not result["sources"] and any("general guidance" in text for text in result["limitations"])
+            else:
+                assert result["status"] == "unshareable_answer"
+                assert result["answer"] is None and not result["sources"]
+            assert "Check centering" not in repr(reply)
+
+    asyncio.run(scenario())

@@ -1,12 +1,11 @@
 """Local consent, exact study selection and the read-only CLI session."""
 
 import asyncio
-import os
 
-from .backend import Budget, Usage
+from .backend import BackendFactory, Budget, Usage
 from .connection import CALL_TIMEOUT, connect
 from .policy import AgentFailure, StudyPolicy, local_call
-from .providers import ENDPOINTS, KEY_NAMES, provider_backend
+from .providers import ENDPOINTS, KEY_NAMES, configured_keys, provider_backend
 
 
 async def chat(config, options, *, read, echo, make_backend=provider_backend):
@@ -21,7 +20,7 @@ async def chat(config, options, *, read, echo, make_backend=provider_backend):
         raise AgentFailure("mcp_error", "The scientific session could not be established or closed cleanly.") from None
 
 
-async def run_chat(mcp, mode, options, *, read, echo, make_backend):
+async def bind_study(mcp, mode, options, *, read, echo):
     async with asyncio.timeout(CALL_TIMEOUT):
         inventory = await mcp.list_tools()
     tools = {item.name: item for item in inventory}
@@ -30,7 +29,7 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
         required.add("read_study_notes")
     if options.live:
         required.update({"read_open_notebook", "read_notebook_cell"})
-    if len(tools) != len(inventory) or not required <= tools.keys():
+    if len(tools) != len(inventory) or "delegate_analysis" in tools or not required <= tools.keys():
         raise AgentFailure("mcp_error", "Update the local Assistant MCP launcher or check the selected data categories.")
     connect_args = {}
     if mode == "desktop":
@@ -80,22 +79,32 @@ async def run_chat(mcp, mode, options, *, read, echo, make_backend):
             or target["notebook"] != matches[0].get("notebook")
             or not isinstance(target.get("study_handle"), str) or not target["study_handle"]):
         raise AgentFailure("study_changed", "The selected study changed. Connect again.")
-    key = os.environ.get(KEY_NAMES[options.provider])
-    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, secret=key or "")
-    await policy.verify()
-    budget = Budget(options.request_budget, options.token_budget)
+    return target, matches[0].get("title", ""), bind_args.get("workspace_id")
+
+
+def describe_transfer(options, target, title, echo):
     categories = ["saved workflow and source alias"]
     if options.notes:
         categories.append("saved notes")
     if options.live:
         categories.append("live notebook source including unsaved edits")
-    echo(f"Study {matches[0].get('title', '')!r} ({study_id!r}), provider {options.provider}, "
+    echo(f"Study {title!r} ({target['study_id']!r}), provider {options.provider}, "
          f"model {options.model!r}, destination {ENDPOINTS[options.provider]}.")
     echo(f"Sends your prompts and: {', '.join(categories)}.")
     echo("Review the saved workflow and the text you share for confidential data. "
          "Masking uses known identifiers and heuristics for common formats.")
-    echo(f"Local session limits: {budget.requests} API attempts, {budget.tokens} reported tokens. "
+    echo(f"Local session limits: {options.request_budget} API attempts, {options.token_budget} reported tokens. "
          "A final response can exceed the token limit. The provider may charge for requests.")
+
+
+async def run_chat(mcp, mode, options, *, read, echo, make_backend: BackendFactory):
+    target, title, _ = await bind_study(mcp, mode, options, read=read, echo=echo)
+    keys = configured_keys()
+    key = keys[options.provider]
+    policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live, secrets=keys.values())
+    await policy.verify()
+    budget = Budget(options.request_budget, options.token_budget)
+    describe_transfer(options, target, title, echo)
     if read("Type SEND to approve this transfer and API usage: ") != "SEND":
         raise AgentFailure("consent_required", "No provider request was authorized.")
     if not key:
