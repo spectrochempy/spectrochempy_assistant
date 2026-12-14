@@ -1,6 +1,6 @@
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
-import {executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
+import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
 import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
 import {variantTarget,previousSources} from './code-variants.js';
@@ -657,6 +657,8 @@ export const assistantPlugin = {
         }
       }
       indices=plan.indices;
+      const detected=await analyzeFits(notebook,cells);
+      if (!unchanged()) throw Error('Notebook changed. Review the cells again.');
       const branches=new Map();
       const scan={paths:notebookWorkflows(cells)};
       for (const block of guides()) {
@@ -681,7 +683,7 @@ export const assistantPlugin = {
         'Workflow order differs. This runs the notebook in its current order. Cancel to change the order first.'));
       body.node.append(element('p','',(clean?'Restarting clears all kernel variables. ':'')+
         'Run these cells in order through the end. Check for file writes, network requests and other side effects.'),
-        list,element('p','','A copy of the current notebook, including unsaved edits and outputs, will be kept in history/. Executed code, text and PNGs will be saved locally for comparison and available to connected agents. Check for sensitive content.'));
+        list,element('p','','A copy of the current notebook, including unsaved edits and outputs, will be kept in history/. Executed code, text, PNGs and available model summaries (get_params and result) will be saved locally for comparison and available to connected agents. Check for sensitive content.'));
       for (const {previous} of branches.values()) {
         if (!previous) continue;
         const saved=element('details','scpy-path-step');
@@ -735,8 +737,15 @@ export const assistantPlugin = {
           if (!unchanged()) throw Error('Check the notebook after kernel restart ('+kernel.status+').');
           for (const i of indices) notebook.model.cells.get(i).executionCount=null;
         }
-        await executeCells(widget,cells,indices,app.commands,current);
+        const summaries=new Map();
+        await executeCells(widget,cells,indices,app.commands,current,async i=>{
+          const text=await modelSummary(kernel,detected.filter(fit=>fit.index===i));
+          if (text) summaries.set(cells[i].id,text);
+        });
         const completed=captureCells(indices,cells,notebook.model.cells);
+        for (const cell of completed) {
+          if (summaries.has(cell.id)) cell.analysis=summaries.get(cell.id);
+        }
         const {evidence}=executionEvidence(cells,notebook.model.cells);
         const snapshots=captureCompletedBranches(branches,cells,notebook.model.cells,evidence);
         for (const [entry,data] of snapshots) await archive(entry,data);

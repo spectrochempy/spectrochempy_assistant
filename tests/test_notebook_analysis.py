@@ -26,3 +26,23 @@ def test_latest_in_cell_and_invalidation():
                     "import other as m", "m.fit(X)"])["fits"]
     assert [f["variable"] for f in fits] == [None, "m"]
     assert fits[0]["inputs"] == [("X", 0)]
+
+
+def test_summary_uses_public_parameters_and_limits_values():
+    from types import SimpleNamespace
+    from scpy_installer.notebook_analysis import summary
+
+    class TestModel:
+        __module__ = "spectrochempy_plugin.example"
+        result = SimpleNamespace(estimator="NewModel", parameters={"n_components": .999},
+                                 diagnostics={"n_components": 4, "bad": float("nan")},
+                                 outputs={"scores": SimpleNamespace(shape=(20, 4))})
+
+        def get_params(self):
+            return {"mode": "first", "api_key": "private", "source": "/private/file"}
+
+    text = summary(TestModel(), False)
+    assert "mode = first" in text and "scores = shape (20, 4)" in text
+    assert "n_components = 0.999" in text and "n_components = 4" in text
+    assert "private" not in text and "bad" not in text
+    assert not summary(object(), False)

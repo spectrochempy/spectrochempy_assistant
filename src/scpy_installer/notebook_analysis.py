@@ -120,3 +120,75 @@ def analyze(cells):
             if not re.fullmatch(r"[A-Za-z_]\w{0,79}", item["variable"] or "", re.ASCII):
                 item["variable"] = None
     return {"fits": fits}
+
+
+def _compact(value, output=False):
+    import math
+
+    if not output:
+        if type(value) in (bool, int, float) and math.isfinite(value):
+            return str(value)
+        if isinstance(value, str) and re.fullmatch(r"[\w .+-]{1,60}", value):
+            return value
+    shape = getattr(value, "shape", None)
+    if isinstance(shape, tuple) and len(shape) <= 8:
+        units = str(getattr(value, "units", "") or "")[:30]
+        if not output and getattr(value, "size", 0) in range(1, 13):
+            data = value if hasattr(value, "tolist") else getattr(value, "data", None)
+            if hasattr(data, "tolist"):
+                items = data.tolist()
+                if not isinstance(items, list):
+                    items = [items]
+                if all(type(v) in (int, float, bool) and math.isfinite(v) for v in items):
+                    return ", ".join(map(str, items)) + " " + units
+        return "shape " + str(shape) + " " + units
+
+
+def summary(model, result_only):
+    if not re.match(r"^spectrochempy(?:_\w+)?(?:\.|$)", type(model).__module__):
+        return ""
+    result = model if result_only else getattr(model, "result", None)
+    title = getattr(result, "estimator", None) or type(model).__name__
+    lines = [str(title)[:80]]
+    groups = []
+    if not result_only and hasattr(model, "get_params"):
+        try:
+            groups.append(("Model", model.get_params()))
+        except Exception:
+            pass
+    for key in ("parameters", "diagnostics", "outputs"):
+        groups.append((key.capitalize(), getattr(result, key, None)))
+    for label, values in groups:
+        if not isinstance(values, dict):
+            continue
+        section = []
+        for name, value in values.items():
+            if len(section) == 20:
+                break
+            if (not isinstance(name, str) or not re.fullmatch(r"\w{1,60}", name)
+                    or re.search(r"token|password|secret|path|key|file|script|credential", name, re.I)):
+                continue
+            try:
+                text = _compact(value, label == "Outputs")
+            except Exception:
+                continue
+            if text is not None:
+                section.append(f"  {name} = {text.strip()}")
+        if section:
+            lines.extend([label, *section])
+    return "\n".join(lines)[:4000] if len(lines) > 1 else ""
+
+
+def capture(namespace, names):
+    """Called only by confirmed notebook runs, inside the executing kernel."""
+    from IPython.display import JSON
+
+    records = []
+    for name, result_only in names[:8]:
+        try:
+            text = summary(namespace.get(name), bool(result_only))
+            if text:
+                records.append(name + " · " + text)
+        except Exception:
+            continue
+    return JSON({"summary": "\n\n".join(records)[:8000]})

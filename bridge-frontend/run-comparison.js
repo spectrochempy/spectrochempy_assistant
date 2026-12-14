@@ -65,6 +65,9 @@ export function comparisonView(element,versions,workflow=false) {
         if (!cell) part.append(element('p','scpy-assistant-muted','Cell absent from this run'));
         else {
           part.append(element('pre','scpy-run-source',cell.source));
+          if (cell.analysis) {
+            part.append(element('strong','','Model at cell completion'),element('pre','',cell.analysis));
+          }
           for (const output of cell.outputs) {
             if (output.png) {
               const image=element('img','');
@@ -81,7 +84,7 @@ export function comparisonView(element,versions,workflow=false) {
     }
   };
   const labels=versions.map((v,i)=>workflow ?
-    '#'+(i+1)+' · '+v.cells.length+' cells · '+new Date(v.saved).toLocaleString() : runLabel(v,i));
+    '#'+(i+1)+' · '+(v.cells.find(c=>c.analysis)?.analysis.split('\n')[0] || v.cells.length+' cells')+' · '+new Date(v.saved).toLocaleString() : runLabel(v,i));
   for (const i of versions.length>1?[versions.length-2,versions.length-1]:[0]) {
     const picker=element('select','');
     picker.setAttribute('aria-label',pickers.length?'Compare with':'First run');
