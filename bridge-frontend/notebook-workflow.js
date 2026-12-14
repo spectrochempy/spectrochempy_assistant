@@ -226,9 +226,37 @@ export function withAnalysis(paths,cells,fits) {
   if (new Set(cells.map(c=>c.id)).size!==cells.length || cells.some(c=>!/^[\w-]{1,64}$/.test(c.id))) return [];
   // Cell IDs cannot distinguish two fits in one cell. When a constructor
   // is reused the line scanner can also attach a plot to an earlier fit.
-  // Keep the AST sequence together in either case.
-  const grouped=['index','constructor'].some(key=>new Set(fits.map(f=>f[key])).size<fits.length);
-  paths=grouped ? [] : paths.map(path=>({...path,steps:[...path.steps]}));
+  // Partition only colliding occurrences. Keep independent local workflows
+  // intact, including their reader, masks and parameter annotations.
+  const groups=[];
+  for (const fit of fits) {
+    const group=[fit];
+    for (let i=groups.length-1;i>=0;i--) {
+      if (groups[i].some(f=>f.index===fit.index || f.constructor===fit.constructor))
+        group.unshift(...groups.splice(i,1)[0]);
+    }
+    groups.push(group);
+  }
+  const collisions=groups.filter(g=>g.length>1);
+  const shared=new Set(collisions.flat().map(f=>f.index));
+  const retained=paths.map(path=>{
+    const removed=new Set();
+    for (const step of path.steps) {
+      const match=/^Fit (\d+) · /.exec(step.text);
+      if (match && shared.has(step.indices.at(-1))) removed.add(match[1]);
+    }
+    const steps=path.steps.filter(step=>!removed.has(/^(?:Fit|Inspect fit) (\d+)\b/.exec(step.text)?.[1]));
+    return {...path,steps,fits:path.fits-removed.size};
+  }).filter(path=>path.fits);
+  const result=mergeFits(retained,cells,fits.filter(f=>!shared.has(f.index)),false);
+  for (const group of collisions) {
+    group.sort((a,b)=>fits.indexOf(a)-fits.indexOf(b));
+    result.push(...mergeFits([],cells,group,true));
+  }
+  return result;
+}
+
+function mergeFits(paths,cells,fits,grouped) {
   const known=paths.flatMap(path=>path.steps.filter(step=>step.text.startsWith('Fit ')).map(step=>({path,step})));
   const extra=[];
   for (const fit of fits) {

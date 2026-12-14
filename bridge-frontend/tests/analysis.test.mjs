@@ -40,6 +40,17 @@ test('both chained methods in the same cell are reviewed together',()=>{
   assert.deepEqual(path.steps.map(s=>s.text),['Input X · last assignment','Fit 1 · SIMPLISMA on X','Fit 2 · MCRALS on X']);
 });
 
+test('shared-cell methods leave a separate linked PCA workflow unchanged',()=>{
+  const cells=['X = scp.read("a")','X[0] = scp.MASKED','X.plot()','m = scp.PCA(n_components=2)',
+    'm.fit(X)','m.plot_score()','Y = scp.read("b")','s = scp.SIMPLISMA().fit(Y)\nr = scp.MCRALS().fit(Y,s)']
+    .map((source,id)=>({type:'code',source,id:String(id)}));
+  const local=notebookWorkflows(cells);
+  const result=withAnalysis(local,cells,[{index:4,constructor:3,method:'PCA',inputs:[['X',0]],inspect:[5]},
+    ...['SIMPLISMA','MCRALS'].map(method=>({index:7,constructor:7,method,inputs:[['Y',6]],inspect:[]}))]);
+  assert.equal(result.length,2);
+  assert.deepEqual(result[0],local[0]);
+  assert.equal(result[1].fits,2);
+});
 import {modelSummary} from '../notebook-run.js';
 
 test('model capture uses a silent expression with name data only',async()=>{
