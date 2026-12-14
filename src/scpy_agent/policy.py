@@ -17,16 +17,23 @@ _SECRET = re.compile(
     r"(?i)\b(?:sk-[a-z0-9_-]{8,}|(?:bearer\s+|(?:[\w-]*(?:api[_-]?key|token|password|secret))"
     r"\s*[:=]\s*['\"]?)[^\s'\"`,;]+)"
 )
+_QUOTED = r"""(?P<quote>\"\"\"|'''|"|')(?:\\[\s\S]|(?!(?P=quote))[^\\])*(?P=quote)"""
 _QUOTED_CREDENTIAL = re.compile(
-    r"""(?ix)(?<![\w-])["']?[\w-]*(?:api[_-]?key|token|password|secret|authorization)["']?\s*[:=]\s*
-    (?: "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' )"""
+    r"""(?i)(?<![\w-])["']?[\w-]*(?:api[_-]?key|token|password|secret|authorization)["']?\s*[:=]\s*"""
+    r"""(?:[rubf]{1,3})?(?:(?P<block>\"\"\"|''')(?:\\[\s\S]|(?!(?P=block))[^\\]|\\(?=\Z))*(?:(?P=block)|\Z)"""
+    r"|" + _QUOTED + ")"
 )
 _AUTH_HEADER = re.compile(r"""(?i)\bauthorization\s*[:=]\s*(?:basic|bearer)\s+[^\s'"`,;]+""")
 _PATH = re.compile(
     r"(?i)(?:file://|[a-z]:[\\/]|\\\\|(?<![\w:)\]}])(?:~|\.{1,2})?/)[^\s'\"`<>|,;()\[\]{}]+"
     r"|\b[\w.-]+[/\\](?:[\w.-]+[/\\][\w./\\-]+|[\w-]+\.[\w.-]+)(?![\w./\\(-])"
 )
-_QUOTED_PATH = re.compile(r"(?i)(['\"])(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\r\n]*?\1")
+_QUOTED_FRAGMENT = re.compile(_QUOTED)
+_CODE_FRAGMENT = re.compile(_QUOTED + r"|#[^\n]*|^[ \t]*[!%][^\n]*", re.MULTILINE)
+_LITERAL_PATH = re.compile(
+    r"(?i)(?:(?:file://|[a-z]:[\\/]|\\\\|(?:~|\.{1,2})?/)[^\n]+"
+    r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+)"
+)
 
 
 class AgentFailure(RuntimeError):
@@ -66,6 +73,17 @@ def printable_text(value):
     return "".join(c for c in value if c.isprintable() or c in "\n\t")
 
 
+def redact_code_fragment(match):
+    fragment = match[0]
+    quote = match.group("quote")
+    if quote:
+        value = fragment[len(quote):-len(quote)]
+        if _LITERAL_PATH.fullmatch(value):
+            return f"{quote}[path]{quote}"
+        return fragment
+    return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_code_fragment, fragment))
+
+
 class StudyPolicy:
     """Keep the handle local. Only these reads are exposed as model tools."""
 
@@ -88,7 +106,7 @@ class StudyPolicy:
         self.pages = set()
         self._text_cache = {}
 
-    def _redact(self, value):
+    def _redact(self, value, *, code=False):
         text = printable_text(value) if isinstance(value, str) else ""
         private_values = ((self.secret, "[redacted]"), (self.handle, "[local reference]"),
                           (self.study_id, "[local reference]"), (self.notebook, "[path]"), (self.source_path, "[path]"))
@@ -98,8 +116,10 @@ class StudyPolicy:
                 text = text.replace(private, replacement)
         text = _QUOTED_CREDENTIAL.sub("[redacted]", text)
         text = _AUTH_HEADER.sub("[redacted]", text)
-        text = _PATH.sub("[path]", _QUOTED_PATH.sub("[path]", _SECRET.sub("[redacted]", text)))
-        return text
+        text = _SECRET.sub("[redacted]", text)
+        if code:
+            return _CODE_FRAGMENT.sub(redact_code_fragment, text)
+        return _PATH.sub("[path]", _QUOTED_FRAGMENT.sub(redact_code_fragment, text))
 
     def text(self, value, limit):
         clean = self._redact(value)
@@ -218,7 +238,7 @@ class StudyPolicy:
             parts.append(value)
             following = next_page(data, continuation, offset)
             if following is None:
-                result = self._redact("".join(parts))
+                result = self._redact("".join(parts), code=utf16 and data.get("type") == "code")
                 self._text_cache[name] = result
                 return result
             units = len(value.encode("utf-16-le", errors="surrogatepass")) // 2 if utf16 else len(value)

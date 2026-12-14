@@ -142,6 +142,7 @@ class PydanticAIBackend:
         turn_usage = RunUsage()
         history = [message for messages, _sources in self._turns for message in messages]
         requests_before = usage.requests
+        failed_with_usage = False
         try:
             async with asyncio.timeout(180):
                 result = await agent.run(
@@ -155,6 +156,10 @@ class PydanticAIBackend:
         except UsageLimitExceeded:
             raise budget_error() from None
         except ModelAPIError as error:
+            reported = getattr(error, "scpy_reported_usage", None)
+            if reported is not None:
+                turn_usage.incr(reported)
+                failed_with_usage = True
             raise provider_error(error) from None
         except TimeoutError:
             raise AgentFailure("timeout", "The inference turn timed out. No retry was sent.") from None
@@ -163,8 +168,8 @@ class PydanticAIBackend:
         finally:
             usage.input_tokens += turn_usage.input_tokens
             usage.output_tokens += turn_usage.output_tokens
-            if usage.requests - requests_before > turn_usage.requests or (
-                usage.requests > requests_before and not turn_usage.total_tokens
+            if usage.requests - requests_before > turn_usage.requests + int(failed_with_usage) or (
+                usage.requests > requests_before and not turn_usage.total_tokens and not failed_with_usage
             ):
                 usage.incomplete = True
 

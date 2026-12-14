@@ -12,12 +12,23 @@ KEY_NAMES = {"openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY"}
 def native_model(provider, model, key, http):
     if provider == "openai":
         from openai import AsyncOpenAI
+        from pydantic_ai.exceptions import ModelAPIError
         from pydantic_ai.models.openai import OpenAIResponsesModel
         from pydantic_ai.providers.openai import OpenAIProvider
 
+        class ResponsesWithFailedUsage(OpenAIResponsesModel):
+            def _process_response(self, response, model_settings, model_request_parameters):
+                try:
+                    return super()._process_response(response, model_settings, model_request_parameters)
+                except ModelAPIError as error:
+                    # The error prevents Pydantic AI from recording the response's usage.
+                    if response.usage is not None:
+                        error.scpy_reported_usage = self._map_usage(response)
+                    raise
+
         client = AsyncOpenAI(api_key=key, base_url=ENDPOINTS[provider], http_client=http, max_retries=0)
-        return OpenAIResponsesModel(model, provider=OpenAIProvider(openai_client=client),
-                                    settings={"openai_store": False, "openai_transport": "http"})
+        return ResponsesWithFailedUsage(model, provider=OpenAIProvider(openai_client=client),
+                                        settings={"openai_store": False, "openai_transport": "http"})
     if provider == "mistral":
         from pydantic_ai.models.mistral import MistralModel
         from pydantic_ai.providers.mistral import MistralProvider

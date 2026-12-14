@@ -81,9 +81,11 @@ class ScientificMCP:
                                "outputs": ["private numerical dump"]}]}
         if name == "read_notebook_cell":
             assert args == {"study_handle": STUDY["study_handle"], "cell": 0, "text_offset": 0}
-            return {**STUDY, "status": "open", "revision": "notebook-revision", "index": 0,
+            return {**STUDY, "status": "open", "revision": "notebook-revision", "index": 0, "type": "code",
                     "text": 'normalized = data/data.max()\ncorrected = (raw - baseline)/raw.max()\n'
-                            'spectrum = scp.read("data/sample.spc")', "next_text_offset": None}
+                            'scaled = sample/reference/integration_time\n'
+                            'spectrum = scp.read("data/confidential sample.spc")\n'
+                            'password = """DEMO_PRIVATE_OTHER_SERVICE_VALUE"""', "next_text_offset": None}
         raise AssertionError(f"unexpected MCP call: {name}")
 
 
@@ -206,6 +208,34 @@ def test_openai_responses_failed_payload_preserves_rate_limit():
     assert reported.value.code == "rate_limited"
     assert "private error" not in str(reported.value)
     assert usage.requests == 1
+    assert (usage.input_tokens, usage.output_tokens) == (9, 4)
+    assert not usage.incomplete
+
+
+def test_live_code_is_redacted_without_altering_calculations_in_provider_payload():
+    received = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        received.append(body)
+        response = openai_reply(len(received) == 1, len(received))
+        if len(received) == 1:
+            response["output"][0].update(name="notebook_cell", arguments='{"cell": 0}')
+        return httpx2.Response(200, json=response)
+
+    async def scenario():
+        policy = StudyPolicy(ScientificMCP(), STUDY, live=True)
+        async with provider_backend("openai", "gpt-4.1-mini", "fake-key", transport=httpx2.MockTransport(respond)) as backend:
+            await backend.run("Review normalization in cell 0.", policy, Usage(), Budget())
+
+    asyncio.run(scenario())
+    assert len(received) == 2
+    output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
+    text = json.loads(output)["text"]
+    assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
+    assert "confidential sample.spc" not in text
+    assert "scaled = sample/reference/integration_time" in text
+    assert 'spectrum = scp.read("[path]")' in text
 
 
 def test_local_request_budget_stops_tool_loop(monkeypatch):
@@ -280,7 +310,8 @@ def test_read_only_policy_strips_private_data_and_enforces_revocation():
         assert "cell:0" not in policy.sources
         assert (await policy.notebook_cell(0))["text"] == (
             'normalized = data/data.max()\ncorrected = (raw - baseline)/raw.max()\n'
-            'spectrum = scp.read("[path]")'
+            'scaled = sample/reference/integration_time\n'
+            'spectrum = scp.read("[path]")\n[redacted]'
         )
         assert "cell:0" in policy.sources
         server.shared = False
