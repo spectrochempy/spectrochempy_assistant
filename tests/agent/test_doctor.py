@@ -72,6 +72,19 @@ def test_cli_requires_explicit_launch_when_unattended(tmp_path, monkeypatch, cap
     assert not output.out
 
 
+def test_cli_preserves_opaque_study_ids(tmp_path, monkeypatch):
+    config_path = tmp_path / "config.json"
+    export_config(config_path)
+    opaque_id = " synthetic-id "
+
+    async def check_id(_config, study_id):
+        assert study_id == opaque_id
+        return []
+
+    monkeypatch.setattr(cli, "doctor", check_id)
+    assert cli.main(["doctor", "--mcp-config", str(config_path), "--study-id", opaque_id, "--yes"]) == 0
+
+
 def test_cli_sanitizes_launcher_filesystem_errors(tmp_path, monkeypatch, capsys):
     config_path = tmp_path / "config.json"
     export_config(config_path)

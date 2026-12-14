@@ -134,7 +134,7 @@ async def doctor(config: ConnectionConfig, study_id: str | None) -> list[str]:
                     listed_id = item["study_id"]
                     if config.mode == "desktop" and listed_id is None:
                         continue  # Older Desktop studies can have no saved identity.
-                    if not isinstance(listed_id, str) or not listed_id.strip():
+                    if not isinstance(listed_id, str) or not listed_id:
                         raise DiagnosticError(f"Could not {stage}.")
                     matches += listed_id == study_id
                 if matches == 0:

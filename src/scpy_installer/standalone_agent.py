@@ -107,10 +107,11 @@ class ProjectAgent:
             studies.append({**study, "study_id": binding.identity, "name": folder.name})
         return studies
 
-    def _select_study(self, query, selector):
+    def _select_study(self, query, selector, *, trim_query=False):
         if not isinstance(query, str) or selector not in ("auto", "id", "title"):
             raise ValueError("Provide the study title or ID.")
-        query = query.strip()
+        if trim_query:
+            query = query.strip()
         studies = self._studies()
         if selector == "id":
             matches = [item for item in studies if query == item["study_id"]]
@@ -142,7 +143,7 @@ class ProjectAgent:
             return {"studies": [{key: study[key] for key in ("study_id", "name", "title", "notebook")}
                                 for study in self._studies()]}
         if action == "open_study":
-            item, binding = self._select_study(request.get("study"), request.get("selector", "auto"))
+            item, binding = self._select_study(request.get("study"), request.get("selector", "auto"), trim_query=True)
             if len(self.handles) >= 512:
                 self.handles.pop(next(iter(self.handles)))
             handle = uuid4().hex

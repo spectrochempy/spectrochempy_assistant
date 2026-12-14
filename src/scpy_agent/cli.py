@@ -25,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.mcp_config is not None and (args.saved_only or args.project_launcher is not None):
         diagnostic.error("--saved-only and --project-launcher require --project")
-    if args.study_id is not None and not 0 < len(args.study_id.strip()) <= 255:
-        diagnostic.error("--study-id must contain between 1 and 255 characters")
+    if args.study_id == "":
+        diagnostic.error("--study-id must be nonempty")
 
     try:
         if args.mcp_config is not None:
@@ -39,9 +39,8 @@ def main(argv: list[str] | None = None) -> int:
             notice = ("Open Assistant Desktop before running the diagnostic on Windows."
                       if WINDOWS else "Connecting may start Assistant Desktop.")
             print(notice, file=sys.stderr)
-        study_id = args.study_id.strip() if args.study_id is not None else None
-        if study_id is not None:
-            print(f"Will check study ID {study_id!r}.", file=sys.stderr)
+        if args.study_id is not None:
+            print(f"Will check study ID {args.study_id!r}.", file=sys.stderr)
         if not args.yes:
             if not sys.stdin.isatty():
                 raise ValueError("Review the trusted launcher above and pass --yes to run it without a terminal.")
@@ -52,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         log_threshold = logging.getLogger().manager.disable
         logging.disable(logging.CRITICAL)
         try:
-            lines = asyncio.run(doctor(config, study_id))
+            lines = asyncio.run(doctor(config, args.study_id))
         finally:
             logging.disable(log_threshold)
         for line in lines:
