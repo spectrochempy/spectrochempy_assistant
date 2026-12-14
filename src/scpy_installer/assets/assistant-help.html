@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="0bac29a4c457028fa5a3388f42b2f52bce7463b681160be3393e58af4d71d407">
+<meta name="scpy-help-source-sha256" content="dfe263252cf83470ee162834544943e1a4e913837dc21979f0cc24e375f1ff89">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -76,6 +76,26 @@ open</strong>, or <strong>Cancel</strong> when prompted. A failed save keeps the
 <p>In browser-only Lab, open the command palette with <strong>View → Activate Command
 Palette</strong> and search for <strong>New SpectroChemPy study</strong>. Other occasional study
 commands are also available there.</p>
+<h2>Find a gallery notebook</h2>
+<p>With a ready workspace, choose <strong>Start from a gallery example…</strong> on Desktop
+Home or <strong>Study tools → Gallery examples…</strong> in JupyterLab. Search by method,
+plugin or dataset. Try <strong>MCRALS</strong> for mixtures, <strong>PLS</strong> for calibration or
+<strong>SIMPLISMA</strong> for initial profiles. Desktop also offers <strong>Open documentation</strong>.
+Select an example, check the study title and create the study. Only the
+catalogue and the chosen notebook are downloaded from the latest documentation.
+Review code before running. Some examples require additional data or plugins.</p>
+<p><strong>Review workflow</strong> can recognize Python calls to SpectroChemPy estimators,
+including slices, multiple inputs and chained fits. Check the proposed links.
+Dynamic code, aliases and control flow can leave gaps. Link cells manually
+when needed. Analysis uses the study server and does not run code.</p>
+<p>For a comparison, use <strong>Run from here…</strong> or <strong>Clean run…</strong> twice, changing
+a model setting between runs. Open <strong>Compare notebook runs…</strong>. Where available,
+<strong>Model at cell completion</strong> shows selected public settings, result parameters,
+diagnostics and output shapes. The model must still be named in the Python
+kernel and the kernel needs the Assistant bridge. A later fit in the same cell
+can replace it. A missing summary leaves the code and displays available.
+Check inputs and units before interpreting differences. Only confirmed runs
+collect these summaries. A single Shift+Enter does not archive a general run.</p>
 <h2>First comparison with the PCA gallery example</h2>
 <p>How much variance do you gain by keeping five components? Try two fits on
 the same spectra. You can compare the plots without saving a project trial.</p>

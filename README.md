@@ -19,6 +19,12 @@ stay in the study folder and remain accessible without an AI account.
 ## Try the beta 3 candidate
 
 Start with the [included FTIR example](docs/usage.md#try-the-included-ftir-example).
+Choose **Start from a gallery example…** in a ready Desktop workspace
+or **Study tools → Gallery examples…** in JupyterLab. Search for PLS,
+MCRALS or SIMPLISMA. Review the imported notebook and its data requirements.
+Use **Compare notebook runs…** to see available model parameters and diagnostics
+after two confirmed runs. See the [walkthrough](docs/usage.md).
+
 Compare two PCA fits using the synthetic data that come with the application.
 You can try the complete exercise without connecting an external agent.
 

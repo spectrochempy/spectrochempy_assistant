@@ -159,3 +159,9 @@ body.resource-open > .brand, body.resource-open > main { display: none; }
 }
 .resource-toolbar button { flex-shrink: 0; }
 #resource-message { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: auto; max-height: 100%; }
+
+#gallery-picker { width: min(620px, 85vw); }
+#gallery-picker input, #gallery-results { display: block; width: 100%; margin: 8px 0; }
+#gallery-results { height: 190px; }
+#gallery-detail { white-space: pre-line; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+#gallery-picker form { display: flex; justify-content: flex-end; gap: 8px; }

@@ -2,6 +2,11 @@
 
 ## 0.1.0-beta.3
 
+- **Search the gallery** by method or dataset from Desktop Home or Study tools.
+  Import a notebook into its own study and review the proposed workflow.
+- **Compare notebook runs across methods.** Inspect available model settings,
+  diagnostics and output shapes alongside code and figures.
+
 - **Compare two PCA fits with the included FTIR example.** Choose **Preview
   demo** or **Example study** on Desktop Home. Follow the notebook to see
   what a third component adds to the first two.

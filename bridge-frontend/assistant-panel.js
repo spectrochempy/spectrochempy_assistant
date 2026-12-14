@@ -230,7 +230,8 @@ export const assistantPlugin = {
     const controls = element('div', 'scpy-assistant-controls');
     const create = element('button', 'scpy-assistant-primary', 'New study');
     const refresh = element('button', '', 'Refresh');
-    controls.append(create, refresh);
+    const gallery=element('button','','Gallery examples…');
+    controls.append(create, gallery, refresh);
     const status = element('p', 'scpy-assistant-status', 'Loading your studies...');
     status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const busyNotice = element('p', 'scpy-operation-status', 'Working…');
@@ -1536,7 +1537,7 @@ export const assistantPlugin = {
       copyContext.disabled = !item || busy;
       trashStudy.disabled=resetWorkflow.disabled=busy || !item?.study_id || !persistence.entries.get(item.folder)?.loaded;
       renderActiveContext();
-      create.disabled = refresh.disabled = select.disabled = busy;
+      gallery.disabled = create.disabled = refresh.disabled = select.disabled = busy;
       renderGuide();
     };
     const request = async (method = 'GET', value, url = endpoint, options = {}) => {
@@ -2265,6 +2266,50 @@ export const assistantPlugin = {
       await navigation.go(item, {notebook:true});
     });
     create.addEventListener('click', () => createStudy());
+    gallery.onclick=()=>run(async()=>{
+      status.textContent='Loading the latest SpectroChemPy gallery…';
+      const {examples,revision}=await request('GET',undefined,settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/gallery');
+      const body=new Widget({node:element('div','scpy-gallery-picker')});
+      const search=element('input','');
+      search.placeholder='Method, dataset or plugin';
+      search.type='search';
+      search.setAttribute('aria-label','Search gallery');
+      const list=element('select','');
+      list.size=8;
+      list.setAttribute('aria-label','Gallery examples');
+      const detail=element('p','');
+      const title=element('input','');
+      title.setAttribute('aria-label','Study title');
+      title.maxLength=160;
+      body.node.append(search,list,detail,element('strong','','Study title'),title,
+        element('p','','Creates an editable copy with outputs cleared. Review the code, data requirements and plugins before running.'));
+      const update=()=>{
+        const item=examples.find(e=>e.id===list.value);
+        title.value=item?.title || '';
+        detail.textContent=item?[item.summary,item.tags].join('\n'):'No matching examples.';
+      };
+      list.onchange=update;
+      search.oninput=()=>{
+        const terms=search.value.toLowerCase().trim().split(/\s+/);
+        list.replaceChildren();
+        for (const item of examples) {
+          const text=[item.title,item.tags,item.summary].join(' ').toLowerCase();
+          if (terms.every(term=>text.includes(term))) list.append(new Option(item.title,item.id));
+        }
+        list.selectedIndex=0;
+        update();
+      };
+      search.oninput();
+      const result=await showDialog({title:'Gallery examples',body,focusNodeSelector:'input',
+        buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Create study'})]});
+      status.textContent=summary;
+      if (!result.button.accept) return;
+      if (!list.value || !title.value.trim()) throw Error('Select an example and enter a study title.');
+      status.textContent='Downloading notebook…';
+      const item=await request('POST',{title:title.value.trim(),gallery:{id:list.value,revision}});
+      await load(item.folder);
+      await navigation.go(item,{notebook:true});
+    });
     const guideDetails = async (id = currentGuide().id) => {
       const study = selected();
       return request('GET', undefined, guideEndpoint + '/' + id + (study ? '?study=' + encodeURIComponent(study.folder) : ''));
