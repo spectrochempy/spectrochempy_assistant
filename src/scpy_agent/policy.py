@@ -58,12 +58,14 @@ _LITERAL_PATH = re.compile(
     r"|(?:[\w .()-]+[/\\])+[\w .()-]+\.[\w.-]+"
     r"|[\w .()+-]+\.(?:csv|tsv|txt|spc|spa|srs|jdx|dx|opus|dpt|mat|npy|npz|scp|h5|nc|ipynb|xlsx?|parquet|json|md))"
 )
-_SHELL_CELL = re.compile(r"\A[ \t\n]*%%(?:bash|sh|zsh|fish|cmd|powershell|script)\b", re.IGNORECASE)
+_PLAIN_CELL = re.compile(r"\A[ \t\n]*%%(?:bash|sh|zsh|fish|cmd|powershell|script|writefile)\b", re.IGNORECASE)
 _MARKDOWN_CODE = re.compile(
-    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<language>[^\n]*)\n(?P<block>[\s\S]*?)(?P<close>^[ \t]*(?P=fence)[ \t]*$|\Z)"
     r"|(?P<tick>`+)(?!`)(?P<inline>[^\n]*?)(?P=tick)(?!`)",
     re.MULTILINE,
 )
+_SHELL_LANGUAGES = {"bash", "cmd", "console", "fish", "powershell", "sh", "shell", "shell-session", "zsh"}
+_JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 _MARKDOWN_LINE_PREFIX = re.compile(
     r"^[ \t]*(?:>[ \t]*|(?:[-+*]|\d{1,6}[.)]|#{1,6})[ \t]+)+", re.MULTILINE,
 )
@@ -136,7 +138,7 @@ def redact_link_target(match):
 
 
 def redact_paths(text, *, code=False):
-    if code and not _SHELL_CELL.match(text):
+    if code and not _PLAIN_CELL.match(text):
         return _CODE_FRAGMENT.sub(redact_quoted_path, text)
     text = _MARKDOWN_LINK_TARGET.sub(redact_link_target, text)
     parts = _WEB_URL.split(text)
@@ -223,7 +225,8 @@ class StudyPolicy:
                 start, end = match.span(group)
                 parts.append(redact_paths(value[offset:match.start()]))
                 parts.append(value[match.start():start])
-                parts.append(redact_paths(value[start:end], code=True))
+                language = (match.group("language") or "").strip().lower().partition(" ")[0]
+                parts.append(redact_paths(value[start:end], code=language not in _SHELL_LANGUAGES))
                 parts.append(value[end:match.end()])
                 offset = match.end()
             parts.append(redact_paths(value[offset:]))
@@ -294,13 +297,19 @@ class StudyPolicy:
         """Check summaries for directly reproduced tool payloads and substantial excerpts."""
         decoder = json.JSONDecoder()
         uncited = SOURCE_REFERENCE.sub("", answer)
-        plain = _MARKDOWN_LINE_PREFIX.sub("", uncited)
-        blocks = {" ".join(plain.split()).strip(" \"'\x60")}
+        forms = [uncited]
+        for token in _JSON_STRING.findall(uncited):
+            try:
+                forms.append(json.loads(token))
+            except json.JSONDecodeError:
+                continue
+        plain = [_MARKDOWN_LINE_PREFIX.sub("", form) for form in forms]
+        blocks = {" ".join(form.split()).strip(" \"'\x60") for form in plain}
         for match in _MARKDOWN_CODE.finditer(uncited):
             blocks.add(" ".join((match.group("block") or match.group("inline") or "").split()))
-        series = numeric_series(answer)
-        copied_lines = multiline_excerpts(plain)
-        rows = numeric_rows(plain)
+        series = set().union(*(numeric_series(form) for form in forms))
+        copied_lines = set().union(*(multiline_excerpts(form) for form in plain))
+        rows = set().union(*(numeric_rows(form) for form in plain))
         candidate_records = set()
         for match in re.finditer(r'\{\s*"', answer):
             try:

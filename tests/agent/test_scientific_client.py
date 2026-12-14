@@ -410,15 +410,21 @@ def test_redaction_masks_markdown_paths_and_common_credential_labels(markdown):
     assert "synthetic-" not in safe and safe.count("[redacted]") == 5
 
 
-@pytest.mark.parametrize("shell", [False, True])
-def test_live_code_is_redacted_without_altering_calculations_in_provider_payload(shell):
+def test_redaction_masks_unquoted_paths_in_markdown_shell_examples():
+    policy = StudyPolicy(ScientificMCP(), STUDY)
+    answer = "```bash\nscp-reader /Users/researcher/Confidential-Batch/scan.csv\n```"
+    assert policy.text(answer, 8192, markdown=True) == "```bash\nscp-reader [path]\n```"
+
+
+@pytest.mark.parametrize("magic", [None, "%%bash", "%%writefile inspect.sh"])
+def test_live_code_is_redacted_without_altering_calculations_in_provider_payload(magic):
     received = []
 
     class CellFixture(ScientificMCP):
         async def direct_call_tool(self, name, args):
             page = await super().direct_call_tool(name, args)
-            if shell and name == "read_notebook_cell":
-                page["text"] = "%%bash\nscp-reader /Users/chemist/measurements/PrivateBatch.spc\n"
+            if magic and name == "read_notebook_cell":
+                page["text"] = f"{magic}\nscp-reader /Users/chemist/measurements/PrivateBatch.spc\n"
             return page
 
     def respond(request):
@@ -452,8 +458,8 @@ def test_live_code_is_redacted_without_altering_calculations_in_provider_payload
     assert len(received) == 2
     output = next(item["output"] for item in received[1]["input"] if item.get("type") == "function_call_output")
     text = json.loads(output)["text"]
-    if shell:
-        assert text == "%%bash\nscp-reader [path]\n"
+    if magic:
+        assert text == f"{magic}\nscp-reader [path]\n"
         return
     assert "DEMO_PRIVATE_OTHER_SERVICE_VALUE" not in text
     assert "DEMO_OTHER_MISTRAL_KEY_1234" not in text
@@ -1304,7 +1310,7 @@ def test_gateway_stdio_without_consent_answers_without_starting_science_launcher
 
 
 @pytest.mark.parametrize("answer_format", [
-    "notes_json", "notes_with_citation", "notes_blockquote", "notes_list", "notes_csv",
+    "notes_json", "notes_json_text", "notes_with_citation", "notes_blockquote", "notes_list", "notes_csv",
     "notes_markdown_table", "notes_quoted_csv", "notes_json_table",
     "oversized_workflow", "workflow_markdown", "workflow_yaml",
     "cell_numeric_excerpt", "cell_paired_measurements", "cell_escaped_dump", "brief_quote", "unverified_citation",
@@ -1363,6 +1369,8 @@ def test_gateway_withholds_tool_dumps_and_allows_brief_quotes(tmp_path, monkeypa
                 elif answer_format == "notes_list":
                     listed = "\n".join(f"{idx}. {line}" for idx, line in enumerate(part.content["text"].splitlines(), 1))
                     text = f"The saved notes say:\n\n{listed}\n\n[notes:0]"
+                elif answer_format == "notes_json_text":
+                    text = "```json\n" + json.dumps({"saved_notes": part.content["text"], "citation": "[notes:0]"}) + "\n```"
                 elif answer_format == "notes_csv":
                     table = part.content["text"].split("\n\n")[1]
                     text = f"The calibration measurements [notes:0].\n\n```csv\n{table}\n```"
