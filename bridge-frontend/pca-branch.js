@@ -41,6 +41,20 @@ export function workflowStepLabel(block,key,label,fits) {
   return step?.generated_fit===true ? fits?.get(key)?.text || label : label;
 }
 
+// A bookmark on a PCA fit must not hide its history. Label refresh still
+// requires exact links, including both cells for split constructors and fits.
+export function pcaHistoryFits(scan,block) {
+  const fits=new Map();
+  for (const path of scan.paths) for (const fit of path.steps) {
+    const identity=fitIdentity(fit.text);
+    if (!identity?.includes(' · PCA on ') || fit.ids.length!==1) continue;
+    const index=block.steps.findIndex((step,i)=>step.enabled &&
+      fitIdentity(step.text)===identity && block.cell_links?.['step-'+i]?.includes(fit.ids[0]));
+    if (index!==-1) fits.set('step-'+index,fit);
+  }
+  return fits;
+}
+
 export function currentFits(scan,block) {
   const fits=new Map();
   for (const path of scan.paths) for (const fit of path.steps) {

@@ -1,7 +1,7 @@
 import {captureCells,comparisonView} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
-import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
+import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,pcaHistoryFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
 import {variantTarget,previousSources} from './code-variants.js';
 import {resultSummary, selectedDiagnostics} from './result-diagnostics.js';
@@ -753,7 +753,7 @@ export const assistantPlugin = {
           const scan=executionEvidence(after,notebook.model.cells);
           for (const block of guides()) {
             if (block.id!=='custom') continue;
-            for (const fit of currentFits(scan,block).values()) {
+            for (const fit of pcaHistoryFits(scan,block).values()) {
               const branch=pcaBranch(after,block,fit.ids[0]);
               if (branch?.plots.at(-1)!==index ||
                   ![branch.index,...branch.plots].every(i=>scan.evidence.get(after[i].id)==='Run recorded')) continue;
@@ -778,7 +778,7 @@ export const assistantPlugin = {
       const scan={paths:notebookWorkflows(cells)};
       for (const block of guides()) {
         if (block.id!=='custom') continue;
-        for (const fit of currentFits(scan,block).values()) {
+        for (const fit of pcaHistoryFits(scan,block).values()) {
           const branch=pcaBranch(cells,block,fit.ids[0]);
           if (branch && [branch.index,...branch.plots].some(i=>indices.includes(i)))
             branches.set(branch.fitId,{branch,previous:displayedRuns.get(notebook)?.get(branch.fitId)});
@@ -1379,9 +1379,9 @@ export const assistantPlugin = {
         const {original,choices} = workflowChoices(block,source,targets);
         const fits=fitsByBlock.get(block);
         const histories=new Map();
-        if (fits?.size) {
+        if (fits) {
           if (!displayedRuns.has(notebook)) displayedRuns.set(notebook,new Map());
-          for (const [key,fit] of fits) {
+          for (const [key,fit] of pcaHistoryFits(scan,block)) {
             const branch=pcaBranch(scan.cells,block,fit.ids[0]);
             if (!branch) continue;
             if ([branch.index,...branch.plots].every(i=>evidence.get(scan.cells[i].id)==='Run recorded')) {
