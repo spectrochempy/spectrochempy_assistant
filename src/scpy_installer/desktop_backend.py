@@ -174,14 +174,15 @@ def recovery_state(root, key):
         raise DesktopCompatibilityError("The draft recovery record cannot be read. No files were changed.") from None
     return {"status": "pending" if value["inputs"] else "complete"}
 
-def stop_workspace(root, mode):
+def stop_workspace(root, mode, discard_token=None):
     if mode not in {"save", "manual"}:
         raise ValueError("Choose Save and continue, I have saved - continue, or Cancel.")
     servers = _session_servers(root)
     if not servers:
         return {"stopped": True, "had_server": False}
     try:
-        tickets = save_before_restart(servers, save=mode == "save", emit=lambda line: None)
+        tickets = save_before_restart(servers, save=mode == "save", emit=lambda line: None,
+                                      discard_token=discard_token if mode == "manual" else None)
     except Exception:
         if not _session_servers(root):
             return {"stopped": True, "had_server": False}
@@ -218,6 +219,7 @@ def main():
     parser.add_argument("--recovery")
     parser.add_argument("--port", type=int)
     parser.add_argument("--mode", choices=("save", "manual"))
+    parser.add_argument("--discard-token")
     args = parser.parse_args()
     protocol_output = sys.stdout
     try:
@@ -297,7 +299,7 @@ def main():
                                                 data_dir=args.data_dir, link_data=not args.no_data_link,
                                                 starter=starter).name}
             else:
-                result = stop_workspace(args.root, args.mode)
+                result = stop_workspace(args.root, args.mode, args.discard_token)
         print(json.dumps({"ok": True, "result": result}))
         return 0
     except Exception as exc:

@@ -95,3 +95,38 @@ test('guarded stop records the notebook selected from inside Lab', async () => {
   assert.equal(state.recoveries[root], 'b'.repeat(32));
   assert.deepEqual(state.archivedRecoveries[root], ['a'.repeat(32)]);
 });
+
+test('only explicit quit can authorize discarding unsaved Desktop documents',async()=>{
+  const source=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
+  const stops=[];
+  let response=2;
+  let armed=false;
+  const contents={executeJavaScript:async code=>code.includes('scpyDesktopDiscard')?armed:null,
+    session:{cookies:{flushStore(){}},flushStorageData(){}}};
+  const context=vm.createContext({
+    win:{},dialog:{showMessageBox:async(_win,options)=>{
+      assert.equal(options.buttons[options.defaultId],'Cancel');
+      assert.equal(options.buttons[options.cancelId],'Cancel');
+      return {response};
+    }},
+    backend:async(action,root,args)=>{
+      if (action==='session-state') return {running:true};
+      stops.push([...args]);
+      return {had_server:false};
+    },
+    sessions:new Map([['root',{view:{webContents:contents}}]]),failedLoads:new Set(),
+    crypto:{randomUUID:()=> 'quit-token'},withTimeout:p=>p,showHome(){},saveState(){},forgetAgentStudies(){}
+  });
+  vm.runInContext(source.slice(source.indexOf('async function stopRoots('),source.indexOf('function forgetAgentStudies(')),context);
+  const close=()=>vm.runInContext("stopRoots(['root'],true,true)",context);
+  assert.equal(await close(),false);
+  response=1;
+  await assert.rejects(close(),/Wait for the study/);
+  assert.deepEqual(stops,[]);
+  armed=true;
+  await close();
+  await vm.runInContext("stopRoots(['root'])",context);
+  response=0;
+  await close();
+  assert.deepEqual(stops,[['--mode','manual','--discard-token','quit-token'],['--mode','manual'],['--mode','save']]);
+});

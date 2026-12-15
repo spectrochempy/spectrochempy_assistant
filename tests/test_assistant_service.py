@@ -568,3 +568,28 @@ def test_mcp_keeps_run_ids_after_eviction(service, monkeypatch, by_size):
     read("read_notebook_run", run_id=kept)
     with pytest.raises(ValueError, match="unavailable"):
         read("read_notebook_run", run_id=expired)
+
+
+def test_partial_run_layout_stays_separate_from_execution_evidence(service):
+    from scpy_installer.study_variants import code_variants
+
+    item = service.create({"title": "Partial run"})
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell="~")
+
+    def store(action, **fields):
+        return code_variants(service.workspace, dict(target, action=action, **fields))
+
+    cells = [dict(id="code", source="print(1)", count=1, outputs=[{"text": "1"}])]
+    code = dict(id="code", source="print(1)", type="code")
+    layout = [dict(id="intro", source="Notes", type="markdown"), code,
+              dict(id="extra", source="x = 5", type="code"), dict(id="raw", source="", type="raw")]
+    rev = store("runs")["revision"]
+    rev = store("snapshot", revision=rev, cells=cells)["revision"]
+    for invalid in [[], [code, code], [dict(code, type="raw")], [dict(code, source="print(2)")],
+                    [dict(code, outputs=[])], [dict(code, type="html")]]:
+        with pytest.raises(ValueError):
+            store("snapshot", revision=rev, cells=cells, layout=invalid)
+    store("snapshot", revision=rev, cells=cells, layout=layout)
+    old, new = store("runs")["versions"]
+    assert "layout" not in old
+    assert new["layout"] == layout and new["cells"] == cells

@@ -33,7 +33,7 @@ Each study lives below `workspace/studies/<name>/`:
 | `assistant-context.local.json` | Automatically saved active guides, edited steps and selected source |
 | `variants-<cell-id>.local.json` | Previous and proposed source for explicit code edits |
 | `history/before-run-*.ipynb` | Separate copies of the live notebook before confirmed workflow runs, including unsaved edits and outputs |
-| `workflow-runs.local.json` | Up to 30 recent runs, 256 code cells per run and 16 MB total. The oldest runs expire first. |
+| `workflow-runs.local.json` | All cell sources and order (up to 4096 cells), plus displays from up to 256 executed cells. Up to 30 recent runs and 16 MB total. The oldest runs expire first. |
 | `runs-<cell-id>.local.json` | Assisted PCA snapshots with source, execution counts, plain text and PNGs, up to 30 runs and 16 MB per fit cell |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
 | `AGENTS.md` | Study instructions for coding agents |

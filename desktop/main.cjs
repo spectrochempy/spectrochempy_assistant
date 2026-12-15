@@ -351,18 +351,23 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
   throw new Error(readinessError);
 }
 
-async function stopRoots(roots, refreshHome = true) {
+async function stopRoots(roots, refreshHome = true, quitting = false) {
   if (!roots.length) return false;
   const states = await Promise.all(roots.map(async root => [root, await backend('session-state', root)]));
   const running = states.filter(([_root, status]) => status.running).map(([root]) => root);
   if (!running.length) {showHome(refreshHome); return true;}
-  const choice = await dialog.showMessageBox(win, {
+  const choice = await dialog.showMessageBox(win, quitting ? {
+    type: 'question', title: 'Quit Assistant',
+    message: 'Save changes before quitting?',
+    detail: 'Quitting without saving discards unsaved edits in all Desktop notebooks and files. Earlier saves, including autosaves, stay on disk. Busy kernels and unsaved changes in other browsers still block shutdown.\n\n' + running.join('\n'),
+    buttons: ['Save and quit', 'Quit without saving', 'Cancel'], defaultId: 2, cancelId: 2
+  } : {
     type: 'question', title: 'Stop workspace',
     message: 'Save and safely stop these workspaces?',
     detail: running.join('\n') + '\n\nAll connected Lab pages participate. Busy computations block stopping. Original data are preserved.',
     buttons: ['Save and continue', 'I have saved - continue', 'Cancel'], defaultId: 2, cancelId: 2
   });
-  if (choice.response === 2) return false;
+  if (![0, 1].includes(choice.response)) return false;
   for (const root of running) {
     if (!(await backend('session-state', root)).running) continue;
     const lab = sessions.get(root);
@@ -378,7 +383,16 @@ async function stopRoots(roots, refreshHome = true) {
         throw error;
       }
     }
-    const stopped = await backend('stop', root, ['--mode', choice.response === 0 ? 'save' : 'manual']);
+    const args = ['--mode', choice.response === 0 ? 'save' : 'manual'];
+    if (quitting && choice.response === 1 && lab && !failedLoads.has(root)) {
+      const token = crypto.randomUUID();
+      const armed = await withTimeout(lab.view.webContents.executeJavaScript(
+        `window.scpyDesktopDiscard?.(${JSON.stringify(token)}) === true`),
+        5000, 'Could not confirm the Desktop documents to discard.');
+      if (!armed) throw Error('Wait for the study to finish loading or saving. An older extension may need a restart with Save and quit first.');
+      args.push('--discard-token', token);
+    }
+    const stopped = await backend('stop', root, args);
     forgetAgentStudies(root);
     if (lab) {
       if (activeStudy?.[0] === 'studies' && /^[A-Za-z0-9_-]+$/.test(activeStudy[1] || '')) {
@@ -712,7 +726,7 @@ app.whenReady().then(async () => {
     if (!sessions.size) return;
     event.preventDefault();
     busy = true;
-    stopRoots([...sessions.keys()]).then(stopped => {
+    stopRoots([...sessions.keys()], true, true).then(stopped => {
       if (stopped) { allowClose = true; win.close(); }
     }).catch(error => dialog.showErrorBox('Desktop remains open', error.message || 'Safe stop was not confirmed. Resolve unsaved work or an active computation in the study, then retry.')).finally(() => { busy = false; });
   });
