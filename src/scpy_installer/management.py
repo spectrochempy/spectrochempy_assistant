@@ -51,13 +51,25 @@ def _environment(root):
     return env
 
 
-def inspect_extensions(root, *, emit=print):
-    root, manifest = read_installation(root)
-    if manifest.get("status") != "ready":
-        raise ValueError("Choose a ready workspace")
-    runner = CommandRunner(root, emit=emit)
-    data = json.loads(runner.run_command([python_path(root), "-c", INVENTORY_SCRIPT], _environment(root), capture=True))
-    return data
+def inspect_extensions(root, *, emit=print, lock=None):
+    from scpy_installer.recovery import release_lock, take_lock
+
+    root = Path(root).expanduser().resolve()
+    owns_lock = lock is None
+    lock = take_lock(root) if owns_lock else lock
+    primary = None
+    try:
+        root, manifest = read_installation(root)
+        if manifest.get("status") != "ready":
+            raise ValueError("Choose a ready workspace")
+        runner = CommandRunner(root, emit=emit)
+        return json.loads(runner.run_command([python_path(root), "-c", INVENTORY_SCRIPT], _environment(root), capture=True))
+    except BaseException as exc:
+        primary = exc
+        raise
+    finally:
+        if owns_lock:
+            release_lock(lock, primary)
 
 
 def manage_extension(root, kind, component, action, *, source=None, uv=None, emit=print):
@@ -99,7 +111,7 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
 
     try:
         _, manifest = read_installation(root)
-        data = inspect_extensions(root, emit=emit)
+        data = inspect_extensions(root, emit=emit, lock=lock)
         item = next((item for item in data[kind] if item["id"] == component), None)
         if item is None:
             raise ValueError("This extension is no longer installed. Refresh the list.")
@@ -109,7 +121,7 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
         with open_operation_log(root, "extensions.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
             _manage_plugin(root, item, action, source, executable, runner, env, data, before_mutation)
-            updated = inspect_extensions(root, emit=emit)
+            updated = inspect_extensions(root, emit=emit, lock=lock)
             if action == "update" and not any(entry["id"] == component for entry in updated["plugins"]):
                 raise RuntimeError("The updated package no longer declares a SpectroChemPy plugin")
             manifest.get("scientific_channels", {}).pop(normalize(component), None)

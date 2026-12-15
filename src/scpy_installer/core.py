@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from contextlib import suppress
 from datetime import UTC
 from datetime import datetime
 from pathlib import Path
@@ -166,19 +167,31 @@ class CommandRunner:
             encoding="utf-8", errors="replace", creationflags=flags,
         ) as process:
             lines = []
-            for line in process.stdout:
-                if self.log:
-                    self.log.write(line)
-                    self.log.flush()
-                if capture:
-                    lines.append(line)
-                else:
-                    self.emit(line.rstrip())
-            if process.wait():
-                raise RuntimeError(
-                    f"A setup step failed. See {self.log.name if self.log else 'the installation log'}; "
-                    "the folder is kept for diagnosis."
-                )
+            try:
+                for line in process.stdout:
+                    if self.log:
+                        self.log.write(line)
+                        self.log.flush()
+                    if capture:
+                        lines.append(line)
+                    else:
+                        self.emit(line.rstrip())
+                if process.wait():
+                    raise RuntimeError(
+                        f"A setup step failed. See {self.log.name if self.log else 'the installation log'}; "
+                        "the folder is kept for diagnosis."
+                    )
+            except BaseException:
+                # The caller can restore the environment as soon as we
+                # return. Close the output pipe and reap our child first.
+                with suppress(OSError):
+                    process.stdout.close()
+                while process.poll() is None:
+                    try:
+                        process.wait()
+                    except KeyboardInterrupt:
+                        continue
+                raise
         return "".join(lines)
 
 class Installer(CommandRunner):

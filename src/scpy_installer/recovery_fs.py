@@ -35,22 +35,24 @@ def native_path(path):
 class FilesystemError(OSError):
     def __init__(self, operation, error, paths):
         self.operation = operation
-        self.winerror = getattr(error, "winerror", None)
-        self.errno = error.errno
+        winerror = getattr(error, "winerror", None)
+        errno_code = error.errno
         self.lengths = tuple(len(str(path).encode("utf-16-le", errors="surrogatepass")) // 2 for path in paths)
-        if self.winerror in {32, 33}:
+        if winerror in {32, 33}:
             advice = "Close programs using this workspace, then retry."
-        elif self.winerror == 206 or self.errno == errno.ENAMETOOLONG:
+        elif winerror == 206 or errno_code == errno.ENAMETOOLONG:
             advice = "A path or file name is too long. Use a shorter workspace path or file name."
-        elif self.winerror in {39, 112} or self.errno == errno.ENOSPC:
+        elif winerror in {39, 112} or errno_code == errno.ENOSPC:
             advice = "Free disk space on the workspace drive, then retry."
-        elif self.winerror == 1314:
+        elif winerror == 1314:
             advice = "Windows refused to create a symbolic link. Choose a software environment without symbolic links."
-        elif self.winerror == 5 or self.errno in {errno.EACCES, errno.EPERM}:
+        elif winerror == 5 or errno_code in {errno.EACCES, errno.EPERM}:
             advice = "Check access permissions on this workspace or use a folder you own."
         else:
             advice = "Check the workspace drive and see workspace-management.log."
         super().__init__(f"Software recovery could not {operation}. {advice}")
+        self.winerror = winerror
+        self.errno = errno_code
 
     def diagnostic(self):
         return (f"{self.operation}: {type(self.__cause__).__name__}; "

@@ -373,7 +373,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
         env = _environment(root)
         with open_operation_log(root, "scientific-updates.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
-            inventory = inspect_extensions(root, emit=emit)
+            inventory = inspect_extensions(root, emit=emit, lock=lock)
             status = check_updates(root, selections, inventory=inventory, emit=emit)
             if expected is not None:
                 for row in status["components"]:
@@ -461,7 +461,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
                     ],
                     workspace_environment(root, base=env),
                 )
-            actual = inspect_extensions(root, emit=emit)
+            actual = inspect_extensions(root, emit=emit, lock=lock)
             plugin_names = {normalize(item["id"]) for item in actual["plugins"]}
             if any(name != "spectrochempy" and name not in plugin_names for name in selections):
                 raise RuntimeError("An updated package no longer declares a scientific plugin")

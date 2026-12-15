@@ -68,11 +68,29 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
     if manifest.get("status") != "ready":
         raise ValueError("Install the workspace before adding scientific plugins")
     requests = plugin_requests(official, external)
-    from scpy_installer.recovery import managed_directory, open_operation_log, release_lock, replace_metadata, take_lock
+    from scpy_installer.recovery import (
+        RECOVERY_REQUIRED,
+        RecoveryRequired,
+        _note,
+        begin_recovery,
+        create_snapshot,
+        finish_recovery,
+        managed_directory,
+        open_operation_log,
+        release_lock,
+        replace_metadata,
+        report_progress,
+        restore_snapshot,
+        take_lock,
+    )
+    from scpy_installer.restart import running_servers, wait_for_workspace_python
 
     lock = take_lock(root)
     primary = None
+    snapshot = None
+    mutated = False
     try:
+        _, manifest = read_installation(root)
         executable = Path(uv) if uv else uv_binary()
         env = clean_environment()
         env.update({"UV_PYTHON_INSTALL_DIR": str(root / "python"), "UV_CACHE_DIR": str(root / "cache")})
@@ -86,6 +104,12 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
             command = [executable, "--no-config", "pip", "install", "--python", python_path(root), "--constraint", constraints, *[spec for spec, _ in requests]]
             emit("Checking compatibility while keeping installed package versions...")
             runner.run_command([*command, "--dry-run"], env)
+            if running_servers(root):
+                raise ValueError("Close JupyterLab before adding plugins")
+            snapshot = create_snapshot(root, "Before adding plugins", emit=emit, lock=lock)
+            wait_for_workspace_python(root)
+            begin_recovery(lock, snapshot, "plugin installation")
+            mutated = True
             runner.run_command(command, env)
             runner.run_command([executable, "--no-config", "pip", "check", "--python", python_path(root)], env)
             check = checks / "inspect_plugins.py"
@@ -122,9 +146,17 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
             replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
             versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)
             replace_metadata(root / "requirements-installed.txt", versions.encode())
-        emit("Scientific plugins installed and discovered. Restart JupyterLab and its kernels.")
+        finish_recovery(lock)
+        report_progress(emit, "Scientific plugins installed and discovered. Restart JupyterLab and its kernels.")
     except BaseException as exc:
         primary = exc
+        if mutated:
+            try:
+                restore_snapshot(root, snapshot, emit=emit, lock=lock, uv=executable)
+            except BaseException as rollback:  # noqa: BLE001 - keep the journal on interruption
+                primary = RecoveryRequired(RECOVERY_REQUIRED)
+                _note(primary, rollback)
+                raise primary from exc
         raise
     finally:
         release_lock(lock, primary)

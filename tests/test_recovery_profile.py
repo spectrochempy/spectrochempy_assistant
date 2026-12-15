@@ -61,8 +61,8 @@ def test_real_scientific_profile_recovery(tmp_path, monkeypatch):
 def exercise_profile(root, uv, env, monkeypatch, user_files):
     python = python_path(root)
 
-    def versions():
-        return {normalize(item["name"]): item["version"] for item in inspect_extensions(root)["packages"]}
+    def versions(lock=None):
+        return {normalize(item["name"]): item["version"] for item in inspect_extensions(root, lock=lock)["packages"]}
 
     def smoke(*, kernel=False):
         subprocess.run([python, "-m", "jupyterlab", "--version"], env=env, check=True, timeout=60)
@@ -91,7 +91,7 @@ NotebookClient(new_notebook(cells=[cell]), kernel_name="python3", timeout=60).ex
     verify_command = core.CommandRunner.run_command
 
     def fail_update(self, command, env, **kwargs):
-        if "pip" in command and "check" in command and versions()["spectrochempy-nmr"] == TARGET:
+        if "pip" in command and "check" in command and versions(root / recovery.LOCK)["spectrochempy-nmr"] == TARGET:
             raise RuntimeError("intentional post-install verification failure")
         return verify_command(self, command, env, **kwargs)
 

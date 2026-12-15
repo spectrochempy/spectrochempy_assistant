@@ -651,3 +651,59 @@ while not (root / 'stop-legacy').exists() and monotonic() < deadline:
             process.wait(timeout=10)
     recovery.restore_snapshot(workspace, identifier, verify=lambda root: None)
     assert (workspace / "env/version").read_bytes() == b"old"
+
+
+def test_restore_retains_damaged_environment_without_following_dangling_link(workspace):
+    identifier = recovery.create_snapshot(workspace, "Before update")
+    (workspace / "env/version").write_bytes(b"partial installation")
+    try:
+        (workspace / "env/dangling").symlink_to("missing")
+    except OSError:
+        pytest.skip("File symlinks are unavailable")
+    recovery.restore_snapshot(workspace, identifier, verify=lambda root: None)
+    assert (workspace / "env/version").read_bytes() == b"old"
+    assert not (workspace / "env/dangling").is_symlink()
+    retained, = (workspace / "backups").glob(".r-*/c/env")
+    assert (retained / "version").read_bytes() == b"partial installation"
+    assert (retained / "dangling").is_symlink()
+
+
+def test_failed_plugin_install_restores_under_same_lock(workspace, monkeypatch):
+    from scpy_installer import plugins
+
+    (workspace / "checks").mkdir()
+    lock = workspace / recovery.LOCK
+    verified = []
+
+    class Runner:
+        def run_command(self, command, env, *, capture=False):
+            if "list" in command:
+                return "[]"
+            if "--dry-run" in command:
+                assert not (lock / recovery.JOURNAL).exists()
+                return
+            assert (lock / recovery.JOURNAL).is_file()
+            (workspace / "env/version").write_bytes(b"interrupted installation")
+            raise RuntimeError("installation failed")
+
+    def verify(root, emit, uv):
+        assert (lock / recovery.JOURNAL).is_file()
+        assert (root / "env/version").read_bytes() == b"old"
+        verified.append(root)
+
+    monkeypatch.setattr(plugins, "CommandRunner", lambda *args, **kwargs: Runner())
+    monkeypatch.setattr(recovery, "_verify_restored", verify)
+    with pytest.raises(RuntimeError, match="installation failed"):
+        plugins.install_plugins(workspace, ["iris"], uv="/not-executed")
+    assert verified == [workspace]
+    assert not lock.exists()
+
+
+def test_public_inventory_does_not_start_python_during_recovery(workspace, monkeypatch):
+    lock = recovery.take_lock(workspace)
+    monkeypatch.setattr(management, "CommandRunner", lambda *args, **kwargs: pytest.fail("Started workspace Python"))
+    with pytest.raises(ValueError, match="already running"):
+        management.inspect_extensions(workspace)
+    recovery.begin_recovery(lock, "test", "restore")
+    with pytest.raises(recovery.RecoveryRequired):
+        management.inspect_extensions(workspace)

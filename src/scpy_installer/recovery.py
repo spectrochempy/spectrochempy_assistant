@@ -552,6 +552,7 @@ def restore_snapshot(root, identifier, *, emit=print, verify=None, lock=None, uv
     journal_started = False
     attempted = []
     committed = False
+    keep_replaced = False
     try:
         root, installation = read_installation(root)
         migrate_launcher = _active_launcher_needs_migration(root, installation, restoring=True)
@@ -565,7 +566,12 @@ def restore_snapshot(root, identifier, *, emit=print, verify=None, lock=None, uv
         directories, size = _verify_tree(directory / "software", snapshot)
         _capacity(root, size)
         current = _components(root)
-        _inventory(root, current, hashes=False)
+        try:
+            _inventory(root, current, hashes=False)
+        except (OSError, ValueError, RuntimeError):
+            # Installation may have stopped mid-replacement. Only rename
+            # its checked top-level entries and leave the old tree intact.
+            keep_replaced = True
         staging = _store(root) / (".r-" + uuid.uuid4().hex[:8])
         fs.mkdir(staging)
         transaction = staging
@@ -624,9 +630,11 @@ def restore_snapshot(root, identifier, *, emit=print, verify=None, lock=None, uv
         raise
     finally:
         try:
-            if transaction and not preserve:
+            if transaction and not preserve and not (committed and keep_replaced):
                 _remove_restore_staging(transaction, primary)
         finally:
             if owns_lock:
                 release_lock(lock, primary)
+    if keep_replaced:
+        progress("The previous software is active. The damaged software was retained in the backups folder.")
     progress("Previous software restored. Notebooks, data and account settings were kept.")
