@@ -67,6 +67,28 @@ const plugin = {
       }
       return found;
     };
+    // The native quit dialog grants one request in this renderer only.
+    // Other connected Lab pages receive the request without this local grant.
+    let ready=false;
+    app.restored.then(()=>{ready=true;});
+    let grant=null;
+    let discard=new Set();
+    const clearGrant=()=>{
+      if (!grant) return;
+      clearTimeout(grant.timer);
+      for (const model of grant.models) model.contentChanged.disconnect(clearGrant);
+      grant=null;
+    };
+    window.scpyDesktopDiscard=token=>{
+      if (job || document.documentElement.dataset.scpyBusy==='true' ||
+          !ready || !token || socket?.readyState!==WebSocket.OPEN) return false;
+      const models=new Set([...contexts().values()].filter(c=>c.model.dirty).map(c=>c.model));
+      clearGrant();
+      grant={token,models,timer:setTimeout(clearGrant,30000)};
+      for (const model of models) model.contentChanged.connect(clearGrant);
+      return true;
+    };
+    const pendingEdits=()=>[...contexts().values()].some(c=>c.model.dirty && !discard.has(c.model));
     const send = value => {
       if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
     };
@@ -85,6 +107,8 @@ const plugin = {
     };
     const release = () => {
       job = null;
+      clearGrant();
+      discard.clear();
       acknowledged = false;
       committed = false;
       if (overlay) overlay.remove();
@@ -105,11 +129,14 @@ const plugin = {
       if (value.type === 'prepare') {
         job = value.id;
         acknowledged = false;
-        freeze(value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
+        const allowed=value.save===false && grant && grant.token===value.discard_token;
+        discard=allowed ? grant.models : new Set();
+        clearGrant();
+        freeze(allowed ? 'Closing Desktop without saving…' : value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
         await app.restored;
         await tick();
         await Promise.all([...contexts().values()].map(context => context.ready));
-        const documents = [...contexts()].map(([path, context]) => ({path, dirty: context.model.dirty, writable: context.contentsModel?.writable === true}));
+        const documents = [...contexts()].map(([path, context]) => ({path, dirty: context.model.dirty, discard: discard.has(context.model), writable: context.contentsModel?.writable === true}));
         if (job === value.id) send({type: 'plan', id: job, documents});
       } else if (value.type === 'save' && job === value.id) {
         const current = contexts();
@@ -120,13 +147,13 @@ const plugin = {
           await context.save();
         }
         await tick();
-        if ([...contexts().values()].some(context => context.model.dirty)) throw new Error('A document still contains unsaved changes');
+        if (pendingEdits()) throw new Error('A document still contains unsaved changes');
         if (job !== value.id) return;
         acknowledged = true;
         send({type: 'saved', id: job});
-        freeze('Documents saved. JupyterLab is restarting; editing is temporarily paused.');
+        freeze(discard.size ? 'Quitting without saving…' : 'Documents saved. JupyterLab is restarting; editing is temporarily paused.');
       } else if (value.type === 'detach') {
-        if ([...contexts().values()].some(context => context.model.dirty)) throw new Error('Save your document changes before restarting.');
+        if (pendingEdits()) throw new Error('Save your document changes before restarting.');
         await restorer.save(app.shell.saveLayout());
         const url = new URL(window.location.href); url.searchParams.delete('token');
         url.searchParams.delete('scpy-restart');
@@ -134,6 +161,9 @@ const plugin = {
           body:JSON.stringify({ticket:value.id, browser:value.browser, record:{url:url.pathname+url.search+url.hash, inputs:{}}})}, settings);
         const receipt = await response.json();
         if (!response.ok) throw new Error(receipt.message || 'The restart location could not be saved.');
+        if (job!==value.id || pendingEdits()) throw new Error('A document changed while closing. Retry.');
+        // Avoid a second unload prompt only after the server accepted the checkpoint.
+        for (const model of discard) if (!model.isDisposed) model.dirty=false;
         committed = true;
         // A neutral page unloads the old Yjs documents. Keeping the Lab app alive
         // across the restart can merge stale RTC state into the new server.

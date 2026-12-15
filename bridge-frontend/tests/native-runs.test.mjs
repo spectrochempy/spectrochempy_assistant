@@ -14,10 +14,10 @@ function setup() {
   const widgets=['a','b'].map(id=>({
     model:{type:'code',id,sharedModel:{getSource:()=>id},outputs:[]},outputArea:{}
   }));
-  const runs=[];
+  const runs=[],layouts=[];
   let enabled=true;
-  const stop=observeRuns({sessionContext,content:{widgets}},()=>enabled,
-    cells=>runs.push(cells),assert.fail);
+  const stop=observeRuns({sessionContext,content:{widgets,model:{cells:{length:widgets.length,get:i=>widgets[i].model}}}},()=>enabled,
+    (cells,layout)=>{runs.push(cells);layouts.push(layout);},assert.fail);
   function execute(i,count,{status='ok',...overrides}={}) {
     const {model,outputArea}=widgets[i];
     const msg={header:{msg_type:'execute_request',msg_id:String(count)},
@@ -27,7 +27,7 @@ function setup() {
     outputArea.future={msg,done};
     done.then(()=>{model.executionCount=count;});
   }
-  return {runs,execute,stop,pause:()=>{enabled=false;}};
+  return {runs,layouts,widgets,execute,stop,pause:()=>{enabled=false;}};
 }
 
 test('group requests issued together and keep subsequent individual runs separate',async()=>{
@@ -53,4 +53,13 @@ test('skip probes, failed groups, unrelated code, managed executions and detache
   stop();
   await wait(20);
   assert.deepEqual(runs,[]);
+});
+
+test('partial native run retains unexecuted sources as they were at dispatch',async()=>{
+  const {runs,layouts,widgets,execute}=setup();
+  execute(1,1);
+  widgets[0].model.sharedModel.getSource=()=> 'later edit';
+  await wait(25);
+  assert.deepEqual(runs[0].map(c=>c.id),['b']);
+  assert.deepEqual(layouts[0].map(c=>c.source),['a','b']);
 });

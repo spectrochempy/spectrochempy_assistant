@@ -353,3 +353,23 @@ def test_next_handover_keeps_predecessor_until_recovery_then_retires_it(tmp_path
     store.consume(current, 'scientist', ['B'])
     assert list(tmp_path.iterdir()) == [store.path(current)]
     assert store.load(current, 'scientist')['inputs'] == {}
+
+
+def test_desktop_discard_only_exempts_the_confirming_page_on_explicit_quit():
+    async def scenario():
+        coordinator = backend.SaveCoordinator()
+        owner = Browser(coordinator, [{**document(), "discard": True}])
+        other = Browser(coordinator, [document()])
+        with pytest.raises(RuntimeError, match="unsaved changes"):
+            await coordinator.save(save=False, discard_token="one-request")
+        other.documents = [document(dirty=False)]
+        with pytest.raises(RuntimeError, match="unsaved changes"):
+            await coordinator.save(save=False)
+        await coordinator.save(save=False, discard_token="one-request")
+        assert [msg["paths"] for msg in owner.messages if msg["type"] == "save"] == [[]]
+        assert [msg["paths"] for msg in other.messages if msg["type"] == "save"] == [[]]
+        coordinator.cancel()
+        await coordinator.save()
+        assert [msg["paths"] for msg in owner.messages if msg["type"] == "save"][-1] == ["test.ipynb"]
+        coordinator.cancel()
+    asyncio.run(scenario())

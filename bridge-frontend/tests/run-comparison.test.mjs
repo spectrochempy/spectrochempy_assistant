@@ -46,3 +46,27 @@ test('suggest only a complete match for the linked code cells',()=>{
   models[0].executionCount=4;
   assert.equal(suggestedRun(runs,live,['fit']),-1);
 });
+
+import {layoutRows,sourceNotebook} from '../run-comparison.js';
+
+test('partial runs distinguish changes in source, order and execution coverage',()=>{
+  const code=id=>({id,type:'code',source:id});
+  const first={layout:['a','b','c','d'].map(code),cells:[code('a')]};
+  const next={layout:[{...code('new'),type:'markdown'},code('a'),code('d'),
+    {...code('b'),source:'changed'}],cells:[code('d')]};
+  const rows=layoutRows(first,next);
+  assert.deepEqual(rows.map(r=>r.changes),[['Added'],[],['Order changed'],['Edited','Order changed'],['Removed']]);
+  assert.equal(rows[1].cells[1].run,undefined);
+  assert.equal(rows[2].cells[1].run.id,'d');
+  assert.equal(rows[4].cells[0].id,'c');
+  assert.ok(layoutRows({cells:first.cells},next).every(r=>!r.changes.length));
+});
+
+test('restore only source in saved order without trusting historical outputs',()=>{
+  const version={layout:[{id:'m',type:'markdown',source:'Text'},{id:'a',type:'code',source:'a=1'},
+    {id:'r',type:'raw',source:'Raw'}],cells:[{id:'a',outputs:[{text:'previous'}],count:1}]};
+  const copy=sourceNotebook(version);
+  assert.deepEqual(copy.cells.map(c=>c.cell_type),['markdown','code','raw']);
+  assert.deepEqual(copy.cells[1],{id:'a',cell_type:'code',source:'a=1',outputs:[],execution_count:null,metadata:{}});
+  assert.throws(()=>sourceNotebook({cells:[]}),/no notebook version/);
+});

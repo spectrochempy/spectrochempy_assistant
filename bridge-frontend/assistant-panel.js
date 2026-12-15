@@ -1,6 +1,6 @@
 import {observeRuns} from './native-runs.js';
 import {protectedLayout,layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
-import {captureCells,comparisonView,suggestedRun} from './run-comparison.js';
+import {captureCells,comparisonView,suggestedRun,sourceNotebook} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
 import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,pcaHistoryFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
@@ -491,7 +491,7 @@ export const assistantPlugin = {
     const historyLabel=element('label','');
     historyLabel.append(automatic,' Include JupyterLab and MCP runs');
     historyNote.append(historyLabel,element('div','',
-      'Recent runs only (30 runs or 16 MB). Agents with study access can read code and displays. Use Save to Project to keep a run.'));
+      'History keeps all cell sources, even unexecuted ones, and displays from this run. Agents with study access can read them. Up to 30 runs or 16 MB.'));
     executionTools.append(orderNotice,restore,runButtons,compareRuns,historyNote);
     moreTools.append(element('summary','','Workflow tools'),autoLabel,secondary,previewTools,resetWorkflow);
     targetCard.append(blocks,suggestions,hint,tools,executionTools,editorTools,moreTools);
@@ -628,6 +628,17 @@ export const assistantPlugin = {
       if (!added) await showDialog({title:'Entry already in study notes',
         body:'The existing entry was left unchanged.',buttons:[Dialog.okButton({label:'OK'})]});
     };
+    const restoreRunCopy=study=>async version=>{
+      if (selected()!==study) throw Error('Study changed. Reopen the run.');
+      const content=sourceNotebook(version);
+      const files=app.serviceManager.contents;
+      const copy=await files.newUntitled({path:study.folder,type:'notebook'});
+      await files.save(copy.path,{type:'notebook',format:'json',content});
+      const name=study.notebook.replace(/\.ipynb$/i,'')+'-restored-'+crypto.randomUUID().slice(0,8)+'.ipynb';
+      const saved=await files.rename(copy.path,name).catch(()=>copy);
+      Notification.success('Notebook copy saved in '+saved.path,{autoClose:8000});
+      return saved.path;
+    };
     const trialButton = (study, trial, caption) => {
       const button = element('button','scpy-quiet scpy-trial-button',caption);
       button.disabled = busy;
@@ -663,7 +674,7 @@ export const assistantPlugin = {
           body.node.append(saved);
           try {
             const {version}=await workflowHistory(study,{action:'trial_run',trial_id:trial.id});
-            saved.append(comparisonView(element,[version],true));
+            saved.append(comparisonView(element,[version],true,restoreRunCopy(study)));
           } catch (error) {
             saved.open=true;
             saved.append(element('p','','Cannot open this run. '+error.message));
@@ -731,7 +742,7 @@ export const assistantPlugin = {
       const study=selected();
       stopRuns=notebook && observeRuns(app.shell.currentWidget,
         ()=>automatic.checked && historyEnabled() && !managedRuns.has(notebook) && activeNotebook(study)===notebook,
-        cells=>saveRun(study,cells),
+        (cells,layout)=>saveRun(study,cells,layout),
         error=>Notification.warning('Run history could not be saved. '+error.message));
       if (notebook && notebook!==lastNotebook?.deref()) {
         expanded=new WeakSet();
@@ -1001,10 +1012,10 @@ export const assistantPlugin = {
     },settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/variants');
     const workflowHistory=(study,values)=>branchRequest(study,{fitId:'~'},values);
     let savingRuns=Promise.resolve();
-    const saveRun=(study,cells)=>{
+    const saveRun=(study,cells,layout)=>{
       const result=savingRuns.then(async()=>{
         const {revision}=await workflowHistory(study,{action:'run_index'});
-        await workflowHistory(study,{action:'snapshot',revision,cells});
+        await workflowHistory(study,{action:'snapshot',revision,cells,layout});
       });
       savingRuns=result.catch(()=>{});
       return result;
@@ -1120,7 +1131,7 @@ export const assistantPlugin = {
         'Workflow order differs. This runs the notebook in its current order. Cancel to change the order first.'));
       body.node.append(element('p','',(clean?'Restarting clears all kernel variables. ':'')+
         'Run these cells in order through the end. Check for file writes, network requests and other side effects.'),
-        list,element('p','','A copy of the current notebook, including unsaved edits and outputs, will be kept in history/. Executed code, text, PNGs and available model summaries (get_params and result) will be saved locally for comparison and available to connected agents. Check for sensitive content.'));
+        list,element('p','','A copy of the current notebook, including unsaved edits and outputs, will be kept in history/. All cell sources, including unexecuted cells, plus text, PNGs and available model summaries (get_params and result) will be saved locally for comparison and available to connected agents. Check for sensitive content.'));
       if (edited && !edited.previous)
         body.node.append(element('p','','No earlier code is available for this cell. Only the new run will be archived.'));
       if (edited?.previous) {
@@ -1200,7 +1211,7 @@ export const assistantPlugin = {
         const snapshots=captureCompletedBranches(branches,cells,notebook.model.cells,evidence);
         for (const [entry,data] of snapshots) await archive(entry,data);
         try {
-          await saveRun(study,completed);
+          await saveRun(study,completed,cells);
         } catch (error) {
           throw Error('Cells ran, but the comparison was not saved. '+error.message);
         }
@@ -1736,8 +1747,9 @@ export const assistantPlugin = {
       if (scan) {
         compareRuns.disabled=locked;
         compareRuns.onclick=()=>run(async()=>{
+          await savingRuns;
           const {versions}=await workflowHistory(study,{action:'runs'});
-          const body=new Widget({node:versions.length ? comparisonView(element,versions,true) :
+          const body=new Widget({node:versions.length ? comparisonView(element,versions,true,restoreRunCopy(study)) :
             element('p','','Run cells in Workflow or enable JupyterLab and MCP runs for comparison. Earlier PCA displays remain under the linked fit.')});
           await showDialog({title:'Compare notebook runs',body,buttons:[Dialog.cancelButton({label:'Close'})]});
         });
@@ -2559,7 +2571,7 @@ export const assistantPlugin = {
         attachment.onchange=update;
         update();
         form.append(field,element('p','scpy-assistant-muted',
-          'Check that the run belongs to your datasets. Its code, text and figures stay in results/ even after history expires.'),preview);
+          'Check that the run belongs to your datasets. All captured sources, including unexecuted cells, and run displays stay in results/ after history expires.'),preview);
       } else {
         form.append(element('p','scpy-assistant-muted',history?
           'No notebook run available to attach.':'History unavailable. Only datasets and trial details will be saved.'));

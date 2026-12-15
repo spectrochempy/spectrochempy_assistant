@@ -1,3 +1,4 @@
+import {snapshot} from './workflow-preview.js';
 import {captureCells} from './run-comparison.js';
 
 // JupyterLab sends a selection together. Bind each request to the actual
@@ -25,13 +26,14 @@ export function observeRuns(widget, enabled, save, warn) {
       return captureCells([0],[{id,source}],new Map([[0,cell.model]]))[0];
     }).catch(()=>null);
     if (!batch) {
+      const layout=snapshot(notebook);
       batch=[];
       setTimeout(async()=>{
         const group=batch;
         batch=null;
         const cells=await Promise.all(group);
         if (cells.every(Boolean)) {
-          try {await save(cells);} catch(error) {warn(error);}
+          try {await save(cells,layout);} catch(error) {warn(error);}
         }
       },0);
     }

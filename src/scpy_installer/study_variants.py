@@ -31,7 +31,7 @@ def _validate(entry):
 
 
 def _validate_run(entry):
-    if (not isinstance(entry, dict) or set(entry) != {"cells", "saved"}
+    if (not isinstance(entry, dict) or set(entry) - {"layout"} != {"cells", "saved"}
             or not isinstance(entry["saved"], str) or not isinstance(entry["cells"], list)
             or not 1 <= len(entry["cells"]) <= 256):
         raise ValueError("Invalid run record.")
@@ -47,6 +47,26 @@ def _validate_run(entry):
             if (not isinstance(output, dict) or set(output) - {"png", "text"}
                     or not all(isinstance(value, str) for value in output.values())):
                 raise ValueError("Only plain text and PNG previews can be archived.")
+
+    if "layout" in entry:
+        layout = entry["layout"]
+        if not isinstance(layout, list) or not 1 <= len(layout) <= 4096:
+            raise ValueError("Invalid run layout.")
+        by_id = {}
+        for item in layout:
+            if (not isinstance(item, dict) or set(item) != {"id", "type", "source"}
+                    or not isinstance(item["id"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", item["id"])
+                    or item["id"] in by_id or item["type"] not in ("code", "markdown", "raw")
+                    or not isinstance(item["source"], str)):
+                raise ValueError("Invalid notebook cell in run layout.")
+            by_id[item["id"]] = item
+        executed = set()
+        for cell in entry["cells"]:
+            item = by_id.get(cell["id"])
+            if (not item or item["type"] != "code" or item["source"] != cell["source"]
+                    or cell["id"] in executed):
+                raise ValueError("Executed cells do not match the notebook version.")
+            executed.add(cell["id"])
 
 
 def _checkpoint(folder, meta, content, version=None):
@@ -174,6 +194,8 @@ def code_variants(workspace, values):
         raise ValueError("History changed. Review the variant again.")
     entry = ({"cells": values.get("cells")} if runs else
              {"before": values.get("before"), "proposal": values.get("proposal")})
+    if workflow and "layout" in values:
+        entry["layout"] = values["layout"]
     entry["saved"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     validate(entry)
     if runs:

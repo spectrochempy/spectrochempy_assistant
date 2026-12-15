@@ -417,12 +417,22 @@ restore kernel memory or undo file writes. An error stops the run.
 
 ## Compare notebook runs
 
-Choose **Compare notebook runs…** below the methods in **Workflow**. Each successful
-run confirmed in Workflow saves the executed range, including code, counts,
-plain text and PNGs. No guide or recognized analysis method is required.
-Rows match by notebook cell ID. If you reran only the last few cells, the
-earlier inputs may be missing from that run. Compare two full runs to
-include all steps.
+Choose **Compare notebook runs…** below the methods in **Workflow**.
+Each new general run includes the order, type and source of every cell,
+including unexecuted code, Markdown and raw text. Only executed cells carry
+counts, plain text, PNGs and available model summaries. **Not run here**
+means the code was present but its outputs were not recorded in this run.
+
+Read changes from left to right. **Changes only** filters to added, removed,
+edited or reordered cells. Highlighting spans the first to last difference.
+Matching uses cell IDs. Recreating cells with new IDs can appear as removal
+and addition. Older runs without a layout cannot establish deletions.
+
+Use **Copy source** to reuse a cell or **Restore as new notebook…** then
+**Create copy** to write a separate notebook in the study folder. Open it
+from the file browser. The copy keeps the ordered cell sources and starts
+without outputs, cell metadata, attachments, or kernel state. Review the
+code and inputs before executing it. The original notebook stays unchanged.
 
 With the study notebook active, **Include JupyterLab and MCP runs** also
 records successful executions from shortcuts, menus, toolbars and live
@@ -641,6 +651,10 @@ Software; they are not advertised as newer updates. Other installed plugins
 retain individual **Update…** controls under Software. Desktop now checks Latest in the background
 and waits for your confirmation before installing it. When general checks are
 off, **Software** can still request a separate Latest check on startup.
+
+When closing Desktop, **Quit without saving** discards current unsaved edits
+in all open Desktop notebooks and files. Earlier saves and autosaves remain on disk.
+Other browsers must save their work first. **Cancel** keeps Desktop open.
 
 Software changes that need a restart offer **Save and continue**, **I have saved - continue**, or **Cancel**. Busy computations can block restarting.
 Cancellation leaves the change unapplied. Keep the explicit choice rather than

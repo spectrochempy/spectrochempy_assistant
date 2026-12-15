@@ -169,6 +169,17 @@ ne crée aucune archive. Pour comparer les résultats, ouvre **Compare notebook 
 
 ### Qu’est-ce qui a été conservé ?
 
+Chaque nouvelle exécution conserve le texte et l’ordre de toutes les cellules,
+même celles qui n’ont pas été exécutées. Seules les cellules exécutées ont
+des sorties dans cet essai. Vérifie le contenu sensible avant de lancer un calcul.
+
+Dans **Compare notebook runs…**, lis les changements de gauche à droite.
+**Changes only** affiche les ajouts, suppressions, modifications et changements
+d’ordre. **Not run here** indique une cellule présente mais non exécutée.
+**Copy source** copie une cellule. **Restore as new notebook… → Create copy**
+crée un fichier séparé dans le dossier de l’étude avec toutes les sources,
+sans sorties, métadonnées ni pièces jointes. Le notebook actif reste intact.
+
 L’historique général et chaque historique PCA gardent au maximum 30 exécutions
 et 16 Mo par fichier. Les plus anciennes disparaissent en premier. Pour garder
 une exécution, choisis **Save to Project…** avec **Include trial details**.

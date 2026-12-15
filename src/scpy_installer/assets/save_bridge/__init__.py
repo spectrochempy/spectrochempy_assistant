@@ -162,7 +162,7 @@ class SaveCoordinator:
                 raise RuntimeError(job["failure"])
         await asyncio.wait_for(ready(), timeout)
 
-    async def save(self, timeout=30, *, save=True):
+    async def save(self, timeout=30, *, save=True, discard_token=None):
         if self.job:
             raise RuntimeError("Another save request is already in progress")
         if not self.clients and save:
@@ -173,11 +173,14 @@ class SaveCoordinator:
         job = {"id": secrets.token_urlsafe(24), "phase": "planning", "expected": set(self.clients), "plans": {}, "saved": set(), "parked": set(), "failure": None, "event": asyncio.Event()}
         self.job = job
         try:
-            self.broadcast({"type": "prepare", "id": job["id"], "save": save})
+            self.broadcast({"type": "prepare", "id": job["id"], "save": save,
+                            "discard_token": None if save else discard_token})
             await self.wait(job, lambda: len(job["plans"]) == len(job["expected"]), timeout)
             paths = {}
             for client, documents in job["plans"].items():
                 for document in documents:
+                    if not save and discard_token and document.get("discard") is True:
+                        continue
                     path_parts = document["path"].split("/")
                     if document.get("dirty") and len(path_parts) > 3 and path_parts[0] == "studies" and path_parts[2] == "data":
                         raise RuntimeError("A raw study data file has unsaved edits. Save or discard those edits manually before restarting.")
@@ -293,7 +296,7 @@ class SaveHandler(APIHandler):
             elif action == "save":
                 result = await coordinator.save()
             elif action == "prepare-manual":
-                result = await coordinator.save(save=False)
+                result = await coordinator.save(save=False, discard_token=(self.get_json_body() or {}).get("discard_token"))
             elif action == "commit":
                 await coordinator.commit(self.get_json_body().get("ticket"))
                 result = {"committed": True}

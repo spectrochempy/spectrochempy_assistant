@@ -458,3 +458,9 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-organize-row details {flex:1;min-width:0;}
 .scpy-organize-row summary {font-weight:600;cursor:pointer;}
 .scpy-organize-row .scpy-preview-list {max-height:none;overflow:visible;}
+.scpy-run-comparison {max-width:100%;}
+.scpy-run-controls {margin:4px 0 10px;}
+.scpy-run-change {display:block;color:var(--jp-brand-color1);margin:10px 0 4px;}
+.scpy-run-pair section button {float:right;margin-left:6px;}
+.scpy-run-pair section pre {clear:both;padding-top:5px;}
+.scpy-run-pair mark {background:var(--jp-warn-color3);color:var(--jp-ui-font-color0);}

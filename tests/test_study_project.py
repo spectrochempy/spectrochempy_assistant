@@ -88,7 +88,8 @@ class StudyProjectTests(unittest.TestCase):
         for count in range(1, 33):
             cells = [{"id": "c", "source": "X.plot()", "count": count,
                       "outputs": [{"png": "iVBORw0KGgo="}], "analysis": "PCA"}]
-            revision = store("snapshot", revision=revision, cells=cells)["revision"]
+            layout = [dict(id="note", type="markdown", source="Trial"), dict(id="c", type="code", source="X.plot()")]
+            revision = store("snapshot", revision=revision, cells=cells, layout=layout)["revision"]
             if count == 1:
                 selection = {"run": {"index": 0, "revision": revision}}
                 project = self.capture(trial=selection)
@@ -96,6 +97,7 @@ class StudyProjectTests(unittest.TestCase):
         self.assertEqual([v["cells"][0]["count"] for v in store("runs")["versions"]], list(range(3, 33)))
         saved = store("trial_run", trial_id=trial["id"])["version"]["cells"][0]
         self.assertEqual(saved, dict(cells[0], count=1))
+        self.assertEqual(store("trial_run", trial_id=trial["id"])["version"]["layout"], layout)
         with self.assertRaisesRegex(ValueError, "Run history changed"):
             self.capture(trial=selection, revision=project["sha256"])
         path = self.folder / "results" / f"run-{trial['id']}.json"

@@ -228,7 +228,7 @@ def _bridge_request(server, action, body=None):
         raise
 
 
-def save_before_restart(servers, *, emit=print, save=True):
+def save_before_restart(servers, *, emit=print, save=True, discard_token=None):
     receipts = []
     try:
         for server in servers:
@@ -243,7 +243,10 @@ def save_before_restart(servers, *, emit=print, save=True):
                 if any(kernel.get("execution_state") == "busy" for kernel in json.load(response)):
                     raise RuntimeError("A notebook is still executing. Wait for it to finish before restarting.")
             emit("Saving all open documents in JupyterLab..." if save else "Checking saved documents without requesting a save...")
-            result = _bridge_request(server, "save" if save else "prepare-manual")
+            if discard_token and not save:
+                result = _bridge_request(server, "prepare-manual", {"discard_token": discard_token})
+            else:
+                result = _bridge_request(server, "save" if save else "prepare-manual")
             if not result.get("saved") or not result.get("ticket"):
                 raise RuntimeError("JupyterLab did not confirm that all documents were saved")
             receipts.append((server, result["ticket"], result.get("clients", 0), bool(capabilities.get("desktop"))))

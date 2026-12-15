@@ -44,7 +44,9 @@ reference concentrations**. The notebook generates its own synthetic spectra.
 
 Confirmed workflow runs save code, text, figures and available model summaries
 locally. Successful JupyterLab and MCP cell executions in the active study
-also save code, text and figures by default. To exclude these, clear
+also save all cell sources (including unexecuted code and Markdown) and
+displays from executed cells by default. Compare changes or restore a
+separate copy from **Compare notebook runs…**. To exclude these, clear
 **Include JupyterLab and MCP runs** below **Compare notebook runs…**.
 Use **Save to Project…** to keep selected datasets and observations in **Project**.
 See the [walkthrough](docs/usage.md) for links, variants and scientific decisions.
