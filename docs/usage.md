@@ -261,7 +261,9 @@ you choose in JupyterLab. Data files stay in place. Check relative paths
 when exporting elsewhere. **Apply to notebook** first saves all cells,
 including unsaved edits and outputs, and step links in the study's
 `history/` folder. Each linked step then points to all the resulting code
-cells. Review those links after undoing in JupyterLab.
+cells. To keep restoration available, split cells are excluded from automatic
+linking. Use **Analyze notebook** to review new methods explicitly. Review
+those links after undoing in JupyterLab.
 
 In **Workflow → Workflow tools → Notebook history…**, choose a version and select
 **Restore previous version**. This saves the current cells and links first,

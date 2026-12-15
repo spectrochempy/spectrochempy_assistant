@@ -1,5 +1,5 @@
 import {observeRuns} from './native-runs.js';
-import {layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
+import {excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
 import {captureCells,comparisonView,suggestedRun} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
@@ -515,11 +515,6 @@ export const assistantPlugin = {
     custom.setAttribute('aria-label', 'Custom step');
     guideLabel.appendChild(custom);
     const guideCard = element('div', 'scpy-assistant-card');
-    const excludeCells=(state,ids)=>{
-      const excluded=[...new Set([...(state.excludedCells || []),...ids])];
-      if (excluded.length>256) state.manualWorkflow=true;
-      else state.excludedCells=excluded;
-    };
     const activeGuides = new ActiveGuides((study,state)=>persistence.changed(study,state));
     const contextDataset = element('span', '', 'Dataset: automatic on next message');
     const contextSaveStatus = element('p','scpy-context-save');
@@ -927,10 +922,9 @@ export const assistantPlugin = {
           changes.some(({index})=>protectedCell(model.cells.get(index))))
         throw Error('This notebook or cell is protected. Export instead.');
       await saveLayout(study,state,before,'organize',check);
-      if (applyOrganizations(notebook,changes,state.guides)) {
-        activeGuides.changed(study.folder);
-        await persistence.flush(study.folder);
-      }
+      applyOrganizations(notebook,changes,state.guides,state);
+      activeGuides.changed(study.folder);
+      await persistence.flush(study.folder);
       status.textContent='Notebook organized. Review the links and rerun to check results.';
       await notebook.scrollToItem(notebook.activeCellIndex,'center');
     });

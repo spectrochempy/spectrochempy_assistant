@@ -95,3 +95,25 @@ test('layout restoration preserves original links and rejects incompatible steps
   version.content.cells.push(cell);
   assert.throws(()=>prepareLayout(version,guides),/Invalid saved cells/);
 });
+
+test('splitting a read and plot preserves restoration across automatic analysis', async()=>{
+  const {automaticPaths,analyzedPaths}=await import('../notebook-workflow.js');
+  const cell={...original,cell_type:'code',source:'X = scp.read("test.spa")\nX.plot()'};
+  const version={content:{nbformat:4,cells:[cell]},links:[]};
+  const source=[cell];
+  const sharedModel={transact:fn=>fn(),deleteCellRange:(i,j)=>source.splice(i,j-i),
+    insertCells:(i,items)=>source.splice(i,0,...items)};
+  const nb={model:{cells:{get:i=>source[i]},sharedModel}};
+  const state={guides:[]};
+  const parts=organizeParts(cell.source,[{start:1,title:'',split:true},{start:2,title:'',split:true}],false);
+  applyOrganizations(nb,[{index:0,cells:organizedCells(cell,parts)}],state.guides,state);
+  const analysis={fits:[],operations:[
+    {index:0,parents:[],calls:['read'],output:'X',reader:'X'},
+    {index:1,parents:[0],calls:['plot'],plots:1}
+  ]};
+  const paths=analyzedPaths(source.map(c=>({...c,type:'code'})),analysis);
+  assert.equal(automaticPaths(paths,{guides:[]},analysis).length,1);
+  assert.deepEqual(automaticPaths(paths,state,analysis),[]);
+  assert.deepEqual(prepareLayout(version,state.guides).cells,[cell]);
+  assert.throws(()=>prepareLayout(version,[{id:'custom',steps:[{text:'Manual'}]}]),/Workflow steps/);
+});

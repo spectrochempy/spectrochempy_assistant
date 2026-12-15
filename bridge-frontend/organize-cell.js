@@ -38,7 +38,13 @@ export function organizedCells(original,parts) {
   });
 }
 
-export function applyOrganizations(notebook,changes,guides) {
+export function excludeCells(state,ids) {
+  const excluded=[...new Set([...(state.excludedCells || []),...ids])];
+  if (excluded.length>256) state.manualWorkflow=true;
+  else state.excludedCells=excluded;
+}
+
+export function applyOrganizations(notebook,changes,guides,state) {
   const {model}=notebook;
   const shared=model.sharedModel;
   const replacements=new Map();
@@ -63,13 +69,16 @@ export function applyOrganizations(notebook,changes,guides) {
       shared.insertCells(index,cells);
     }
   });
+  // Auto-adding a method after a split would invalidate the backup's
+  // method signatures. Keep split cells available for explicit analysis.
+  if (state) excludeCells(state,[...replacements.values()].flat());
   for (const {block,key,updated} of updates) block.cell_links[key]=updated;
   const {index,cells}=ordered.at(-1);
   notebook.activeCellIndex=index+cells.findIndex(c=>c.cell_type==='code');
   return updates.length;
 }
 
-const notice='No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply saves all current cells, including unsaved edits and outputs, in history/ and extends step links. Export leaves the study unchanged.';
+const notice='No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply saves all current cells, including unsaved edits and outputs, in history/ and extends step links. Use Analyze notebook to review new methods in split cells. Export leaves the study unchanged.';
 
 export function organizationPreview(element,source,sections,bulk=null) {
   const node=element('div','scpy-notebook-preview scpy-organize');
