@@ -3,6 +3,7 @@ import json
 import socket
 import sys
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +16,7 @@ from pydantic_ai import models
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
-from scpy_agent import cli, session
+from scpy_agent import cli, connection, session
 from scpy_agent.backend import Answer, Budget, PydanticAIBackend, Usage
 from scpy_agent.config import ConnectionConfig
 from scpy_agent.gateway import approve, build_gateway
@@ -934,6 +935,30 @@ def gateway_options(tmp_path, **changes):
     return SimpleNamespace(**(profile | changes))
 
 
+def test_connection_uses_the_configured_startup_timeout(monkeypatch):
+    from fastmcp.client import transports
+    from pydantic_ai import mcp
+
+    @asynccontextmanager
+    async def toolset(_transport, *, init_timeout, **_kwargs):
+        assert init_timeout == 120
+        yield
+
+    class Transport:
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(transports, "StdioTransport", lambda **_kwargs: Transport())
+    monkeypatch.setattr(mcp, "MCPToolset", toolset)
+    config = ConnectionConfig("project-saved", Path(sys.executable), (), startup_timeout=120)
+
+    async def scenario():
+        async with connection.connect(config):
+            pass
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(("provider", "model", "make_reply"), [
     ("openai", "gpt-4.1-mini", openai_reply), ("mistral", "mistral-small-latest", mistral_reply),
 ])
@@ -1071,8 +1096,9 @@ def test_gateway_refuses_changed_profile_before_launch_and_revoked_consent_befor
             assert result.structuredContent["status"] == "consent_required"
             assert len(opened) == 1
         options.model = original_model
+        longer_startup = replace(config, startup_timeout=120)
         async with create_connected_server_and_client_session(
-            build_gateway(config, options, connector=peer, make_backend=forbidden),
+            build_gateway(longer_startup, options, connector=peer, make_backend=forbidden),
         ) as mcp:
             options.consent_file.unlink()
             result = await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})

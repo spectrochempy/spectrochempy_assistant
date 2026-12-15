@@ -9,6 +9,7 @@ from typing import Literal
 PROJECT_COMMAND = "spectrochempy-assistant-project"
 WINDOWS = os.name == "nt"
 MAX_CONFIG_BYTES = 64 * 1024
+MCP_STARTUP_TIMEOUT = 90
 Mode = Literal["desktop", "project-live", "project-saved"]
 
 
@@ -18,6 +19,7 @@ class ConnectionConfig:
     command: Path
     args: tuple[str, ...]
     reset_pyinstaller: bool = False
+    startup_timeout: int = MCP_STARTUP_TIMEOUT
 
 
 def _is_executable(path: Path) -> bool:
