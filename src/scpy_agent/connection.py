@@ -10,7 +10,6 @@ from scpy_installer.connected_agent import GATEWAY_CHILD
 
 from .config import WINDOWS, ConnectionConfig
 
-INIT_TIMEOUT = 15
 CALL_TIMEOUT = 30
 CONNECT_TIMEOUT = 120
 DESKTOP_SESSION_ENV = (
@@ -63,7 +62,7 @@ async def connect(config: ConnectionConfig, *, gateway_child=False):
     try:
         async with MCPToolset(
             transport,
-            init_timeout=INIT_TIMEOUT,
+            init_timeout=config.startup_timeout,
             read_timeout=CONNECT_TIMEOUT,
             prefer_tasks=False,
             tool_error_behavior="error",

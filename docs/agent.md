@@ -14,6 +14,10 @@ python -m pip install '.[agent]'
 
 For a local Assistant wheel, append `[agent]` to its path in the install command.
 
+The client gives the local MCP launcher 90 seconds to initialize. On a
+machine that starts it more slowly, pass `--mcp-startup-timeout` (1 to 300
+seconds) to `doctor`, `chat`, `mcp approve`, or `mcp serve`.
+
 ## Assistant Desktop
 
 Export **Other MCP client** from **Settings → External agents**, save the JSON
@@ -30,9 +34,16 @@ preferences. Select a workspace in Desktop and enable external agents first.
 
 ## Independent JupyterLab project
 
-Install the [Lab MCP extra](extension.md#study-context-and-local-mcp) in the
-project environment and enable MCP there. For live mode, open that project's
-workspace in JupyterLab. Add `--saved-only` to connect without JupyterLab.
+The release's `spectrochempy_assistant_lab` wheel supplies
+`spectrochempy-assistant-project`. Install that wheel with the
+[Lab MCP extra](extension.md#study-context-and-local-mcp) in the project
+environment and enable MCP there. Install the full Assistant package with
+`[agent]` as shown above to get `spectrochempy-agent`. You can install both
+packages in one Python environment or keep the client and project in separate
+environments.
+
+For live mode, open the project's workspace in JupyterLab. Add `--saved-only`
+to connect without JupyterLab.
 
 ```sh
 spectrochempy-agent doctor --project '/path/to/project' \
@@ -152,6 +163,10 @@ tool_timeout_sec = 225
 For Mistral, use `--provider mistral`, its approved model name and
 `MISTRAL_API_KEY` in the matching commands and configuration. Configure any
 direct Assistant MCP server under its own name. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+
+If you increase `--mcp-startup-timeout` for `mcp serve`, allow enough time
+for it within the Gateway's `--timeout` and Codex's `startup_timeout_sec`.
+Changing the local MCP startup wait does not require a new approval.
 
 In Codex, try “Use `spectrochempy_gateway` to suggest one verification before
 PCA and cite the saved step that supports it.” Send a bounded question and

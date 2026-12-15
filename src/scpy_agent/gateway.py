@@ -28,7 +28,10 @@ def digest(record):
 def profile_digest(config, options):
     record = {
         "version": 1,
-        "connection": {**asdict(config), "command": str(config.command)},
+        "connection": {
+            "mode": config.mode, "command": str(config.command), "args": config.args,
+            "reset_pyinstaller": config.reset_pyinstaller,
+        },
         "study": options.study_id,
         "provider": options.provider,
         "endpoint": ENDPOINTS[options.provider],

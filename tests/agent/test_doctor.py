@@ -72,17 +72,27 @@ def test_cli_requires_explicit_launch_when_unattended(tmp_path, monkeypatch, cap
     assert not output.out
 
 
-def test_cli_preserves_opaque_study_ids(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("timeout_args", "expected_timeout"), [([], 90), (["--mcp-startup-timeout", "120"], 120)])
+def test_cli_preserves_opaque_study_ids(tmp_path, monkeypatch, timeout_args, expected_timeout):
     config_path = tmp_path / "config.json"
     export_config(config_path)
     opaque_id = " synthetic-id "
 
-    async def check_id(_config, study_id):
+    async def check_id(config, study_id):
         assert study_id == opaque_id
+        assert config.startup_timeout == expected_timeout
         return []
 
     monkeypatch.setattr(cli, "doctor", check_id)
-    assert cli.main(["doctor", "--mcp-config", str(config_path), "--study-id", opaque_id, "--yes"]) == 0
+    assert cli.main(["doctor", "--mcp-config", str(config_path), "--study-id", opaque_id, "--yes", *timeout_args]) == 0
+
+
+@pytest.mark.parametrize("timeout", ["0", "301"])
+def test_cli_rejects_out_of_range_startup_timeouts(timeout, capsys):
+    with pytest.raises(SystemExit) as failure:
+        cli.main(["doctor", "--project", ".", "--mcp-startup-timeout", timeout])
+    assert failure.value.code == 2
+    assert "--mcp-startup-timeout must be from 1 to 300 seconds" in capsys.readouterr().err
 
 
 def test_cli_sanitizes_launcher_filesystem_errors(tmp_path, monkeypatch, capsys):

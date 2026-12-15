@@ -5,11 +5,12 @@ import asyncio
 import logging
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from scpy_installer.connected_agent import GATEWAY_CHILD
 
-from .config import WINDOWS, desktop_config, project_config
+from .config import MCP_STARTUP_TIMEOUT, WINDOWS, desktop_config, project_config
 from .connection import DiagnosticError, doctor
 from .policy import AgentFailure
 
@@ -21,6 +22,8 @@ def connection_options(parser):
     parser.add_argument("--saved-only", action="store_true", help="Use the project’s saved context without JupyterLab")
     parser.add_argument("--project-launcher", type=Path, help="Absolute path to the project launcher")
     parser.add_argument("--study-id", help="Exact study ID")
+    parser.add_argument("--mcp-startup-timeout", type=int, default=MCP_STARTUP_TIMEOUT,
+                        help="Seconds to wait for the local MCP launcher to initialize (default: %(default)s)")
     parser.add_argument("--yes", action="store_true", help="Authorize the displayed local launcher without a prompt")
 
 
@@ -60,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         command.error("--saved-only and --project-launcher require --project")
     if args.study_id == "":
         command.error("--study-id must be nonempty")
+    if not 1 <= args.mcp_startup_timeout <= 300:
+        command.error("--mcp-startup-timeout must be from 1 to 300 seconds")
     if args.action in {"chat", "mcp"}:
         if not args.allow_api:
             command.error("this command requires --allow-api and a separate confirmation before API use")
@@ -82,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             config = desktop_config(args.mcp_config)
         else:
             config = project_config(args.project, args.project_launcher, saved_only=args.saved_only)
+        config = replace(config, startup_timeout=args.mcp_startup_timeout)
         if not serving:
             print(f"Local MCP launcher ({config.mode}):", file=sys.stderr)
             print(repr([str(config.command), *config.args]), file=sys.stderr)
