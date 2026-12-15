@@ -47,7 +47,7 @@ jobs:
                   return name != "docs/usage.md" and (name.startswith(("docs/", "maintainers/", "validation/"))
                           or ("/" not in name and name.endswith((".md", ".rst"))))
               code = any(name and not documentation(name) for name in names)
-              recovery = any(name.startswith(("src/scpy_installer/", "tests/test_recovery", "tests/test_restart", "tests/test_scientific_updates", "tests/test_desktop_launcher.py"))
+              recovery = any(name.startswith(("src/scpy_installer/", "tests/test_recovery", "tests/test_restart", "tests/test_scientific_updates", "tests/test_desktop_launcher.py", "tests/test_save_bridge.py"))
                              or name in {".github/workflows/ci.yml", "pyproject.toml"} for name in names)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               output.write("code=" + str(code).lower() + "\n")
@@ -77,7 +77,7 @@ jobs:
       - name: Install recovery test dependencies
         run: python -m pip install -e '.[test]'
       - name: Test software recovery
-        run: python -m pytest -q -rs -s tests/test_recovery.py tests/test_recovery_windows.py tests/test_restart.py tests/test_scientific_updates.py tests/test_desktop_launcher.py
+        run: python -m pytest -q -rs -s tests/test_recovery.py tests/test_recovery_windows.py tests/test_restart.py tests/test_scientific_updates.py tests/test_desktop_launcher.py tests/test_save_bridge.py
   native:
     needs: changes
     if: needs.changes.outputs.code == 'true'

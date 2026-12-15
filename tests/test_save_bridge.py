@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -125,6 +126,14 @@ def test_bundled_wheel_contains_both_extensions_and_enablement(tmp_path):
         assert any("labextensions/scpy-installer-save-bridge/static/remoteEntry" in n for n in names)
         assert any("jupyter_server_config.d/scpy-installer-save-bridge.json" in n for n in names)
         assert any(bridge_version() in n and n.endswith("/RECORD") for n in names)
+
+
+def test_bundled_wheel_accepts_relative_output_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    wheel = make_wheel(Path("."))
+    assert not wheel.is_absolute()
+    assert wheel.is_file()
+    assert zipfile.is_zipfile(wheel)
 
 
 def test_clean_documents_are_not_rewritten_during_restart():

@@ -86,7 +86,7 @@ def make_wheel(directory, *, standalone=False, release_version=None):
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, value in files.items():
             archive.writestr(name, value)
-    replace_metadata(wheel, buffer.getvalue())
+    replace_metadata(wheel.absolute(), buffer.getvalue())
     return wheel
 
 
