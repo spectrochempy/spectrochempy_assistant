@@ -1,6 +1,11 @@
 """Restart only this workspace's local Jupyter servers around an extension change."""
 
+import base64
 import json
+import os
+import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -51,6 +56,127 @@ def running_servers(root):
     return servers
 
 
+def _windows_workspace_python(root):
+    # A venv redirector can start the base interpreter. Check both the image
+    # path and the launcher/kernel arguments without logging process details.
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$root = $env:SCPY_RECOVERY_ROOT.TrimEnd([char]92)
+$prefix = [regex]::Escape($root)
+$python = Get-CimInstance Win32_Process -Filter "Name LIKE 'python%.exe'"
+foreach ($process in $python) {
+    $image = '^' + $prefix + '\\env\\Scripts\\python[^\\]*[.]exe$'
+    $argument = '(?:^|[\s\x22=])' + $prefix + '\\(?:start[.]py|workspace|config\\runtime\\kernel-[^\\]+[.]json)(?:$|[\s\x22])'
+    if ($process.ExecutablePath -match $image -or $process.CommandLine -match $argument) {
+        Write-Output 'busy'
+        exit 0
+    }
+}
+Write-Output 'clear'
+"""
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            env={**os.environ, "SCPY_RECOVERY_ROOT": str(root)}, capture_output=True,
+            text=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW, check=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        # Keep process arguments out of diagnostics, even if the command fails.
+        code = getattr(exc, "returncode", getattr(exc, "winerror", None))
+        detail = f"{type(exc).__name__}, code {code}" if code is not None else type(exc).__name__
+        raise RuntimeError(
+            f"Could not verify workspace Python shutdown ({detail}). "
+            "Close this workspace and check Windows process access before retrying."
+        ) from None
+    if result.stdout.strip() not in {"busy", "clear"}:
+        raise RuntimeError("Could not verify workspace Python shutdown. Close this workspace and retry.")
+    return result.stdout.strip() == "busy"
+
+
+def _relative_workspace_launcher(root, pids):
+    # macOS can display only the base interpreter and a relative start.py
+    # after a venv redirector execs Python. Resolve the launch directory.
+    if not pids:
+        return False
+    if sys.platform == "darwin":
+        report = subprocess.run(
+            ["/usr/sbin/lsof", "-a", "-p", ",".join(pids), "-d", "cwd", "-Fn"],
+            capture_output=True, encoding="utf-8", errors="surrogateescape",
+            timeout=5, check=False,
+        )
+        if report.returncode not in {0, 1} or report.stderr.strip():
+            raise OSError("Could not read the launcher working directory")
+        pid = None
+        directories = {}
+        for line in report.stdout.splitlines():
+            if line.startswith("p"):
+                pid = line[1:]
+            elif pid is not None and line.startswith("n"):
+                directories[pid] = Path(line[1:])
+    else:
+        directories = {}
+        for pid in pids:
+            try:
+                directories[pid] = Path(os.readlink(f"/proc/{pid}/cwd"))
+            except FileNotFoundError:
+                continue
+    for pid in pids:
+        if pid in directories:
+            if directories[pid].resolve() == root:
+                return True
+            continue
+        try:
+            os.kill(int(pid), 0)  # POSIX signal zero only checks for existence.
+        except ProcessLookupError:
+            continue
+        raise OSError("Could not identify the working directory of a running launcher")
+    return False
+
+
+def _posix_workspace_python(root):
+    # A launcher may already have read start.py, but may not yet have
+    # published a Jupyter server record. Its interpreter or arguments
+    # identify the workspace before that record exists.
+    try:
+        table = subprocess.run(
+            ["/bin/ps", "-axww", "-o", "uid=", "-o", "pid=", "-o", "args="],
+            capture_output=True, encoding="utf-8", errors="surrogateescape",
+            timeout=5, check=True,
+        ).stdout
+        prefix = re.escape(str(root))
+        interpreter = re.compile(r"(?:^|/)python[0-9.]*(?:\s|$)", re.IGNORECASE)
+        workspace = re.compile(
+            r"""(?:^|[\s"'=])""" + prefix
+            + r"""/(?:env/bin/python[0-9.]*|start[.]py|workspace|config/runtime/kernel-[^/]+[.]json)(?:$|[\s"'])"""
+        )
+        relative_start = re.compile(r"""(?:^|[\s"'])(?:[.]/)?start[.]py(?:$|[\s"'])""")
+        relative_pids = []
+        for line in table.splitlines():
+            fields = line.split(maxsplit=2)
+            if len(fields) != 3:
+                continue
+            uid, pid, command = fields
+            if pid == str(os.getpid()) or not interpreter.search(command):
+                continue
+            if workspace.search(command):
+                return True
+            if uid == str(os.getuid()) and relative_start.search(command):
+                relative_pids.append(pid)
+        return _relative_workspace_launcher(root, relative_pids)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        raise RuntimeError("Could not verify workspace Python shutdown. Close this workspace and check process access before retrying.") from None
+
+
+def wait_for_workspace_python(root, *, timeout=10):
+    active = _windows_workspace_python if os.name == "nt" else _posix_workspace_python
+    deadline = time.monotonic() + timeout
+    while active(root):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Workspace Python is still running. Close this workspace's JupyterLab and kernels before retrying.")
+        time.sleep(0.25)
+
+
 class StopFailure(RuntimeError):
     def __init__(self, message, stopped):
         super().__init__(message)
@@ -81,6 +207,7 @@ def stop_servers(root, servers, *, timeout=30, emit=print, tickets=None):
             time.sleep(0.25)
         if any(Path(server["runtime"]).exists() for server in stopped):
             raise TimeoutError("JupyterLab has not finished shutting down. No extension changes were applied; close it and retry.")
+        wait_for_workspace_python(root)
     except Exception as exc:
         raise StopFailure(str(exc), stopped) from exc
 
@@ -136,52 +263,65 @@ def save_before_restart(servers, *, emit=print, save=True):
 
 
 def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, save_mode=None, desktop=False):
+    from scpy_installer.recovery import RecoveryRequired, _note, report_progress
+
+    def progress(message):
+        report_progress(emit, message)
+
     parked = {}
     if servers:
         if save_mode not in {"save", "manual"}:
             raise ValueError("Choose whether to save documents or confirm that you already saved them")
         if save_mode == "save":
-            parked = save_before_restart(servers, emit=emit) or {}
+            parked = save_before_restart(servers, emit=progress) or {}
         else:
-            emit("You confirmed your work is saved. No document save was requested.")
-            parked = save_before_restart(servers, emit=emit, save=False) or {}
+            progress("You confirmed your work is saved. No document save was requested.")
+            parked = save_before_restart(servers, emit=progress, save=False) or {}
         if desktop:
             for server in servers:
                 parked.setdefault(server["port"], {})["desktop"] = True
         try:
-            stop_servers(root, servers, emit=emit, tickets=parked)
+            stop_servers(root, servers, emit=progress, tickets=parked)
         except Exception as exc:
             for server in servers:
                 with suppress(Exception):
                     _bridge_request(server, "cancel")
             for server in getattr(exc, "stopped", []):
-                deadline = time.monotonic() + 30
-                while Path(server["runtime"]).exists() and time.monotonic() < deadline:
-                    time.sleep(.25)
-                if not Path(server["runtime"]).exists():
-                    emit("Reopening an already stopped server after the restart was cancelled...")
-                    started = time.time()
-                    process = launch(root, no_browser=True, port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))
-                    wait_for_jupyter(root, process, started)
+                try:
+                    deadline = time.monotonic() + 30
+                    while Path(server["runtime"]).exists() and time.monotonic() < deadline:
+                        time.sleep(.25)
+                    if not Path(server["runtime"]).exists():
+                        # The workspace can still have other servers. This
+                        # branch only reopens a server and changes no packages.
+                        progress("Reopening an already stopped server after the restart was cancelled...")
+                        started = time.time()
+                        process = launch(root, no_browser=True, port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))
+                        wait_for_jupyter(root, process, started)
+                except Exception as reopen_error:
+                    _note(exc, reopen_error)
             raise
-    emit("Applying extension changes...")
+    progress("Applying extension changes...")
     failure = None
     result = None
     try:
         result = operation()
     except Exception as exc:
         failure = exc
+    if isinstance(failure, RecoveryRequired):
+        raise failure
     if servers:
-        emit("Starting JupyterLab after the extension changes...")
+        progress("Starting JupyterLab after the extension changes...")
         try:
             for server in servers:
                 started = time.time()
                 process = launch(root, no_browser=no_browser or bool(parked.get(server["port"], {}).get("clients")), port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))
                 wait_for_jupyter(root, process, started)
-            emit("JupyterLab has restarted. Your open browser tabs will reconnect automatically.")
+            progress("JupyterLab has restarted. Your open browser tabs will reconnect automatically.")
         except Exception as restart_error:
             if failure:
-                raise RuntimeError(f"Extension change failed: {failure}\nJupyterLab restart also failed: {restart_error}") from restart_error
+                _note(failure, restart_error)
+                raise failure
             raise
     if failure:
         raise failure

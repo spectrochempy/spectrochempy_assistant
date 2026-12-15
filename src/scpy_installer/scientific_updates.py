@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import re
 import uuid
 import zipfile
@@ -231,7 +230,6 @@ def _managed_paths(root):
         "checks",
         "logs",
         MARKER,
-        MARKER + ".update",
         "SOURCE.json",
         "requirements-installed.txt",
     ):
@@ -241,19 +239,20 @@ def _managed_paths(root):
 
 
 def _build(root, name, revision, uv, runner, env, downloaded):
+    from scpy_installer.recovery import managed_directory
+
     info = SOURCES[name]
     repository = info["repository"]
     git = ensure_git(root, env, runner)
     if repository not in downloaded:
         key = hashlib.sha256(repository.encode()).hexdigest()[:12]
-        directory = root / "cache" / "scientific-sources" / key
+        directory = managed_directory(root, "cache", "scientific-sources", create=True) / key
         if directory.is_symlink() or not directory.resolve().is_relative_to(root):
             raise ValueError("Scientific source cache must stay inside this workspace")
         if (directory / ".git").exists() and (
             (directory / ".git").is_symlink() or not (directory / ".git").is_dir()
         ):
             raise ValueError("Scientific source cache is not a managed checkout")
-        directory.parent.mkdir(parents=True, exist_ok=True)
         git_env = dict(env, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
         if not (directory / ".git").exists():
             runner.run_command([git, "init", "--quiet", directory], git_env)
@@ -284,8 +283,8 @@ def _build(root, name, revision, uv, runner, env, downloaded):
     source = downloaded[repository] / info["subdirectory"]
     if not source.resolve().is_relative_to(downloaded[repository].resolve()):
         raise ValueError("Scientific source directory is outside its checkout")
-    output = root / "checks" / "scientific-wheels" / uuid.uuid4().hex
-    output.mkdir(parents=True)
+    output = managed_directory(root, "checks", "scientific-wheels", create=True) / uuid.uuid4().hex
+    output.mkdir()
     runner.run_command(
         [
             uv,
@@ -322,9 +321,26 @@ def _build(root, name, revision, uv, runner, env, downloaded):
 
 
 def update_scientific(root, selections, *, auto_update_latest=True, expected=None, uv=None, emit=print):
-    from scpy_installer.recovery import create_snapshot, restore_snapshot
-    from scpy_installer.restart import running_servers
+    from scpy_installer import recovery_fs as fs
+    from scpy_installer.recovery import (
+        RECOVERY_REQUIRED,
+        RecoveryRequired,
+        _cleanup,
+        _note,
+        begin_recovery,
+        check_recovery,
+        create_snapshot,
+        finish_recovery,
+        managed_directory,
+        open_operation_log,
+        release_lock,
+        replace_metadata,
+        restore_snapshot,
+        take_lock,
+    )
+    from scpy_installer.restart import running_servers, wait_for_workspace_python
 
+    check_recovery(Path(root).expanduser().resolve())
     root, manifest = read_installation(root)
     _managed_paths(root)
     if manifest.get("status") != "ready":
@@ -333,13 +349,9 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
         raise ValueError("Close JupyterLab before updating scientific software")
     if not selections or set(selections) - set(SOURCES):
         raise ValueError("Select official scientific components")
-    lock = root / ".connectors-install.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace operation is running") from None
+    lock = take_lock(root)
     snapshot = None
-    lock_owned = True
+    primary = None
     mutated = False
     metadata_started = False
     metadata_before = {}
@@ -347,20 +359,23 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
         # A notification can remain pending through confirmation/save dialogs.
         # Re-read after acquiring the same lock used by other software managers.
         root, manifest = read_installation(root)
+        if running_servers(root):
+            raise ValueError("Close JupyterLab before updating scientific software")
         if expected is not None:
             if not isinstance(expected, dict) or expected.get("workspace_revision") != manifest_revision(manifest):
                 raise ValueError("Workspace configuration changed. Check Updates again before installing.")
             if not isinstance(expected.get("components"), dict) or set(expected["components"]) != set(selections):
                 raise ValueError("Check Updates again before installing these components.")
         metadata_before = {
-            name: (root / name).read_bytes() if (root / name).exists() else None
+            name: fs.call("read workspace metadata", fs.read_bytes, root / name)
+            if fs.entry(root / name)[0] is not None else None
             for name in (MARKER, "SOURCE.json", "requirements-installed.txt")
         }
         executable = Path(uv) if uv else uv_binary()
         env = _environment(root)
-        with (root / "logs" / "scientific-updates.log").open("a", encoding="utf-8") as log:
+        with open_operation_log(root, "scientific-updates.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
-            inventory = inspect_extensions(root, emit=emit)
+            inventory = inspect_extensions(root, emit=emit, lock=lock)
             status = check_updates(root, selections, inventory=inventory, emit=emit)
             if expected is not None:
                 for row in status["components"]:
@@ -403,14 +418,13 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
                     "nbclient",
                     "jupyter-ai",
                 }
-                constraints = root / "checks" / "scientific-constraints.txt"
-                constraints.write_text(
-                    "".join(
+                constraints = managed_directory(root, "checks") / "scientific-constraints.txt"
+                replace_metadata(
+                    constraints, "".join(
                         f"{item['name']}=={item['version']}\n"
                         for item in inventory["packages"]
                         if normalize(item["name"]) in protected - changed_names
-                    ),
-                    encoding="utf-8",
+                    ).encode(),
                 )
                 command = [
                     executable,
@@ -426,7 +440,9 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
                     command.extend(["--upgrade-package", name, "--reinstall-package", name])
                 command.extend(requests)
                 runner.run_command([*command, "--dry-run"], env)
-                snapshot = create_snapshot(root, "Before scientific channel update", emit=emit)
+                snapshot = create_snapshot(root, "Before scientific channel update", emit=emit, lock=lock)
+                wait_for_workspace_python(root)
+                begin_recovery(lock, snapshot, "scientific update")
                 mutated = True
                 runner.run_command(command, env)
                 runner.run_command(
@@ -447,7 +463,7 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
                     ],
                     workspace_environment(root, base=env),
                 )
-            actual = inspect_extensions(root, emit=emit)
+            actual = inspect_extensions(root, emit=emit, lock=lock)
             plugin_names = {normalize(item["id"]) for item in actual["plugins"]}
             if any(name != "spectrochempy" and name not in plugin_names for name in selections):
                 raise RuntimeError("An updated package no longer declares a scientific plugin")
@@ -481,46 +497,48 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
                     "kind": "github" if record["channel"] == "latest" else "published",
                     **record,
                 }
-                (root / "SOURCE.json").write_text(
-                    json.dumps(manifest["spectrochempy_source"], indent=2) + "\n", encoding="utf-8"
-                )
-            temporary = root / (MARKER + ".update")
-            temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-            os.replace(temporary, root / MARKER)
-            (root / "requirements-installed.txt").write_text(freeze, encoding="utf-8")
+                replace_metadata(root / "SOURCE.json", (json.dumps(manifest["spectrochempy_source"], indent=2) + "\n").encode())
+            replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
+            replace_metadata(root / "requirements-installed.txt", freeze.encode())
+        if mutated:
+            finish_recovery(lock)
         return actual
-    except Exception:
-        # Release the installer lock before the recovery code takes it.
-        if mutated and snapshot:
-            lock.rmdir()
-            lock_owned = False
-            restore_snapshot(root, snapshot, emit=emit)
+    except BaseException as exc:
+        primary = exc
+        if mutated:
+            try:
+                restore_snapshot(root, snapshot, emit=emit, lock=lock, uv=executable)
+            except BaseException as rollback:  # noqa: BLE001 - retain the journal on interruption
+                failure = RecoveryRequired(RECOVERY_REQUIRED)
+                _note(failure, rollback)
+                primary = failure
+                raise failure from exc
         elif metadata_started:
             for name, value in metadata_before.items():
                 path = root / name
                 if value is None:
-                    path.unlink(missing_ok=True)
+                    _cleanup(lambda path=path: path.unlink(missing_ok=True), exc)
                 else:
-                    path.write_bytes(value)
+                    _cleanup(lambda path=path, value=value: replace_metadata(path, value), exc)
         raise
     finally:
-        (root / (MARKER + ".update")).unlink(missing_ok=True)
-        if lock_owned:
-            lock.rmdir()
+        release_lock(lock, primary)
 
 
 def save_automatic_updates(root, enabled):
-    root, manifest = read_installation(root)
+    from scpy_installer.recovery import release_lock, replace_metadata, take_lock
+
+    root, _ = read_installation(root)
     _managed_paths(root)
-    lock = root / ".connectors-install.lock"
+
+    lock = take_lock(root)
+    primary = None
     try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace operation is running") from None
-    try:
+        _, manifest = read_installation(root)
         manifest["auto_update_latest"] = bool(enabled)
-        temporary = root / (MARKER + ".update")
-        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, root / MARKER)
+        replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
+    except BaseException as exc:
+        primary = exc
+        raise
     finally:
-        lock.rmdir()
+        release_lock(lock, primary)

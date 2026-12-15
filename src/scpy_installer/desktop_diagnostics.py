@@ -11,6 +11,7 @@ from pathlib import Path
 OPERATIONAL_PREFIXES = (
     "A notebook is still executing.", "An AI reply is still running.",
     "Safe restart preparation was not confirmed:", "No supported terminal was found.",
+    "Workspace Python is still running.", "Could not verify workspace Python shutdown.",
     "JupyterLab has not finished shutting down.", "JupyterLab is still starting.",
     "JupyterLab stopped during startup.", "JupyterLab did not confirm",
     "JupyterLab uses password authentication.", "Save and reopen JupyterLab",
@@ -38,8 +39,11 @@ def redact(text):
 
 
 def settings_error(exc):
+    from scpy_installer.recovery import RecoveryRequired
+    from scpy_installer.recovery_fs import FilesystemError
+
     original = str(exc)
-    known = isinstance(exc, ValueError) or isinstance(exc, (RuntimeError, OSError)) and original.startswith(OPERATIONAL_PREFIXES)
+    known = isinstance(exc, (ValueError, FilesystemError, RecoveryRequired)) or isinstance(exc, (RuntimeError, OSError)) and original.startswith(OPERATIONAL_PREFIXES)
     message = redact(original) if known else GENERIC
     if not message.strip():
         message = GENERIC
@@ -47,4 +51,18 @@ def settings_error(exc):
     frames = traceback.extract_tb(exc.__traceback__)[-12:]
     for frame in frames:
         detail += f"\n  at {redact(Path(frame.filename).name)}:{frame.lineno} ({redact(frame.name)})"
+    pending = [exc]
+    seen = set()
+    while pending and len(seen) < 12:
+        error = pending.pop()
+        if id(error) in seen:
+            continue
+        seen.add(id(error))
+        if isinstance(error, FilesystemError):
+            detail += "\n  " + error.diagnostic()
+        elif error is not exc:
+            detail += f"\n  Related failure: {type(error).__name__}"
+        pending.extend(getattr(error, "recovery_errors", ()))
+        if error.__cause__ is not None:
+            pending.append(error.__cause__)
     return message, detail

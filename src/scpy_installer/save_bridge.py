@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from io import BytesIO
 import json
 import re
 import zipfile
@@ -77,11 +78,15 @@ def make_wheel(directory, *, standalone=False, release_version=None):
         rows.append(f"{name},sha256={digest},{len(value)}")
     rows.append(f"{info}/RECORD,,")
     files[info + "/RECORD"] = ("\n".join(rows) + "\n").encode()
+    from scpy_installer.recovery import replace_metadata
+
     directory.mkdir(parents=True, exist_ok=True)
     wheel = directory / (stem + "-py3-none-any.whl")
-    with zipfile.ZipFile(wheel, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, value in files.items():
             archive.writestr(name, value)
+    replace_metadata(wheel.absolute(), buffer.getvalue())
     return wheel
 
 
@@ -89,17 +94,18 @@ def ensure_save_bridge(root, *, uv=None, runner=None, env=None):
     from scpy_installer.core import CommandRunner
     from scpy_installer.core import clean_environment
     from scpy_installer.core import uv_binary
+    from scpy_installer.recovery import managed_directory, open_operation_log
 
     env = dict(env or clean_environment())
     env["UV_CACHE_DIR"] = str(root / "cache")
     if runner is None:
-        with (root / "logs" / "save-bridge.log").open("a", encoding="utf-8") as log:
+        with open_operation_log(root, "save-bridge.log") as log:
             return ensure_save_bridge(root, uv=uv, runner=CommandRunner(root, emit=lambda line: None, log=log), env=env)
     version = bridge_version()
     command = "from importlib import metadata\ntry: print(metadata.version('scpy-installer-jupyter-bridge'))\nexcept metadata.PackageNotFoundError: print('')"
     installed = runner.run_command([python_path(root), "-c", command], env, capture=True).strip()
     if installed == version:
         return None
-    wheel = make_wheel(root / "cache" / "save-bridge")
+    wheel = make_wheel(managed_directory(root, "cache", "save-bridge", create=True))
     runner.run_command([uv or uv_binary(), "--no-config", "pip", "install", "--no-deps", "--python", python_path(root), wheel], env)
     return None

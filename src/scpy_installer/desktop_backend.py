@@ -71,6 +71,9 @@ def agent_workspace_diagnostics(root):
 
 
 def open_study(root, name=None, port=None):
+    from scpy_installer.recovery import check_recovery
+
+    check_recovery(Path(root).resolve())
     root, manifest = read_installation(root)
     folder = read_study(root, root / "workspace" / "studies" / name) if name else None
     record = json.loads((folder / "study.json").read_text(encoding="utf-8")) if folder else {}
@@ -304,7 +307,9 @@ def main():
         message = str(exc) if isinstance(exc, DesktopCompatibilityError) else "The desktop operation failed. Check this workspace in Manage software or consult logs/jupyter.log."
         if args.action in {"create", "gallery-index", "gallery-download", "check-gallery-import", "agent-studies", "agent-study", "agent-context", "agent-notes", "agent-runs", "agent-workflow-preview"} and isinstance(exc, ValueError):
             message = str(exc)
-        if args.action == "stop":
+        from scpy_installer.recovery import RecoveryRequired
+
+        if args.action == "stop" or isinstance(exc, RecoveryRequired) and args.action != "settings":
             from scpy_installer.desktop_diagnostics import settings_error
 
             message, detail = settings_error(exc)

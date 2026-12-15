@@ -59,6 +59,7 @@ def execute(root, action, values=None, *, save_mode=None, emit=lambda line: None
                                 scp_channel=channel if channel in {"rc", "latest"} else None,
                                 scp_version=version, scp_source=source, scp_github=ref).run()
         return {"root": str(result)}
+    recovery.check_recovery(root.resolve())
     root, manifest = core.read_installation(root)
     if action == "overview":
         return overview(root, emit)

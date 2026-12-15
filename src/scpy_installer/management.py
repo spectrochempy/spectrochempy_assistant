@@ -51,13 +51,25 @@ def _environment(root):
     return env
 
 
-def inspect_extensions(root, *, emit=print):
-    root, manifest = read_installation(root)
-    if manifest.get("status") != "ready":
-        raise ValueError("Choose a ready workspace")
-    runner = CommandRunner(root, emit=emit)
-    data = json.loads(runner.run_command([python_path(root), "-c", INVENTORY_SCRIPT], _environment(root), capture=True))
-    return data
+def inspect_extensions(root, *, emit=print, lock=None):
+    from scpy_installer.recovery import release_lock, take_lock
+
+    root = Path(root).expanduser().resolve()
+    owns_lock = lock is None
+    lock = take_lock(root) if owns_lock else lock
+    primary = None
+    try:
+        root, manifest = read_installation(root)
+        if manifest.get("status") != "ready":
+            raise ValueError("Choose a ready workspace")
+        runner = CommandRunner(root, emit=emit)
+        return json.loads(runner.run_command([python_path(root), "-c", INVENTORY_SCRIPT], _environment(root), capture=True))
+    except BaseException as exc:
+        primary = exc
+        raise
+    finally:
+        if owns_lock:
+            release_lock(lock, primary)
 
 
 def manage_extension(root, kind, component, action, *, source=None, uv=None, emit=print):
@@ -66,50 +78,85 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
     root, manifest = read_installation(root)
     if manifest.get("status") != "ready":
         raise ValueError("Choose a ready workspace")
-    lock = root / ".connectors-install.lock"
+    from scpy_installer.recovery import (
+        RECOVERY_REQUIRED,
+        RecoveryRequired,
+        _note,
+        begin_recovery,
+        create_snapshot,
+        finish_recovery,
+        managed_directory,
+        open_operation_log,
+        release_lock,
+        replace_metadata,
+        report_progress,
+        restore_snapshot,
+        take_lock,
+    )
+    from scpy_installer.restart import running_servers, wait_for_workspace_python
+
+    lock = take_lock(root)
+    primary = None
+    snapshot = None
+    mutated = False
+
+    def before_mutation():
+        nonlocal snapshot, mutated
+        if running_servers(root):
+            raise ValueError("Close JupyterLab before changing software")
+        snapshot = create_snapshot(root, f"Before changing {component}", emit=emit, lock=lock)
+        wait_for_workspace_python(root)
+        begin_recovery(lock, snapshot, "extension change")
+        mutated = True
+
     try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace extension operation is already running") from None
-    try:
-        data = inspect_extensions(root, emit=emit)
+        _, manifest = read_installation(root)
+        data = inspect_extensions(root, emit=emit, lock=lock)
         item = next((item for item in data[kind] if item["id"] == component), None)
         if item is None:
             raise ValueError("This extension is no longer installed. Refresh the list.")
-        if action == "update":
-            from scpy_installer.recovery import create_snapshot
-            from scpy_installer.restart import running_servers
-
-            if running_servers(root):
-                raise ValueError("Close JupyterLab before updating software")
-            create_snapshot(root, f"Before updating {component}", emit=emit)
         executable = Path(uv) if uv else uv_binary()
         env = _environment(root)
-        with (root / "logs" / "extensions.log").open("a", encoding="utf-8") as log:
+        checks = managed_directory(root, "checks")
+        with open_operation_log(root, "extensions.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
-            _manage_plugin(root, item, action, source, executable, runner, env, data)
-            updated = inspect_extensions(root, emit=emit)
+            _manage_plugin(root, item, action, source, executable, runner, env, data, before_mutation)
+            updated = inspect_extensions(root, emit=emit, lock=lock)
             if action == "update" and not any(entry["id"] == component for entry in updated["plugins"]):
                 raise RuntimeError("The updated package no longer declares a SpectroChemPy plugin")
             manifest.get("scientific_channels", {}).pop(normalize(component), None)
             manifest["scientific_plugins"] = [{"package": entry["id"], **entry} for entry in updated["plugins"]]
             versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)
-            (root / "requirements-installed.txt").write_text(versions, encoding="utf-8")
-            (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-            (root / "checks" / "extensions.json").write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
-        emit("Extension operation finished. Restart JupyterLab and its kernels.")
+            replace_metadata(root / "requirements-installed.txt", versions.encode())
+            replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
+            replace_metadata(checks / "extensions.json", (json.dumps(updated, indent=2) + "\n").encode())
+        finish_recovery(lock)
+        report_progress(emit, "Extension operation finished. Restart JupyterLab and its kernels.")
         return updated
+    except BaseException as exc:
+        primary = exc
+        if mutated:
+            try:
+                restore_snapshot(root, snapshot, emit=emit, lock=lock, uv=executable)
+            except BaseException as rollback:  # noqa: BLE001 - keep the journal on interruption
+                primary = RecoveryRequired(RECOVERY_REQUIRED)
+                _note(primary, rollback)
+                raise primary from exc
+        raise
     finally:
-        lock.rmdir()
+        release_lock(lock, primary)
 
 
-def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
+def _manage_plugin(root, item, action, source, uv, runner, env, inventory, before_mutation):
+    from scpy_installer.recovery import managed_directory, replace_metadata
+
     name = item["id"]
     if normalize(name) in PROTECTED:
         raise ValueError("Core workspace packages cannot be managed as plugins")
     if action == "uninstall":
         if item["dependents"]:
             raise ValueError(f"Cannot remove {name}; required by: {', '.join(sorted(set(item['dependents'])))}")
+        before_mutation()
         runner.run_command([uv, "--no-config", "pip", "uninstall", "--python", python_path(root), name], env)
     else:
         spec = name
@@ -119,12 +166,16 @@ def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
             spec, distribution = external_plugin(source or item["path"])
             if normalize(distribution) != normalize(name):
                 raise ValueError("The replacement must have the same distribution name as the selected plugin")
-        constraints = root / "checks" / "requirements-before-update.txt"
-        constraints.write_text("".join(f"{entry['name']}=={entry['version']}\n" for entry in inventory["packages"] if normalize(entry["name"]) != normalize(name)), encoding="utf-8")
+        constraints = managed_directory(root, "checks") / "requirements-before-update.txt"
+        replace_metadata(constraints, "".join(
+            f"{entry['name']}=={entry['version']}\n" for entry in inventory["packages"]
+            if normalize(entry["name"]) != normalize(name)
+        ).encode())
         command = [uv, "--no-config", "pip", "install", "--python", python_path(root), "--constraint", constraints, "--upgrade-package", name]
         if item["source"] != "PyPI" or source:
             command.extend(["--reinstall-package", name])
         command.append(spec)
         runner.run_command([*command, "--dry-run"], env)
+        before_mutation()
         runner.run_command(command, env)
     runner.run_command([uv, "--no-config", "pip", "check", "--python", python_path(root)], env)

@@ -297,3 +297,21 @@ def test_cli_migrates_each_supported_launcher(tmp_path, monkeypatch, backup_name
 
     monkeypatch.setattr(core.subprocess, "Popen", start)
     core.launch(tmp_path, no_browser=True)
+
+
+def test_command_interrupt_waits_for_child_before_returning_to_rollback(tmp_path):
+    from scpy_installer.core import CommandRunner
+
+    marker = tmp_path / "mutation-finished"
+    child = (
+        "import sys, time; from pathlib import Path; "
+        "print('mutating', flush=True); time.sleep(0.35); Path(sys.argv[1]).touch()"
+    )
+
+    def interrupt(_):
+        raise KeyboardInterrupt
+
+    runner = CommandRunner(tmp_path, emit=interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        runner.run_command([sys.executable, "-c", child, marker], dict(os.environ))
+    assert marker.is_file()

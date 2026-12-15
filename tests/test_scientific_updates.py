@@ -117,6 +117,7 @@ def configure_transaction(workspace, monkeypatch, *, fail=False):
         ),
     )
     monkeypatch.setattr(updates, "published_version", lambda *args: "0.2.0")
+    monkeypatch.setattr("scpy_installer.restart.wait_for_workspace_python", lambda root: None)
     snapshots, restores = [], []
     monkeypatch.setattr(
         "scpy_installer.recovery.create_snapshot",
@@ -124,10 +125,15 @@ def configure_transaction(workspace, monkeypatch, *, fail=False):
     )
 
     def restore(root, identifier, **kwargs):
-        assert not (root / ".connectors-install.lock").exists()
+        from scpy_installer.recovery import RecoveryRequired, finish_recovery
+
+        assert (root / ".connectors-install.lock").is_dir()
+        with pytest.raises(RecoveryRequired):
+            updates.update_scientific(root, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused")
         assert identifier == "snapshot-id"
         restores.append(identifier)
         (root / core.MARKER).write_bytes(original)
+        finish_recovery(kwargs["lock"])
 
     monkeypatch.setattr("scpy_installer.recovery.restore_snapshot", restore)
 
@@ -294,3 +300,107 @@ def test_unchanged_selected_latest_core_is_not_re_resolved_from_index(workspace,
         "spectrochempy"
     ]
     assert record["revision"] == "a" * 40 and record["version"] == "1.0.0"
+
+
+def test_snapshot_failure_prevents_install(workspace, monkeypatch):
+    calls, snapshots, restores = configure_transaction(workspace, monkeypatch)
+
+    def fail(*args, **kwargs):
+        raise OSError("snapshot unavailable")
+
+    monkeypatch.setattr("scpy_installer.recovery.create_snapshot", fail)
+    with pytest.raises(OSError, match="snapshot unavailable"):
+        updates.update_scientific(workspace, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused")
+    assert any("install" in call and "--dry-run" in call for call in calls)
+    assert not any("install" in call and "--dry-run" not in call for call in calls)
+    assert not snapshots and not restores
+    assert not (workspace / ".connectors-install.lock").exists()
+
+
+def test_update_replaces_hardlinked_metadata_without_overwriting_user_file(workspace, monkeypatch):
+    import os
+
+    user = workspace / "workspace" / "user-file"
+    user.parent.mkdir(exist_ok=True)
+    user.write_bytes(b"keep user bytes")
+    os.link(user, workspace / "requirements-installed.txt")
+    configure_transaction(workspace, monkeypatch)
+    updates.update_scientific(workspace, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused")
+    assert user.read_bytes() == b"keep user bytes"
+    assert (workspace / "requirements-installed.txt").read_bytes() != user.read_bytes()
+
+
+def test_dry_run_constraints_never_overwrite_linked_user_file(workspace, tmp_path, monkeypatch):
+    import os
+
+    user = tmp_path / "outside-installation"
+    user.write_bytes(b"untouched user bytes")
+    os.link(user, workspace / "checks/scientific-constraints.txt")
+    _, snapshots, _ = configure_transaction(workspace, monkeypatch)
+
+    class DryRun:
+        def run_command(self, command, env, **kwargs):
+            assert "--dry-run" in command
+            raise RuntimeError("intentional dry run failure")
+
+    monkeypatch.setattr(updates, "CommandRunner", lambda *args, **kwargs: DryRun())
+    with pytest.raises(RuntimeError, match="intentional dry run failure"):
+        updates.update_scientific(workspace, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused")
+    assert not snapshots
+    assert user.read_bytes() == b"untouched user bytes"
+
+
+def test_update_rejects_linked_operation_log_without_appending(workspace, tmp_path, monkeypatch):
+    import os
+
+    user = tmp_path / "outside-installation"
+    user.write_bytes(b"untouched user bytes")
+    os.link(user, workspace / "logs/scientific-updates.log")
+    calls, snapshots, _ = configure_transaction(workspace, monkeypatch)
+    with pytest.raises(ValueError, match="unsupported hard link"):
+        updates.update_scientific(workspace, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused")
+    assert not calls and not snapshots
+    assert user.read_bytes() == b"untouched user bytes"
+
+
+@pytest.mark.parametrize("secondary", ["cleanup", "progress"])
+def test_interrupt_after_automatic_restore_preserves_original_failure(workspace, monkeypatch, secondary):
+    from scpy_installer import recovery
+
+    create = recovery.create_snapshot
+    restore = recovery.restore_snapshot
+    calls, _, _ = configure_transaction(workspace, monkeypatch)
+    monkeypatch.setattr(recovery, "create_snapshot", create)
+    monkeypatch.setattr(recovery, "restore_snapshot", restore)
+    version = workspace / "env/version"
+    version.write_bytes(b"current")
+    verified = []
+
+    class UpdateFailure:
+        def run_command(self, command, env, **kwargs):
+            calls.append([str(part) for part in command])
+            if "install" in command and "--dry-run" not in command:
+                version.write_bytes(b"broken update")
+                raise RuntimeError("primary update error")
+
+    def verify(root, emit, uv):
+        assert version.read_bytes() == b"current"
+        verified.append(root)
+
+    def interrupted_cleanup(path):
+        assert path.name.startswith(".r-")
+        assert not (workspace / recovery.LOCK / recovery.JOURNAL).exists()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(updates, "CommandRunner", lambda *args, **kwargs: UpdateFailure())
+    monkeypatch.setattr(recovery, "_verify_restored", verify)
+    def emit(message):
+        if secondary == "progress" and message.startswith("Previous software restored"):
+            raise KeyboardInterrupt
+
+    if secondary == "cleanup":
+        monkeypatch.setattr(recovery.fs, "remove_tree", interrupted_cleanup)
+    with pytest.raises(RuntimeError, match="primary update error"):
+        updates.update_scientific(workspace, {"spectrochempy-nmr": {"channel": "stable"}}, uv="/unused", emit=emit)
+    assert verified == [workspace]
+    assert not (workspace / recovery.LOCK).exists()

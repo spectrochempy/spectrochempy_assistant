@@ -192,6 +192,7 @@ def test_guarded_stop_rejects_late_client_and_recovers_already_stopped_server(tm
     monkeypatch.setattr(restart, '_request', lambda *args, **kwargs:pytest.fail('Managed stop must not use the unguarded shutdown API'))
     monkeypatch.setattr(restart, 'launch', lambda root, **kwargs:calls.append(('launch',kwargs['port'])))
     monkeypatch.setattr(restart, 'wait_for_jupyter', lambda *args:None)
+    monkeypatch.setattr(restart, "wait_for_workspace_python", lambda root: pytest.fail("Another server is still active"))
     with pytest.raises(restart.StopFailure,match='Browser state changed'):
         restart.apply_change(tmp_path,lambda:pytest.fail('No package change after invalidated shutdown'),servers,save_mode='save',emit=lambda text:None)
     assert calls == [(8915,'stop'),(8916,'stop'),(8915,'cancel'),(8916,'cancel'),('launch',8915)]
@@ -212,3 +213,65 @@ def test_password_server_is_detected_for_connection_details_and_blocks_unauthent
     monkeypatch.setattr(restart,'_bridge_request',lambda server,action,body=None: {} if action=='cancel' else pytest.fail('Do not try to bypass password authentication'))
     with pytest.raises(RuntimeError,match='password authentication'):
         restart.save_before_restart(servers)
+
+
+def test_software_failure_survives_successful_restart(tmp_path, monkeypatch):
+    from scpy_installer.recovery_fs import FilesystemError
+
+    events = []
+    error = FilesystemError("copy a software file", OSError("private file name"), (tmp_path,))
+    monkeypatch.setattr(restart, "save_before_restart", lambda *args, **kwargs: {})
+    monkeypatch.setattr(restart, "stop_servers", lambda *args, **kwargs: None)
+    monkeypatch.setattr(restart, "launch", lambda *args, **kwargs: events.append("launch"))
+    monkeypatch.setattr(restart, "wait_for_jupyter", lambda *args: events.append("ready"))
+
+    def fail():
+        raise error
+
+    with pytest.raises(FilesystemError) as caught:
+        restart.apply_change(tmp_path, fail, [{"port": 8915}], save_mode="save")
+    assert caught.value is error
+    assert events == ["launch", "ready"]
+
+
+def test_failed_reopen_does_not_replace_primary_stop_error(tmp_path, monkeypatch):
+    server = {"port": 8890, "runtime": str(tmp_path / "missing.json")}
+    primary = restart.StopFailure("primary stop error", [server])
+
+    def fail_stop(*args, **kwargs):
+        raise primary
+
+    def fail_reopen(*args, **kwargs):
+        raise TimeoutError("secondary process check")
+
+    monkeypatch.setattr(restart, "save_before_restart", lambda *args, **kwargs: {})
+    monkeypatch.setattr(restart, "stop_servers", fail_stop)
+    monkeypatch.setattr(restart, "_bridge_request", lambda *args: None)
+    monkeypatch.setattr(restart, "launch", fail_reopen)
+    with pytest.raises(restart.StopFailure) as caught:
+        restart.apply_change(tmp_path, lambda: pytest.fail("Must not mutate"), [server], save_mode="save")
+    assert caught.value is primary
+    assert isinstance(primary.recovery_errors[0], TimeoutError)
+
+
+@pytest.mark.parametrize("progress_error", [BrokenPipeError, KeyboardInterrupt])
+def test_restart_progress_failure_does_not_hide_primary_operation_error(tmp_path, monkeypatch, progress_error):
+    primary = RuntimeError("scientific update failed")
+    reopened = []
+    server = {"port": 8890}
+
+    def operation():
+        raise primary
+
+    def emit(message):
+        if message.startswith(("Starting JupyterLab", "JupyterLab has restarted")):
+            raise progress_error
+
+    monkeypatch.setattr(restart, "save_before_restart", lambda *args, **kwargs: {})
+    monkeypatch.setattr(restart, "stop_servers", lambda *args, **kwargs: None)
+    monkeypatch.setattr(restart, "launch", lambda *args, **kwargs: reopened.append(kwargs["port"]))
+    monkeypatch.setattr(restart, "wait_for_jupyter", lambda *args: None)
+    with pytest.raises(RuntimeError) as caught:
+        restart.apply_change(tmp_path, operation, [server], save_mode="save", emit=emit)
+    assert caught.value is primary
+    assert reopened == [8890]
