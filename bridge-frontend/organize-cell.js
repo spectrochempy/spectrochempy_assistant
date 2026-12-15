@@ -70,15 +70,15 @@ export function applyOrganizations(notebook,changes,guides,state) {
     }
   });
   // Auto-adding a method after a split would invalidate the backup's
-  // method signatures. Keep split cells available for explicit analysis.
-  if (state) excludeCells(state,[...replacements.values()].flat());
+  // method signatures. Pause even for queued analysis of unrelated cells.
+  if (state) state.manualWorkflow=true;
   for (const {block,key,updated} of updates) block.cell_links[key]=updated;
   const {index,cells}=ordered.at(-1);
   notebook.activeCellIndex=index+cells.findIndex(c=>c.cell_type==='code');
   return updates.length;
 }
 
-const notice='No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply saves all current cells, including unsaved edits and outputs, in history/ and extends step links. Use Analyze notebook to review new methods in split cells. Export leaves the study unchanged.';
+const notice='No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply saves all current cells, including unsaved edits and outputs, in history/ and extends step links. Automatic linking pauses to protect restoration. Resume in Workflow tools. Export leaves the study unchanged.';
 
 export function organizationPreview(element,source,sections,bulk=null) {
   const node=element('div','scpy-notebook-preview scpy-organize');
@@ -191,6 +191,15 @@ export function notebookPreview(element,entries) {
     label,count,list,element('p','',notice));
   return {node,changes:()=>selected().map(e=>({index:e.index,
     cells:organizedCells(e.original,organizeParts(e.source,e.sections,text.checked))}))};
+}
+
+// nbformat 4.4 and earlier omit IDs on disk. Preserve the live IDs in
+// the private backup so that restored cells can recover their links.
+export function layoutContent(model) {
+  const content=model.toJSON();
+  if (content.cells.length!==model.cells.length) throw Error('Notebook changed. Review it again.');
+  content.cells.forEach((cell,index)=>{cell.id=model.cells.get(index).id;});
+  return content;
 }
 
 export function layoutLinks(guides) {

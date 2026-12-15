@@ -1,5 +1,5 @@
 import {observeRuns} from './native-runs.js';
-import {excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
+import {layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
 import {captureCells,comparisonView,suggestedRun} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
@@ -471,11 +471,21 @@ export const assistantPlugin = {
     const automatic=element('input','');
     automatic.type='checkbox';
     const preference='scpy-assistant.nativeRuns';
-    try {automatic.checked=localStorage.getItem(preference)!=='off';}
-    catch {automatic.checked=false;}
+    const historyEnabled=()=>{
+      try {return localStorage.getItem(preference)!=='off';}
+      catch {return false;}
+    };
+    const syncHistory=()=>{automatic.checked=historyEnabled();};
+    syncHistory();
+    const onStorage=event=>{if (!event.key || event.key===preference) syncHistory();};
+    window.addEventListener('storage',onStorage);
+    panel.disposed.connect(()=>window.removeEventListener('storage',onStorage));
     automatic.onchange=()=>{
       try {localStorage.setItem(preference,automatic.checked?'on':'off');}
-      catch {Notification.warning('Run history preference applies to this session only.');}
+      catch {
+        automatic.checked=false;
+        Notification.warning('Could not save your preference. Native run history is off in this tab.');
+      }
     };
     const historyNote=element('div','scpy-assistant-muted');
     const historyLabel=element('label','');
@@ -720,7 +730,7 @@ export const assistantPlugin = {
       stopRuns?.();
       const study=selected();
       stopRuns=notebook && observeRuns(app.shell.currentWidget,
-        ()=>automatic.checked && !managedRuns.has(notebook) && activeNotebook(study)===notebook,
+        ()=>automatic.checked && historyEnabled() && !managedRuns.has(notebook) && activeNotebook(study)===notebook,
         cells=>saveRun(study,cells),
         error=>Notification.warning('Run history could not be saved. '+error.message));
       if (notebook && notebook!==lastNotebook?.deref()) {
@@ -770,22 +780,23 @@ export const assistantPlugin = {
         if (selected()!==study || widget.isDisposed || app.shell.currentWidget!==widget ||
             activeNotebook(study)!==notebook || widget.context.model!==model ||
             activeGuides.forStudy(study.folder)!==state || links!==JSON.stringify(layoutLinks(state.guides)) ||
-            before!==JSON.stringify(model.toJSON()) ||
+            before!==JSON.stringify(layoutContent(model)) ||
             widget.context.sessionContext?.session?.kernel?.status==='busy')
           throw Error('Notebook or workflow changed or running. Wait and review it again.');
       };
     };
     const saveLayout=async(study,state,before,reason,check)=>{
       check();
-      const saved=await layoutRequest(study,{action:'save_layout',reason,
-        content:JSON.parse(before),links:layoutLinks(state.guides)});
+      const backup={content:JSON.parse(before),links:layoutLinks(state.guides)};
+      prepareLayout(structuredClone(backup),state.guides);
+      const saved=await layoutRequest(study,{action:'save_layout',reason,...backup});
       if (!saved?.path) throw Error('Backup failed. Notebook unchanged.');
       check();
     };
     const restoreLayout=(study,notebook)=>run(async()=>{
       const widget=app.shell.currentWidget,model=notebook.model;
       const state=activeGuides.forStudy(study.folder);
-      const before=JSON.stringify(model.toJSON());
+      const before=JSON.stringify(layoutContent(model));
       const check=guardLayout(study,widget,notebook,model,before,state);
       const {versions}=await layoutRequest(study,{action:'layouts'});
       if (!versions.length) {
@@ -803,7 +814,7 @@ export const assistantPlugin = {
         option.value=name;
         picker.append(option);
       }
-      node.append(picker,element('p','','Replace all cells, outputs and step links with this version. Current cells and links will be saved in history/ first. The kernel stays unchanged. Rerun to check results.'));
+      node.append(picker,element('p','','Replace all cells, outputs and step links with this version. Current cells and links will be saved in history/ first. Automatic linking pauses. The kernel stays unchanged. Rerun to check results.'));
       const answer=await showDialog({title:'Notebook history',body:new Widget({node}),defaultButton:0,
         buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Restore previous version'})]});
       if (!answer.button.accept) return;
@@ -823,6 +834,7 @@ export const assistantPlugin = {
         shared.insertCells(0,cells);
       });
       state.guides.forEach((g,i)=>{g.cell_links=links[i].links;});
+      state.manualWorkflow=true;
       activeGuides.changed(study.folder);
       await persistence.flush(study.folder);
       notebook.activeCellIndex=0;
@@ -836,7 +848,7 @@ export const assistantPlugin = {
         throw Error('Select the cell again.');
       await checkPython(widget);
       const state=activeGuides.forStudy(study.folder);
-      const before=JSON.stringify(model.toJSON());
+      const before=JSON.stringify(layoutContent(model));
       const check=guardLayout(study,widget,notebook,model,before,state);
       const labels=cellLabels(model.cells);
       const endpoint=settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis';
@@ -925,7 +937,7 @@ export const assistantPlugin = {
       applyOrganizations(notebook,changes,state.guides,state);
       activeGuides.changed(study.folder);
       await persistence.flush(study.folder);
-      status.textContent='Notebook organized. Review the links and rerun to check results.';
+      status.textContent='Notebook organized. Automatic linking paused. Resume it in Workflow tools or analyze manually.';
       await notebook.scrollToItem(notebook.activeCellIndex,'center');
     });
     let showOrganizationHelp=true;

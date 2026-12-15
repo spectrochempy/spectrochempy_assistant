@@ -117,3 +117,25 @@ test('splitting a read and plot preserves restoration across automatic analysis'
   assert.deepEqual(prepareLayout(version,state.guides).cells,[cell]);
   assert.throws(()=>prepareLayout(version,[{id:'custom',steps:[{text:'Manual'}]}]),/Workflow steps/);
 });
+
+test('older nbformat models retain live cell IDs in private backups',async()=>{
+  const {layoutContent}=await import('../organize-cell.js');
+  const model={cells:{length:1,get:()=>({id:'live'})},toJSON:()=>({
+    nbformat:4,nbformat_minor:4,cells:[{cell_type:'code',source:'print(1)',metadata:{},outputs:[]}]
+  })};
+  const content=layoutContent(model);
+  assert.equal(prepareLayout({content,links:[]},[]).cells[0].id,'live');
+  assert.equal(model.toJSON().cells[0].id,undefined);
+});
+
+test('organizing also defers automatic additions from other cells until explicitly resumed',async()=>{
+  const {automaticPaths}=await import('../notebook-workflow.js');
+  const paths=[{title:'X processing',steps:[{text:'Read',ids:['other']},{text:'Plot',ids:['plot']}]}];
+  const state={guides:[]},analysis={fits:[],operations:[]};
+  const split=organizedCells(original,organizeParts(original.source,sections,true));
+  const sharedModel={transact:fn=>fn(),deleteCellRange(){},insertCells(){}};
+  applyOrganizations({model:{sharedModel,cells:{get:()=>original}}},[{index:0,cells:split}],[],state);
+  assert.deepEqual(automaticPaths(paths,state,analysis),[]);
+  state.manualWorkflow=false;
+  assert.equal(automaticPaths(paths,state,analysis).length,1);
+});

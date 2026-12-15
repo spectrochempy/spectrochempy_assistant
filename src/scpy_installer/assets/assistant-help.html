@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="e11700ead9afdfb0a27a7fab8dae7922f964ecd553bac0afc890deb00f71d42b">
+<meta name="scpy-help-source-sha256" content="05a660d3f0ba25d432c36b9d07be7e43d528268815fb2a582acc3e74e3ed84de">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -235,8 +235,9 @@ you choose in JupyterLab. Data files stay in place. Check relative paths
 when exporting elsewhere. <strong>Apply to notebook</strong> first saves all cells,
 including unsaved edits and outputs, and step links in the study&#39;s
 <code>history/</code> folder. Each linked step then points to all the resulting code
-cells. To keep restoration available, split cells are excluded from automatic
-linking. Use <strong>Analyze notebook</strong> to review new methods explicitly. Review
+cells. Applying or restoring a layout pauses automatic linking across
+the study so that newly detected methods cannot block restoration.
+Resume it under <strong>Workflow tools</strong> when ready. Use <strong>Analyze notebook</strong> to review new methods explicitly. Review
 those links after undoing in JupyterLab.</p>
 <p>In <strong>Workflow → Workflow tools → Notebook history…</strong>, choose a version and select
 <strong>Restore previous version</strong>. This saves the current cells and links first,
