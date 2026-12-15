@@ -78,6 +78,7 @@ const plugin = {
       clearTimeout(grant.timer);
       for (const model of grant.models) model.contentChanged.disconnect(clearGrant);
       grant=null;
+      discard.clear();
     };
     window.scpyDesktopDiscard=token=>{
       if (job || document.documentElement.dataset.scpyBusy==='true' ||
@@ -108,7 +109,6 @@ const plugin = {
     const release = () => {
       job = null;
       clearGrant();
-      discard.clear();
       acknowledged = false;
       committed = false;
       if (overlay) overlay.remove();
@@ -129,9 +129,14 @@ const plugin = {
       if (value.type === 'prepare') {
         job = value.id;
         acknowledged = false;
-        const allowed=value.save===false && grant && grant.token===value.discard_token;
-        discard=allowed ? grant.models : new Set();
-        clearGrant();
+        const allowed=value.save===false && grant?.token && grant.token===value.discard_token;
+        if (allowed) {
+          // Consume the token once. Keep listening for edits until navigation,
+          // including edits to an already-dirty model during the checkpoint.
+          grant.token=null;
+          clearTimeout(grant.timer);
+          discard=grant.models;
+        } else clearGrant();
         freeze(allowed ? 'Closing Desktop without saving…' : value.save ? 'Saving open documents before restarting JupyterLab...' : 'Checking saved documents before restarting JupyterLab...');
         await app.restored;
         await tick();
@@ -180,7 +185,7 @@ const plugin = {
         }
       };
     };
-    window.addEventListener('pagehide', () => { clearTimeout(reconnect); if (socket) socket.close(); });
+    window.addEventListener('pagehide', () => { clearGrant(); clearTimeout(reconnect); if (socket) socket.close(); });
     connect();
   }
 };
