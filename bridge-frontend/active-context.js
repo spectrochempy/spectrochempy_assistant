@@ -232,6 +232,17 @@ export class StudyContextPersistence {
     clearTimeout(entry.timer);
     entry.timer=setTimeout(()=>{this.flush(study).catch(()=>{});},150);
   }
+  canOrganize(study) {
+    const entry=this.entries.get(study);
+    return !!entry?.loaded && !entry.error;
+  }
+  async verifyLayoutContext(study) {
+    await this.flush(study);
+    const saved=await this.read(study);
+    const entry=this.entries.get(study);
+    if (!this.canOrganize(study) || entry.dirty || saved.revision!==entry.revision)
+      throw Error('Study context changed. Reload the study before organizing cells.');
+  }
   async flush(study) {
     const entry=this.entries.get(study);
     if(!entry?.loaded)throw entry?.error || Error('Study context has not loaded yet.');

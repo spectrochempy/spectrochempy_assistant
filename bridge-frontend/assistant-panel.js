@@ -777,6 +777,8 @@ export const assistantPlugin = {
     const guardLayout=(study,widget,notebook,model,before,state)=>{
       const links=JSON.stringify(layoutLinks(state.guides));
       return ()=>{
+        if (!persistence.canOrganize(study.folder))
+          throw Error('Load the saved study context before changing the notebook layout.');
         if (selected()!==study || widget.isDisposed || app.shell.currentWidget!==widget ||
             activeNotebook(study)!==notebook || widget.context.model!==model ||
             activeGuides.forStudy(study.folder)!==state || links!==JSON.stringify(layoutLinks(state.guides)) ||
@@ -791,6 +793,7 @@ export const assistantPlugin = {
       prepareLayout(structuredClone(backup),state.guides);
       const saved=await layoutRequest(study,{action:'save_layout',reason,...backup});
       if (!saved?.path) throw Error('Backup failed. Notebook unchanged.');
+      await persistence.verifyLayoutContext(study.folder);
       check();
     };
     const restoreLayout=(study,notebook)=>run(async()=>{
@@ -798,6 +801,7 @@ export const assistantPlugin = {
       const state=activeGuides.forStudy(study.folder);
       const before=JSON.stringify(layoutContent(model));
       const check=guardLayout(study,widget,notebook,model,before,state);
+      check();
       const {versions}=await layoutRequest(study,{action:'layouts'});
       if (!versions.length) {
         await showDialog({title:'Notebook history',body:'Apply a split to save your first version here.',
@@ -850,6 +854,7 @@ export const assistantPlugin = {
       const state=activeGuides.forStudy(study.folder);
       const before=JSON.stringify(layoutContent(model));
       const check=guardLayout(study,widget,notebook,model,before,state);
+      check();
       const labels=cellLabels(model.cells);
       const endpoint=settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/analysis';
       const entries=[];
@@ -1322,7 +1327,7 @@ export const assistantPlugin = {
       if (cell?.type!=='code' || !study.study_id || !pythonNotebook(notebook.model)) return null;
       const source=cell.sharedModel.getSource();
       const previous=references.previous(cell);
-      const enabled=!busy && !dialog && !notebook.model.readOnly && cell.getMetadata('editable')!==false &&
+      const enabled=persistence.canOrganize(study.folder) && !busy && !dialog && !notebook.model.readOnly && cell.getMetadata('editable')!==false &&
         cell.executionState!=='running' && !!source.trim() && source.length<=50000;
       return {study,notebook,cell,source,previous,enabled,edited:!!previous || !!(cell.isDirty && cell.executionCount)};
     },(action,{study,notebook,cell,previous})=>{
