@@ -13,6 +13,7 @@ from scpy_installer.connected_agent import GATEWAY_CHILD
 from .config import MCP_STARTUP_TIMEOUT, WINDOWS, desktop_config, project_config
 from .connection import DiagnosticError, doctor
 from .policy import AgentFailure
+from .providers import provider_endpoint
 
 
 def connection_options(parser):
@@ -27,8 +28,9 @@ def connection_options(parser):
     parser.add_argument("--yes", action="store_true", help="Authorize the displayed local launcher without a prompt")
 
 
-def inference_options(dialogue):
-    dialogue.add_argument("--provider", required=True, choices=("openai", "mistral"))
+def inference_options(dialogue, *, gateway=False):
+    providers = ("openai", "mistral", "ollama") if gateway else ("openai", "mistral")
+    dialogue.add_argument("--provider", required=True, choices=providers)
     dialogue.add_argument("--model", required=True, help="Exact API model name")
     dialogue.add_argument("--allow-api", action="store_true", help="Allow a separate confirmation of API use")
     dialogue.add_argument("--notes", action="store_true", help="Include saved notes in the consent request")
@@ -51,7 +53,9 @@ def main(argv: list[str] | None = None) -> int:
                               ("serve", "Serve the approved Gateway over MCP stdio")):
         command = gateway_actions.add_parser(action, help=help_text)
         connection_options(command)
-        inference_options(command)
+        inference_options(command, gateway=True)
+        command.add_argument("--ollama-url", help="Local Ollama base URL (default: http://127.0.0.1:11434/v1)")
+        command.add_argument("--ollama-auth", action="store_true", help="Use OLLAMA_API_KEY for the approved endpoint")
         command.add_argument("--consent-file", type=Path, required=True, help="Absolute path to the local approval file")
         command.add_argument("--timeout", type=int, default=210, help="Maximum seconds per scientific task")
         command.add_argument("--manual-fallback", action=argparse.BooleanOptionalAction, default=True,
@@ -75,6 +79,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.saved_only and args.live:
             command.error("--live requires a running notebook connection")
     if args.action == "mcp":
+        if args.provider != "ollama" and (args.ollama_url is not None or args.ollama_auth):
+            command.error("--ollama-url and --ollama-auth require --provider ollama")
+        try:
+            provider_endpoint(args)
+        except ValueError as error:
+            command.error(str(error))
         if os.environ.get(GATEWAY_CHILD):
             command.error("a scientific Gateway cannot be used as the Assistant MCP launcher")
         if args.study_id is None or not args.consent_file.is_absolute() or not 1 <= args.timeout <= 900:
