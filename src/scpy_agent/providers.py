@@ -136,7 +136,7 @@ def native_model(provider, model, key, http, *, base_url=None):
         )
     if provider == "ollama":
         from openai import AsyncOpenAI
-        from pydantic_ai.exceptions import ModelConnectionError
+        from pydantic_ai.exceptions import ModelConnectionError, ModelTimeoutError
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
 
@@ -151,6 +151,8 @@ def native_model(provider, model, key, http, *, base_url=None):
             async def request(self, messages, model_settings, model_request_parameters):
                 try:
                     return await super().request(messages, model_settings, model_request_parameters)
+                except ModelTimeoutError:
+                    raise AgentFailure("timeout", "The Ollama request timed out. No retry was sent.") from None
                 except ModelConnectionError:
                     raise AgentFailure(
                         "provider_error",

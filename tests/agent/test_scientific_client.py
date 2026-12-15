@@ -970,6 +970,24 @@ def test_ollama_does_not_follow_redirects_to_another_host():
     assert requests == [f"{url}/chat/completions"]
 
 
+@pytest.mark.parametrize(("http_error", "status"), [
+    (httpx2.ReadTimeout, "timeout"), (httpx2.ConnectError, "provider_error"),
+])
+def test_ollama_distinguishes_timeouts_from_connection_errors(http_error, status):
+    def fail(request):
+        raise http_error("private transport details", request=request)
+
+    async def scenario():
+        async with provider_backend("ollama", "qwen3:1.7b", "ollama-local", base_url="http://127.0.0.1:11434/v1",
+                                    transport=httpx2.MockTransport(fail)) as backend:
+            with pytest.raises(AgentFailure) as failure:
+                await backend.run("Review PCA.", StudyPolicy(ScientificMCP(), STUDY), Usage(), Budget())
+            assert failure.value.code == status
+            assert "private transport details" not in str(failure.value)
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("authenticated", [False, True])
 def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monkeypatch, authenticated):
     from mcp.shared.memory import create_connected_server_and_client_session
