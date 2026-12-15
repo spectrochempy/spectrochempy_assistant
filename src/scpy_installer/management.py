@@ -66,28 +66,49 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
     root, manifest = read_installation(root)
     if manifest.get("status") != "ready":
         raise ValueError("Choose a ready workspace")
-    from scpy_installer.recovery import managed_directory, open_operation_log, release_lock, replace_metadata, take_lock
+    from scpy_installer.recovery import (
+        RECOVERY_REQUIRED,
+        RecoveryRequired,
+        _note,
+        begin_recovery,
+        create_snapshot,
+        finish_recovery,
+        managed_directory,
+        open_operation_log,
+        release_lock,
+        replace_metadata,
+        report_progress,
+        restore_snapshot,
+        take_lock,
+    )
+    from scpy_installer.restart import running_servers, wait_for_workspace_python
 
     lock = take_lock(root)
     primary = None
+    snapshot = None
+    mutated = False
+
+    def before_mutation():
+        nonlocal snapshot, mutated
+        if running_servers(root):
+            raise ValueError("Close JupyterLab before changing software")
+        snapshot = create_snapshot(root, f"Before changing {component}", emit=emit, lock=lock)
+        wait_for_workspace_python(root)
+        begin_recovery(lock, snapshot, "extension change")
+        mutated = True
+
     try:
+        _, manifest = read_installation(root)
         data = inspect_extensions(root, emit=emit)
         item = next((item for item in data[kind] if item["id"] == component), None)
         if item is None:
             raise ValueError("This extension is no longer installed. Refresh the list.")
-        if action == "update":
-            from scpy_installer.recovery import create_snapshot
-            from scpy_installer.restart import running_servers
-
-            if running_servers(root):
-                raise ValueError("Close JupyterLab before updating software")
-            create_snapshot(root, f"Before updating {component}", emit=emit, lock=lock)
         executable = Path(uv) if uv else uv_binary()
         env = _environment(root)
         checks = managed_directory(root, "checks")
         with open_operation_log(root, "extensions.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
-            _manage_plugin(root, item, action, source, executable, runner, env, data)
+            _manage_plugin(root, item, action, source, executable, runner, env, data, before_mutation)
             updated = inspect_extensions(root, emit=emit)
             if action == "update" and not any(entry["id"] == component for entry in updated["plugins"]):
                 raise RuntimeError("The updated package no longer declares a SpectroChemPy plugin")
@@ -97,16 +118,24 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
             replace_metadata(root / "requirements-installed.txt", versions.encode())
             replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
             replace_metadata(checks / "extensions.json", (json.dumps(updated, indent=2) + "\n").encode())
-        emit("Extension operation finished. Restart JupyterLab and its kernels.")
+        finish_recovery(lock)
+        report_progress(emit, "Extension operation finished. Restart JupyterLab and its kernels.")
         return updated
     except BaseException as exc:
         primary = exc
+        if mutated:
+            try:
+                restore_snapshot(root, snapshot, emit=emit, lock=lock, uv=executable)
+            except BaseException as rollback:  # noqa: BLE001 - keep the journal on interruption
+                primary = RecoveryRequired(RECOVERY_REQUIRED)
+                _note(primary, rollback)
+                raise primary from exc
         raise
     finally:
         release_lock(lock, primary)
 
 
-def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
+def _manage_plugin(root, item, action, source, uv, runner, env, inventory, before_mutation):
     from scpy_installer.recovery import managed_directory, replace_metadata
 
     name = item["id"]
@@ -115,6 +144,7 @@ def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
     if action == "uninstall":
         if item["dependents"]:
             raise ValueError(f"Cannot remove {name}; required by: {', '.join(sorted(set(item['dependents'])))}")
+        before_mutation()
         runner.run_command([uv, "--no-config", "pip", "uninstall", "--python", python_path(root), name], env)
     else:
         spec = name
@@ -134,5 +164,6 @@ def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
             command.extend(["--reinstall-package", name])
         command.append(spec)
         runner.run_command([*command, "--dry-run"], env)
+        before_mutation()
         runner.run_command(command, env)
     runner.run_command([uv, "--no-config", "pip", "check", "--python", python_path(root)], env)

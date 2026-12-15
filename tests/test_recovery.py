@@ -110,20 +110,36 @@ def test_restore_keeps_jupyter_user_settings_created_after_update(workspace):
     assert settings.read_text() == "new account setting"
 
 
-def test_failed_update_keeps_a_usable_restore_point(workspace, monkeypatch):
-    inventory = {"plugins": [{"id": "demo", "version": "1.0"}], "packages": [], "connectors": []}
+@pytest.mark.parametrize("action", ["update", "uninstall"])
+def test_failed_extension_change_restores_under_same_lock(workspace, monkeypatch, action):
+    inventory = {"plugins": [{"id": "demo", "version": "1.0", "source": "PyPI", "dependents": []}], "packages": []}
+    (workspace / "checks").mkdir()
     monkeypatch.setattr(management, "inspect_extensions", lambda *args, **kwargs: inventory)
+    lock = workspace / recovery.LOCK
+    verified = []
 
-    def fail(*args):
-        (workspace / "env/version").write_text("partially updated")
-        raise RuntimeError("update failed")
+    class Runner:
+        def run_command(self, command, env):
+            if "--dry-run" in command:
+                assert not (lock / recovery.JOURNAL).exists()
+                return
+            assert (lock / recovery.JOURNAL).is_file()
+            (workspace / "env/version").write_text("partially updated")
+            raise RuntimeError("extension change failed")
 
-    monkeypatch.setattr(management, "_manage_plugin", fail)
-    with pytest.raises(RuntimeError, match="update failed"):
-        management.manage_extension(workspace, "plugins", "demo", "update", uv="/not-executed")
-    identifier = recovery.list_snapshots(workspace)[0]["id"]
-    recovery.restore_snapshot(workspace, identifier, verify=lambda root: None)
+    def verify(root, emit, uv):
+        assert (lock / recovery.JOURNAL).is_file()
+        assert (root / "env/version").read_text() == "old"
+        verified.append(root)
+
+    monkeypatch.setattr(management, "CommandRunner", lambda *args, **kwargs: Runner())
+    monkeypatch.setattr(recovery, "_verify_restored", verify)
+    with pytest.raises(RuntimeError, match="extension change failed"):
+        management.manage_extension(workspace, "plugins", "demo", action, uv="/not-executed")
+    assert verified == [workspace]
+    assert recovery.list_snapshots(workspace)
     assert (workspace / "env/version").read_text() == "old"
+    assert not lock.exists()
 
 
 def test_cleanup_failure_preserves_snapshot_error(workspace, monkeypatch):

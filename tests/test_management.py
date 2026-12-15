@@ -13,11 +13,13 @@ from scpy_installer import startup
 def test_plugin_update_constrains_other_packages_only(tmp_path):
     (tmp_path / "checks").mkdir()
     commands = []
+    mutation_started = []
     runner = SimpleNamespace(run_command=lambda command, env: commands.append([str(part) for part in command]))
     management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "PyPI"}, "update", None, Path("uv"), runner, {}, {"packages": [
         {"name": "my-plugin", "version": "1.0"}, {"name": "spectrochempy", "version": "1.4.0"}, {"name": "numpy", "version": "2.4.0"},
-    ]})
+    ]}, lambda: mutation_started.append(len(commands)))
     assert (tmp_path / "checks" / "requirements-before-update.txt").read_text() == "spectrochempy==1.4.0\nnumpy==2.4.0\n"
+    assert mutation_started == [1]
     assert "--dry-run" in commands[0]
     assert "--upgrade-package" in commands[1]
     assert commands[1][-1] == "my-plugin"
@@ -27,23 +29,23 @@ def test_plugin_update_constrains_other_packages_only(tmp_path):
 def test_required_plugin_cannot_be_removed(tmp_path):
     runner = SimpleNamespace(run_command=lambda *args: pytest.fail("Must not uninstall"))
     with pytest.raises(ValueError, match="required by: another-plugin"):
-        management._manage_plugin(tmp_path, {"id": "my-plugin", "dependents": ["another-plugin"]}, "uninstall", None, Path("uv"), runner, {}, {})
+        management._manage_plugin(tmp_path, {"id": "my-plugin", "dependents": ["another-plugin"]}, "uninstall", None, Path("uv"), runner, {}, {}, lambda: pytest.fail("Must not mutate"))
 
 
 def test_protected_core_package_cannot_be_managed_as_plugin(tmp_path):
     with pytest.raises(ValueError, match="Core workspace"):
-        management._manage_plugin(tmp_path, {"id": "spectrochempy"}, "uninstall", None, None, None, {}, {})
+        management._manage_plugin(tmp_path, {"id": "spectrochempy"}, "uninstall", None, None, None, {}, {}, lambda: pytest.fail("Must not mutate"))
 
 
 def test_wheel_update_requires_explicit_replacement(tmp_path):
     with pytest.raises(ValueError, match="replacement"):
-        management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "wheel"}, "update", None, None, None, {}, {})
+        management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "wheel"}, "update", None, None, None, {}, {}, lambda: pytest.fail("Must not mutate"))
 
 
 def test_replacement_project_must_match_selected_distribution(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[project]\nname="other-plugin"\n[project.entry-points."spectrochempy.plugins"]\nx="x:Plugin"\n')
     with pytest.raises(ValueError, match="same distribution"):
-        management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "project"}, "update", str(tmp_path), None, None, {}, {})
+        management._manage_plugin(tmp_path, {"id": "my-plugin", "source": "project"}, "update", str(tmp_path), None, None, {}, {}, lambda: pytest.fail("Must not mutate"))
 
 
 
