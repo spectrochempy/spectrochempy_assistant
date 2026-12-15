@@ -15,6 +15,10 @@ from pathlib import Path
 from .study_files import study_documents
 
 
+RUN_LIMIT = 16_000_000
+RUN_COUNT = 30
+
+
 def _validate(entry):
     if not isinstance(entry, dict) or set(entry) != {"before", "proposal", "saved"}:
         raise ValueError("Invalid variant record.")
@@ -45,8 +49,8 @@ def _validate_run(entry):
                 raise ValueError("Only plain text and PNG previews can be archived.")
 
 
-def _checkpoint(folder, meta, content):
-    """Preserve the live editor, including unsaved edits and outputs, before execution."""
+def _checkpoint(folder, meta, content, version=None):
+    """Preserve the live editor, including unsaved edits and outputs, before execution or reorganization."""
     if (not isinstance(content, dict) or content.get("nbformat") != 4
             or not isinstance(content.get("cells"), list)
             or not all(isinstance(cell, dict) and cell.get("cell_type") in ("code", "markdown", "raw")
@@ -58,6 +62,12 @@ def _checkpoint(folder, meta, content):
         raise ValueError("Check the study history folder.")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     name = f"before-run-{stamp}-{uuid.uuid4().hex[:12]}.ipynb"
+    if version is not None:
+        reason = version["reason"]
+        if reason not in ("organize", "restore") or not isinstance(version["links"], list):
+            raise ValueError("Invalid organization backup.")
+        name = f"before-{reason}-{stamp}-{uuid.uuid4().hex[:12]}.json"
+        content = {**version, "content": content}
     with tempfile.TemporaryDirectory(dir=history) as temp:
         draft = Path(temp) / "notebook"
         draft.write_text(json.dumps(content, ensure_ascii=False, allow_nan=False, indent=1), encoding="utf-8")
@@ -83,20 +93,63 @@ def code_variants(workspace, values):
     notebook = study_documents(folder, record)["notebook"]
     if not record.get("id") or record["id"] != values["study_id"] or values["notebook"] != values["study"] + "/" + notebook:
         raise ValueError("Study changed. Refresh first.")
+    if values.get("action") == "trial_run":
+        identity = values.get("trial_id")
+        if not isinstance(identity, str) or not re.fullmatch(r"[a-f0-9]{32}", identity):
+            raise ValueError("Invalid trial ID.")
+        trials = record.get("project", {}).get("trials", [])
+        trial = next((t for t in trials if t.get("id") == identity), None)
+        path = folder / "results" / f"run-{identity}.json"
+        if (not trial or not trial.get("run_sha256") or path.resolve() != path
+                or not path.is_file() or path.stat().st_size > RUN_LIMIT):
+            raise ValueError("Saved run unavailable.")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != trial["run_sha256"]:
+            raise ValueError("Saved run changed.")
+        entry = json.loads(raw)
+        _validate_run(entry)
+        return {"version": entry}
     if values.get("action") == "checkpoint":
         return _checkpoint(folder, meta, values.get("content"))
+    if values.get("action") in ("save_layout", "layouts", "load_layout"):
+        identity = {"study_id": record["id"], "notebook": notebook}
+        if values["action"] == "save_layout":
+            version = dict(identity, reason=values.get("reason"), links=values.get("links"))
+            return _checkpoint(folder, meta, values.get("content"), version)
+        history = folder / "history"
+        if history.is_symlink() or history.resolve() != history:
+            raise ValueError("Check the study history folder.")
+        pattern = r"before-(organize|restore)-[0-9]{8}-[0-9]{6}-[a-f0-9]{12}\.json"
+        if values["action"] == "layouts":
+            return {"versions": sorted((p.name for p in history.glob("before-*.json")
+                                        if re.fullmatch(pattern, p.name) and not p.is_symlink()
+                                        and p.is_file()), key=lambda n: n.split("-", 2)[2], reverse=True)}
+        name = values.get("name")
+        if not isinstance(name, str) or not re.fullmatch(pattern, name):
+            raise ValueError("Invalid version name.")
+        path = history / name
+        if path.is_symlink() or not path.is_file() or path.resolve(strict=True) != path:
+            raise ValueError("Check the saved version.")
+        version = json.loads(path.read_bytes())
+        if not isinstance(version, dict) or any(version.get(k) != v for k, v in identity.items()):
+            raise ValueError("Version belongs to another notebook.")
+        return {"content": version["content"], "links": version["links"]}
     workflow = values.get("action") in ("runs", "snapshot", "run_index") and values.get("cell") == "~"
     if not workflow and (not isinstance(values.get("cell"), str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", values["cell"])):
         raise ValueError("Invalid cell.")
     identity = {key: values[key] for key in ("study_id", "notebook", "cell")}
     runs = values.get("action") in ("runs", "snapshot", "run_index")
-    limit = 16_000_000 if runs else 4_000_000
+    limit = RUN_LIMIT if runs else 4_000_000
     prefix = "runs-" if runs else "variants-"
     path = folder / ("workflow-runs.local.json" if workflow else prefix + values["cell"] + ".local.json")
     if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_size > limit)):
         raise ValueError("Check the local code history file.")
     raw = path.read_bytes() if path.exists() else b""
     history = json.loads(raw) if path.exists() else {**identity, "versions": []}
+    # Absolute indices keep MCP references stable as older entries expire.
+    offset = history.pop("offset", 0) if runs and isinstance(history, dict) else 0
+    if type(offset) is not int or offset < 0:
+        raise ValueError("Invalid run history offset.")
     if not isinstance(history, dict) or not isinstance(history.get("versions"), list) or history != {
             **identity, "versions": history["versions"]}:
         raise ValueError("Code history belongs to another study or cell.")
@@ -116,7 +169,7 @@ def code_variants(workspace, values):
             entries.append({"saved": version["saved"], "components": match[1] if match else None})
         return {"entries": entries}
     if values.get("action") in ("list", "runs"):
-        return {"versions": history["versions"], "revision": revision}
+        return {"versions": history["versions"], "revision": revision, **({"offset": offset} if runs else {})}
     if values.get("action") not in ("append", "snapshot") or revision != values.get("revision"):
         raise ValueError("History changed. Review the variant again.")
     entry = ({"cells": values.get("cells")} if runs else
@@ -129,8 +182,25 @@ def code_variants(workspace, values):
         if not workflow and history["versions"] and history["versions"][-1]["cells"] == entry["cells"]:
             return {"revision": revision}
     history["versions"].append(entry)
-    data = json.dumps(history, ensure_ascii=False, indent=2).encode()
+    if runs:
+        # Keep a contiguous recent tail. Never publish an empty archive if
+        # the new run alone exceeds the limit.
+        history["offset"] = offset + max(0, len(history["versions"]) - RUN_COUNT)
+        history["versions"] = history["versions"][-RUN_COUNT:]
+    data = json.dumps(history, ensure_ascii=False, indent=None if runs else 2).encode()
+    if runs and len(data) > limit and len(history["versions"]) > 1:
+        # A compact JSON list separates entries with a comma and one space.
+        size = len(data)
+        while size > limit and len(history["versions"]) > 1:
+            oldest = history["versions"].pop(0)
+            previous = history["offset"]
+            history["offset"] += 1
+            size += len(str(previous + 1)) - len(str(previous))
+            size -= len(json.dumps(oldest, ensure_ascii=False).encode()) + 2
+        data = json.dumps(history, ensure_ascii=False).encode()
     if len(data) > limit:
+        if runs:
+            raise ValueError("This run exceeds 16 MB. Earlier runs are unchanged.")
         raise ValueError("This cell's history has reached its size limit.")
     lock = folder / ".project-writing"
     try:
@@ -206,7 +276,8 @@ def read_run_history(workspace, target, request):
     """Read only validated, study-bound local notebook displays. No live kernel access."""
 
     def history(fit):
-        return code_variants(workspace, {**target, "action": "runs", "cell": fit})["versions"]
+        archive = code_variants(workspace, {**target, "action": "runs", "cell": fit})
+        return dict(enumerate(archive["versions"], start=archive["offset"]))
 
     def integer(name):
         value = request.get(name, 0)
@@ -219,7 +290,7 @@ def read_run_history(workspace, target, request):
             raise ValueError("Choose a run_id from list_notebook_runs.")
         fit, number = match[1], int(match[2])
         versions = history(fit)
-        if number >= len(versions) or key != _run_id(target, fit, number, versions[number]):
+        if number not in versions or key != _run_id(target, fit, number, versions[number]):
             raise ValueError("Run unavailable or changed. Call list_notebook_runs again.")
         entry = versions[number]
         return entry, {**_run_summary(target, fit, number, entry), "cells": _run_cells(entry)}
@@ -233,7 +304,7 @@ def read_run_history(workspace, target, request):
         if scope not in ("workflow", "linked", "all"):
             raise ValueError("Choose workflow, linked or all.")
         if scope != "linked":
-            runs.extend(_run_summary(target, "~", n, v) for n, v in enumerate(history("~")))
+            runs.extend(_run_summary(target, "~", n, v) for n, v in history("~").items())
         paths = (workspace / target["study"]).glob("runs-*.local.json") if scope != "workflow" else ()
         for path in paths:
             name = re.fullmatch(r"runs-([A-Za-z0-9_-]{1,64})\.local\.json", path.name)
@@ -242,7 +313,7 @@ def read_run_history(workspace, target, request):
             size += path.lstat().st_size
             if size > 64_000_000:
                 raise ValueError("Study notebook history is too large to list. Review it in Workflow.")
-            for number, entry in enumerate(history(name[1])):
+            for number, entry in history(name[1]).items():
                 runs.append(_run_summary(target, name[1], number, entry))
         runs.reverse()
         runs.sort(key=lambda r: r["saved"], reverse=True)

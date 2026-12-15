@@ -96,12 +96,16 @@ test('persistent context restores steps and source, never a kernel variable or i
 test('restore and save failures stay visible and block context use',async()=>{
   const {StudyContextPersistence}=await import('../active-context.js');
   const unavailable=new StudyContextPersistence(async()=>{throw Error('damaged file');},()=>assert.fail('should not write'));
+  assert.equal(unavailable.canOrganize('one'),false);
   await unavailable.load('one',{});
+  assert.equal(unavailable.canOrganize('one'),false);
+  await assert.rejects(unavailable.verifyLayoutContext('one'),/damaged file/);
   await assert.rejects(unavailable.flush('one'),/damaged file/);
   const store=new StudyContextPersistence(async()=>({revision:2,guides:[],selected_dataset:null}),async()=>{throw Error('another window');});
   const state={};await store.load('one',state);
   store.changed('one',state);
   await assert.rejects(store.flush('one'),/another window/);
+  assert.equal(store.canOrganize('one'),false);
   assert.match(store.entries.get('one').message,/not saved/);
 });
 
@@ -291,4 +295,26 @@ test('editing a generated fit keeps links but ends automatic label updates',asyn
   assert.equal(display(block),'Fit 1 · PLSRegression on X, y · calibration=2026');
   assert.equal(display(structuredClone(snapshot())),display(block));
   assert.deepEqual(snapshot().cell_links,{'step-0':['fit']});
+});
+
+test('a reset stays manual after reloading the study',async()=>{
+  const {contextSnapshot,StudyContextPersistence}=await import('../active-context.js');
+  const saved=contextSnapshot({guides:[],manualWorkflow:true,excludedCells:['a']});
+  const state={};
+  await new StudyContextPersistence(async()=>saved,()=>assert.fail()).load('one',state);
+  assert.equal(state.manualWorkflow,true);
+  assert.deepEqual(state.excludedCells,['a']);
+  state.manualWorkflow=false;
+  assert.equal(contextSnapshot(state).manual_workflow,undefined);
+});
+
+test('layout changes require a loaded context at the same revision after backup',async()=>{
+  const {StudyContextPersistence}=await import('../active-context.js');
+  const disk={guides:[],revision:3};
+  const store=new StudyContextPersistence(async()=>disk,()=>assert.fail());
+  await store.load('one',{});
+  assert.equal(store.canOrganize('one'),true);
+  await store.verifyLayoutContext('one');
+  disk.revision++;
+  await assert.rejects(store.verifyLayoutContext('one'),/context changed/);
 });

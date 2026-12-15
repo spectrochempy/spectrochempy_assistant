@@ -358,3 +358,17 @@ def test_generated_fit_requires_explicit_opt_in(context, flag):
     snapshot["guides"] = [{"id": "custom", "steps": [step]}]
     saved = service.assemble("studies/nmr", snapshot)["guides"][0]["steps"][0]
     assert saved.get("generated_fit", False) is (flag is True)
+
+
+def test_saved_automatic_linking_preferences(context):
+    service, snapshot = context
+    value = saved_request(snapshot)
+    value.update(manual_workflow=True, excluded_cells=["first", "cell-2"])
+    service.save_context("studies/nmr", value)
+    restored = ActiveContextService(service.guides).read_saved("studies/nmr")
+    assert restored["manual_workflow"] is True
+    assert restored["excluded_cells"] == ["first", "cell-2"]
+    for invalid in [{"manual_workflow": "false"}, {"excluded_cells": ["x.py"]},
+                    {"excluded_cells": ["x"] * 257}]:
+        with pytest.raises(ValueError, match="workflow preferences"):
+            service._persistent("studies/nmr", invalid)

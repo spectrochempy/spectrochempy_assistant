@@ -36,7 +36,21 @@ de données. Dans Home, choisis **Preview demo** ou **Example study**, puis
 **Copy to my workspace**. Dans JupyterLab seul, choisis **Create FTIR example…**.
 Crée l’étude, puis suis les indications du notebook.
 
-1. Choisis **Add workflow**, puis **Run notebook… → Archive and run**.
+Le **Workflow** est le parcours de l’étude. Il peut réunir plusieurs méthodes,
+chacune composée d’étapes liées aux cellules. **Edit method…** modifie une seule méthode.
+
+Les méthodes sont repliées à l’ouverture. Clique sur leur nom pour voir
+les étapes. Les commandes d’exécution suivent la liste et restent visibles
+en bas si la fenêtre est assez haute. Les outils d’édition viennent ensuite.
+
+Les méthodes reconnues sans ambiguïté apparaissent automatiquement, sans
+exécuter le code. En cas de chevauchement, ouvre **Review overlapping method**
+avant de choisir **Add to workflow**. **Workflow tools** regroupe la
+réanalyse, les aperçus, l’historique et la remise à zéro. **Reset workflow…**
+suspend la détection automatique pour cette étude. Coche **Automatically
+link recognized methods** pour la reprendre.
+
+1. Déplie **PCA analysis** dans **Workflow** et vérifie ses étapes, puis choisis **Run notebook… → Archive and run**.
 2. Remplace `n_components=2` par `n_components=3` et confirme **Run remaining cells…**.
 3. Ouvre **Fit 1 → Compare PCA runs…**. La troisième composante explique
    environ 4,6 % de la variance des douze spectres simulés. Les deux premiers
@@ -50,28 +64,44 @@ Pour explorer la RMN, choisis **+ New study… → Gallery example** et cherche
 TopSpin 1D FID**. Installe `spectrochempy-nmr` dans le workspace avant de
 lancer cet exemple.
 
-**Detected workflow** peut relier la lecture, les traitements RMN et les
+L’Assistant peut relier la lecture, les traitements RMN et les
 graphiques même sans appel à `fit()`. Plusieurs opérations d’une cellule
 peuvent partager une étape. **Visualization** indique que seuls les tracés de
-ce groupe ont été reconnus. Vérifie les liens dans **Review details…**, en
+ce groupe ont été reconnus. Vérifie les liens de chaque étape, en
 particulier pour les boucles et les variables réutilisées.
 
+Le lien est facultatif. Pour associer une cellule de code ou une note à une
+étape, sélectionne la cellule, puis l’étape et clique sur **Link to this step**.
 Un clic dans une cellule liée à une seule étape sélectionne cette étape
 pour les prochains essais. Si plusieurs étapes partagent la cellule,
 choisis **Show step**. Le passage automatique à la cellule suivante
 après exécution conserve l’étape choisie. Un clic sur une cellule sans
 lien replie les détails et désélectionne l’étape pour les prochains essais.
 
+Pour organiser plusieurs cellules en une fois, ouvre **Workflow → Organize
+notebook…**. Les cellules Python découpables d’au moins huit lignes sont
+cochées par défaut. Choisis les cellules à traiter, puis déplie chaque ligne
+pour ajuster les séparations et les paragraphes. Le compteur concerne ta
+sélection. Les cellules Markdown existantes, protégées ou décochées restent
+intactes. Si une cellule contient une erreur de syntaxe, **Organize cell…**
+permet de retrouver la ligne concernée.
+
 Pour aérer une cellule Python de plusieurs lignes, sélectionne-la puis
-clique sur **Organize cell…** au-dessus des méthodes. Coche les débuts de
+clique sur **Organize cell…** sous les commandes d’exécution. Coche les débuts de
 cellule souhaités. Décoche une séparation pour réunir deux blocs. Le texte
 proposé apparaît en paragraphes ordinaires. Tu peux le modifier, laisser
 un champ vide ou décocher **Add Markdown text**.
 
 - **Cancel** ferme l’aperçu sans changement.
-- **Create a copy** ouvre un notebook indépendant dans le dossier de l’étude.
-- **Apply to notebook** remplace la cellule et étend ses liens à toutes les
-  cellules de code obtenues. Vérifie les liens après une annulation dans JupyterLab.
+- **Export notebook…** enregistre le notebook réorganisé dans un dossier
+  choisi dans JupyterLab. Les données restent en place. Vérifie les chemins relatifs.
+- **Apply to notebook** sauvegarde d’abord les cellules, y compris les
+  modifications non enregistrées, les sorties et les liens dans `history/`.
+  Chaque étape liée pointe ensuite vers toutes les cellules de code obtenues.
+- **Workflow → Workflow tools → Notebook history… → Restore previous version** sauvegarde
+  les cellules et liens actuels avant de rétablir ceux de la version choisie.
+  Les méthodes et étapes doivent encore correspondre. Les paramètres du notebook
+  et le noyau restent inchangés. Utilise **Clean run** pour repartir de zéro.
 
 Aucune cellule ne s’exécute. Le découpage efface les anciennes sorties
 de la cellule découpée dans le notebook obtenu. Les métadonnées comme les
@@ -85,7 +115,7 @@ retrouver séparément les ajustements `solo` et `joint`. La liste décrit le
 code et certains arguments. Elle ne compte pas les itérations. Un signe
 `+` après le nombre d’appels indique une liste tronquée.
 
-Tu peux comparer deux PCA sans IA et sans avoir pensé à **Record trial…**.
+Tu peux comparer deux PCA sans IA et sans avoir pensé à **Save to Project…**.
 Pour cet exercice, garde les mêmes spectres et le même masque. Seule la
 façon de choisir le nombre de composantes va changer.
 
@@ -95,12 +125,10 @@ façon de choisir le nombre de composantes va changer.
    ouvre **Explore an IR series with PCA**, puis clique sur **Import notebook**.
    Crée l’étude et vérifie son nom dans **Current study**. L’exemple utilise
    le fichier de démonstration `irdata/nh4y-activation.spg`.
-2. Dans **Workflow**, ouvre **Review details…**. Vérifie les liens entre
-   la lecture, le masque, l’ajustement et les graphiques, puis choisis
-   **Add workflow**. Cliquer sur une étape permet de retrouver son code.
+2. Dans **Workflow**, déplie la méthode et vérifie les liens créés automatiquement entre
+   la lecture, le masque, l’ajustement et les graphiques. Cliquer sur une étape permet de retrouver son code.
    Une même cellule peut contenir plusieurs étapes.
-3. Juste au-dessus de **Workflow** et **Project**, choisis **Run notebook…**
-   sous **Restore notebook session**. Vérifie le code puis confirme avec
+3. Sous les méthodes, choisis **Run notebook…**. Vérifie le code puis confirme avec
    **Archive and run**. Si tu as déjà choisi **Later**, utilise **Clean run…**
    pour repartir du début. Cette commande redémarre le noyau et efface ses variables.
 4. Repère `scp.PCA(n_components=0.999)`. Tu demandes de conserver 99,9 %
@@ -111,7 +139,7 @@ façon de choisir le nombre de composantes va changer.
 
 1. Dans le notebook, remplace `0.999` par `5` pour imposer cinq composantes.
    Laisse la cellule telle quelle, sans appuyer sur **Maj+Entrée**.
-2. Choisis **Run remaining cells…** au-dessus des onglets. Vérifie que
+2. Choisis **Run remaining cells…** sous les méthodes. Vérifie que
    l’aperçu comprend l’ajustement et les deux graphiques, puis confirme.
    Le calcul se poursuit jusqu’à la fin du notebook, y compris dans les
    cellules sans lien avec le workflow.
@@ -121,19 +149,50 @@ façon de choisir le nombre de composantes va changer.
    Ce graphique peut rester très semblable, car il ne montre que les deux
    premiers axes.
 
+### Essayer une variante depuis la cellule
+
+Dans une cellule Python de l’étude, la première icône de la barre d’outils
+représente une branche. Elle précède le bouton de duplication. Si la place
+manque, JupyterLab peut masquer cette barre.
+
+- **Try a variant…** ouvre une copie modifiable du code.
+- Après une modification directe, l’icône devient orange. **Run as new variant…**
+  propose de relancer la cellule et les suivantes. Vérifie le point de départ
+  et confirme pour archiver les deux codes disponibles et lancer le calcul.
+- **Compare changes…** surligne la différence. **Restore previous code…**
+  permet de revenir à une autre version après vérification. Les sorties et
+  le noyau restent inchangés.
+- **Variant history…** affiche les autres versions archivées de cette cellule.
+
+La référence en mémoire peut être le code à l’ouverture. Une simple frappe
+ne crée aucune archive. Pour comparer les résultats, ouvre **Compare notebook runs…**.
+
 ### Qu’est-ce qui a été conservé ?
 
-- **Compare notebook runs…**, au-dessus des onglets, rapproche le code et
-  les sorties des cellules exécutées avec les commandes du panneau. Cela
+L’historique général et chaque historique PCA gardent au maximum 30 exécutions
+et 16 Mo par fichier. Les plus anciennes disparaissent en premier. Pour garder
+une exécution, choisis **Save to Project…** avec **Include trial details**.
+Vérifie la proposition sous **Keep a notebook run with this trial** ou choisis
+une autre exécution avant **Save copies**. La correspondance du code et des
+compteurs ne garantit pas l’origine des données. Retrouve la copie dans
+**Project → View trial… → Saved notebook run**. Conserve le dossier de l’étude
+avec les fichiers de `results/`.
+
+- **Compare notebook runs…**, sous les méthodes, rapproche le code et
+  les sorties des cellules exécutées. Dans le notebook actif, **Maj+Entrée**
+  enregistre une cellule et **Run All** regroupe les cellules. Décoche
+  **Include JupyterLab and MCP runs** pour exclure les exécutions hors
+  panneau dans ce navigateur. Les agents ayant accès à l’étude peuvent
+  lire le code et les sorties archivés. Cela
   fonctionne aussi pour d’autres analyses. Pour comparer toutes les cellules,
   effectue un **Clean run…** pour chaque variante.
 - **Compare PCA runs…**, sous l’ajustement, conserve les affichages des PCA
   reconnues et liées. Si tu utilises **Maj+Entrée**, va jusqu’au dernier
   graphique lié. Exécuter uniquement l’ajustement laisse les anciens graphiques
-  à l’écran. **Maj+Entrée** seul ne crée aucune entrée dans **Compare notebook runs…**.
-- **Record trial…** sert à garder des données réutilisables et une observation.
+  à l’écran.
+- **Save to Project…** sert à garder des données réutilisables et une observation.
   Pour conserver les scores, ajoute une cellule `scores = pca.scores` après
-  les graphiques et exécute-la. Sur l’étape **Fit 1**, choisis **Record trial…**,
+  les graphiques et exécute-la. Sur l’étape **Fit 1**, choisis **Save to Project…**,
   sélectionne `scores`, donne un nom à l’essai, note ton observation et clique
   sur **Save copies**. Répète ces opérations pour chaque variante avant de
   remplacer le modèle. Si tu n’as gardé que les graphiques, il faudra recalculer

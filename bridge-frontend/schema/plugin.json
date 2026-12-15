@@ -1,0 +1,21 @@
+{
+  "title": "SpectroChemPy Assistant",
+  "description": "Cell tools in study notebooks",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false,
+  "jupyter.lab.toolbars": {
+    "Cell": [
+      {
+        "name": "scpy-variants",
+        "command": "scpy-assistant:cell-variants",
+        "rank": 0
+      },
+      {
+        "name": "scpy-organize",
+        "command": "scpy-assistant:organize-cell",
+        "rank": 1
+      }
+    ]
+  }
+}

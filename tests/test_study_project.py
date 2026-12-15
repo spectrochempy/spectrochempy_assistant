@@ -77,6 +77,32 @@ class StudyProjectTests(unittest.TestCase):
     def capture(self, **kwargs):
         return project_action({"X": self.data}, {**self.request, **kwargs})["project"]
 
+    def test_trial_retains_verified_run_after_history_rotation(self):
+        from scpy_installer.study_variants import code_variants
+
+        def store(action, **fields):
+            return code_variants(Path(self.request["workspace"]),
+                                 {**self.request, "cell": "~", "action": action, **fields})
+
+        revision = store("runs")["revision"]
+        for count in range(1, 33):
+            cells = [{"id": "c", "source": "X.plot()", "count": count,
+                      "outputs": [{"png": "iVBORw0KGgo="}], "analysis": "PCA"}]
+            revision = store("snapshot", revision=revision, cells=cells)["revision"]
+            if count == 1:
+                selection = {"run": {"index": 0, "revision": revision}}
+                project = self.capture(trial=selection)
+                trial = project["trials"][0]
+        self.assertEqual([v["cells"][0]["count"] for v in store("runs")["versions"]], list(range(3, 33)))
+        saved = store("trial_run", trial_id=trial["id"])["version"]["cells"][0]
+        self.assertEqual(saved, dict(cells[0], count=1))
+        with self.assertRaisesRegex(ValueError, "Run history changed"):
+            self.capture(trial=selection, revision=project["sha256"])
+        path = self.folder / "results" / f"run-{trial['id']}.json"
+        path.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "Saved run changed"):
+            store("trial_run", trial_id=trial["id"])
+
     def restored_trial(self):
         first = self.capture(trial={})
         # Same values under a second key must not imply the same parent.

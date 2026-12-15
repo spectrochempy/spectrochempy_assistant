@@ -4,6 +4,7 @@ recursive-include docs *.md *.py *.png
 prune docs/_build
 recursive-include validation *.json *.txt *.md
 include bridge-frontend/*.js bridge-frontend/*.css bridge-frontend/*.json
+include bridge-frontend/schema/*.json
 recursive-include bridge-frontend/tests *.mjs
 include .github/workflows/*.yml
 include .gitattributes

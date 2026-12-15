@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {variantTarget,previousSources} from '../code-variants.js';
+import {changedSpan,VariantReferences,variantTarget,previousSources} from '../code-variants.js';
 
 function setup() {
   let source='pca = scp.PCA(n_components=0.999)';
@@ -31,4 +31,48 @@ test('failed save, changed editor and concurrent input cannot overwrite code',as
   widget.content.model.readOnly=false;
   await assert.rejects(target.apply('new',async()=>cell.sharedModel.setSource('newer')),/not applied/);
   assert.equal(cell.sharedModel.getSource(),'newer');
+});
+
+test('toolbar allows an unlinked code cell only while that same cell is active',async()=>{
+  const {widget,cell}=setup();
+  const open=()=>variantTarget(widget,{notebook:'a.ipynb',study_id:'a'},null,null,'fit',()=>true);
+  assert.throws(open,/Cannot edit/);
+  widget.content.activeCell={model:cell};
+  const target=open();
+  await assert.rejects(target.apply('new',async()=>{ widget.content.activeCell=null; }),/not applied/);
+  assert.equal(cell.sharedModel.getSource(),target.before);
+  widget.content.activeCell={model:cell};
+  await open().apply('new',async({before,proposal})=>{
+    assert.equal(before,target.before);
+    assert.equal(proposal,'new');
+  });
+  assert.equal(cell.sharedModel.getSource(),'new');
+});
+
+test('direct edits retain one reference until execution and undo clears the difference',()=>{
+  const {cell}=setup();
+  const refs=new VariantReferences();
+  const original=cell.sharedModel.getSource();
+  refs.observe(cell);
+  cell.sharedModel.setSource('edited');
+  refs.observe(cell);
+  assert.equal(refs.previous(cell),original);
+  cell.sharedModel.setSource(original);
+  assert.equal(refs.previous(cell),null);
+  cell.sharedModel.setSource('executed');
+  cell.executionCount=2;
+  cell.isDirty=false;
+  refs.observe(cell);
+  assert.equal(refs.previous(cell),null);
+  cell.sharedModel.setSource('newer');
+  cell.isDirty=true;
+  refs.observe(cell);
+  assert.equal(refs.previous(cell),'executed');
+  assert.equal(refs.previous({...cell}),null);
+});
+
+test('variant comparison preserves the complete source including insertions and deletions',()=>{
+  assert.deepEqual(changedSpan('n=2\n','n=13\n'),[['n=','2','\n'],['n=','13','\n']]);
+  assert.deepEqual(changedSpan('a','ab'),[['a','',''],['a','b','']]);
+  assert.deepEqual(changedSpan('abc','bc'),[['','a','bc'],['','','bc']]);
 });

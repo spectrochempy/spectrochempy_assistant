@@ -38,8 +38,7 @@ Expect substantial changes. Do not use this beta for production work.
   demo** or **Example study** on Desktop Home. Follow the notebook to see
   what a third component adds to the first two.
 - **Build a workflow from the notebook.** Review suggested steps, link cells
-  and rerun from an edit. Compare saved code and plots above the Workflow
-  and Project tabs. Use **Record trial…** to keep datasets and observations.
+  and rerun from an edit. Compare saved code and plots in **Workflow**, below the methods. Use **Save to Project…** to keep datasets and observations.
 
 - **Work on the live notebook with an external agent.** MCP clients can edit
   and run cells and explicitly save the full notebook, including pending edits.

@@ -25,6 +25,7 @@ def main():
             base + "save_bridge/__init__.py",
             base + "save_bridge/restart.html", base + "assistant-help.html", base + "assistant-whatsnew.html", base + "help-links.json",
             base + "save_bridge/labextension/package.json",
+            base + "save_bridge/labextension/schemas/scpy-installer-save-bridge/plugin.json",
             base + "workflow_guides/catalog.json", base + "workflow_guides/COMMON.md",
         }
         if required - names:

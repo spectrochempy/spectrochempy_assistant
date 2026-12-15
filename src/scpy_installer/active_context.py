@@ -84,11 +84,18 @@ class ActiveContextService:
                 "selected_dataset": value.get("selected_dataset"),
             },
         )
+        excluded = value.get("excluded_cells", [])
+        manual = value.get("manual_workflow", False)
+        if (type(manual) is not bool or not isinstance(excluded, list) or len(excluded) > 256
+                or not all(isinstance(cell, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", cell) for cell in excluded)):
+            raise ValueError("Invalid workflow preferences")
         ignored = value.get("ignored_suggestions", [])
         if (not isinstance(ignored, list) or len(ignored) > 256
                 or not all(isinstance(key, str) and re.fullmatch(r"[a-f0-9]{64}", key) for key in ignored)):
             raise ValueError("Invalid ignored suggestions")
         return {
+            **({"manual_workflow": True} if manual else {}),
+            **({"excluded_cells": excluded} if excluded else {}),
             **({"ignored_suggestions": ignored} if ignored else {}),
             "guides": [
                 {key: guide[key] for key in ("id", "instance", "title", "steps", "target", "progress", "cell_links") if key in guide}

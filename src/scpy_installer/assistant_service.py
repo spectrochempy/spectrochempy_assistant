@@ -472,12 +472,14 @@ class AssistantAnalysisHandler(APIHandler):
     @web.authenticated
     @authorized(action="read", resource="contents")
     async def post(self):
-        from .notebook_analysis import analyze, organize_cell
+        from .notebook_analysis import analyze, organize_cell, organize_notebook
 
         try:
             payload = self.get_json_body()
             if isinstance(payload, dict) and set(payload) == {"organize"}:
                 result = await asyncio.to_thread(organize_cell, payload["organize"])
+            elif isinstance(payload, dict) and set(payload) == {"organize_notebook"}:
+                result = await asyncio.to_thread(organize_notebook, payload["organize_notebook"])
             else:
                 result = await asyncio.to_thread(analyze, payload)
         except ValueError:

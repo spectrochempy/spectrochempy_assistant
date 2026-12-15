@@ -32,6 +32,7 @@ scpy_installer = [
     "assets/save_bridge/*",
     "assets/save_bridge/labextension/*",
     "assets/save_bridge/labextension/static/*",
+    "assets/save_bridge/labextension/schemas/scpy-installer-save-bridge/*",
     "assets/skills/spectrochempy-notebooks/*",
     "assets/skills/spectrochempy-notebooks/scripts/*",
 ]

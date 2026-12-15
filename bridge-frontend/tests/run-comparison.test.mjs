@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pairedCells,runLabel} from '../run-comparison.js';
+import {pairedCells,runLabel,suggestedRun} from '../run-comparison.js';
 
 const fit={source:'pca = scp.PCA(n_components=0.999)'};
 const score={source:'pca.plot_score()'};
@@ -30,4 +30,19 @@ test('archive printed results and distinguish stderr from stdout',async()=>{
   const outputs={length:2,get:i=>({type:'stream',toJSON:()=>streams[i]})};
   const [saved]=captureCells([0],[{id:'a',source:'print(42)'}],{get:()=>({executionCount:1,outputs})});
   assert.deepEqual(saved.outputs,[{text:'42\n'},{text:'[stderr] warning'}]);
+});
+
+test('suggest only a complete match for the linked code cells',()=>{
+  const models=['fit','plot'].map((id,i)=>({id,type:'code',executionCount:i+1,sharedModel:{getSource:()=>id}}));
+  const live={length:2,get:i=>models[i]};
+  const cells=models.map(m=>({id:m.id,source:m.id,count:m.executionCount}));
+  const runs=[{cells},{cells:[cells[0]]}];
+  assert.equal(suggestedRun(runs,live,['fit','plot','markdown']),0);
+  assert.equal(suggestedRun(runs,live,['fit']),1);
+  assert.equal(suggestedRun(runs,live,[]),-1);
+  models[0].isDirty=true;
+  assert.equal(suggestedRun(runs,live,['fit']),-1);
+  models[0].isDirty=false;
+  models[0].executionCount=4;
+  assert.equal(suggestedRun(runs,live,['fit']),-1);
 });

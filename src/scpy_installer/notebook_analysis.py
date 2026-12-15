@@ -485,3 +485,14 @@ def organize_cell(source):
     if not any(item["split"] for item in sections[1:]):
         sections[1]["split"] = True
     return {"sections": sections}
+
+
+def organize_notebook(sources):
+    """Plan each submitted Python cell separately, keeping their original order."""
+    if (not isinstance(sources, list) or len(sources) > 1000
+            or any(not isinstance(s, str) for s in sources) or sum(map(len, sources)) > 500000):
+        raise ValueError("Invalid notebook")
+    return {"plans": [
+        organize_cell(source) if len(source) <= 64000 else {"reason": "Cell too large to organize."}
+        for source in sources
+    ]}
