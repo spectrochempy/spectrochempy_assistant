@@ -28,6 +28,10 @@ def ollama_endpoint(value, model, authenticated):
                 or url.port == 0):
             raise ValueError
         host = url.hostname
+        port = f":{url.port}" if url.port is not None else ""
+        parsed_authority = f"[{host}]" if host and ":" in host else host
+        if not parsed_authority or url.netloc.lower() != parsed_authority + port:
+            raise ValueError
         if host == "localhost":
             loopback = True
         else:
@@ -36,15 +40,12 @@ def ollama_endpoint(value, model, authenticated):
             if not loopback and not any(address in network for network in PRIVATE_LAN):
                 raise ValueError
             host = f"[{address}]" if address.version == 6 else str(address)
-        if url.netloc.lower() != host + (f":{url.port}" if url.port is not None else ""):
-            raise ValueError
     except ValueError:
         raise ValueError("Use an Ollama HTTP(S) URL with localhost or a private IP, optionally ending in /v1.") from None
     if authenticated and url.scheme == "http" and not loopback:
         raise ValueError("Ollama authentication on a LAN requires HTTPS or a loopback tunnel.")
     if re.search(r"(?:^|[-:/])cloud(?:[-:/]|$)", model, flags=re.IGNORECASE):
         raise ValueError("Choose a local Ollama model without a cloud tag.")
-    port = f":{url.port}" if url.port is not None else ""
     return f"{url.scheme}://{host}{port}/v1"
 
 

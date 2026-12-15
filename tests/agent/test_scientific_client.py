@@ -942,10 +942,19 @@ def gateway_options(tmp_path, **changes):
     ("https://ollama.com/v1", False), ("http://8.8.8.8:11434", False),
     ("http://127.0.0.1:0", False), ("http://user@192.168.1.28", False),
     ("http://192.168.1.28/v1?token=secret", False), ("http://192.168.1.28/v1", True),
+    ("http://[::1]:/v1", False), ("http://[::1]other:11434/v1", False),
 ])
 def test_ollama_rejects_unscoped_or_unsafe_endpoint(url, auth):
     with pytest.raises(ValueError):
         ollama_endpoint(url, "qwen3:1.7b", auth)
+
+
+@pytest.mark.parametrize(("url", "canonical"), [
+    ("http://[0:0:0:0:0:0:0:1]:11434/v1", "http://[::1]:11434/v1"),
+    ("https://[FD12:0000:0000:0000:0000:0000:0000:0002]/", "https://[fd12::2]/v1"),
+])
+def test_ollama_canonicalizes_private_ipv6_endpoints(url, canonical):
+    assert ollama_endpoint(url, "qwen3:1.7b", False) == canonical
 
 
 @pytest.mark.parametrize("model", ["qwen3:cloud", "qwen3:4b-cloud", "cloud/qwen3"])
