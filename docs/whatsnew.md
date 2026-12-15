@@ -1,5 +1,23 @@
 # What's new
 
+## 0.2.0-alpha.2
+
+**Workflow remains experimental.** Try the FTIR example on synthetic data.
+
+- Workflow recognizes more analysis and processing steps. Inspect calls in
+  a dense Python cell and preview how to organize a cell or a notebook.
+- New run records include the order and source of all cells, including
+  unexecuted code and Markdown. Only executed cells supply results. Review
+  sensitive content before running. Agents with study access can read history.
+  Restored copies omit outputs, metadata and attachments.
+- Desktop offers **Quit without saving**. Previously saved changes, including
+  autosaves, remain on disk. Windows software updates have improved backup
+  and rollback checks. Find licenses and credits under **Help → About**.
+- The optional scientific MCP Gateway supports Ollama locally or at an
+  explicitly approved private network endpoint. The scientific MCP client
+  waits up to 90 seconds for its launcher by default. Adjust the wait with
+  `--mcp-startup-timeout`.
+
 ## 0.2.0-alpha.1
 
 **Workflow remains experimental.** Use copies of your data for evaluation.
