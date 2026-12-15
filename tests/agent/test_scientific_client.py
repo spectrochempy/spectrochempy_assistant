@@ -238,9 +238,11 @@ def test_openai_responses_failed_payload_preserves_rate_limit_and_usage(partial)
     assert usage.incomplete is partial
 
 
-@pytest.mark.parametrize(("provider", "model", "make_reply", "input_field", "output_field"), [
-    ("openai", "gpt-4.1-mini", openai_reply, "input_tokens", "output_tokens"),
-    ("mistral", "mistral-small-latest", mistral_reply, "prompt_tokens", "completion_tokens"),
+@pytest.mark.parametrize(("provider", "model", "make_reply", "input_field", "output_field", "provider_options"), [
+    ("openai", "gpt-4.1-mini", openai_reply, "input_tokens", "output_tokens", {}),
+    ("mistral", "mistral-small-latest", mistral_reply, "prompt_tokens", "completion_tokens", {}),
+    ("ollama", "qwen3:1.7b", mistral_reply, "prompt_tokens", "completion_tokens",
+     {"base_url": "http://127.0.0.1:11434/v1"}),
 ])
 @pytest.mark.parametrize(("input_count", "output_count", "expected"), [
     (None, 4, (9, 4, 0)),
@@ -248,7 +250,7 @@ def test_openai_responses_failed_payload_preserves_rate_limit_and_usage(partial)
     (5, 4, (5, 4, 4)),
 ])
 def test_provider_counts_partial_usage_against_total_budget(
-    provider, model, make_reply, input_field, output_field, input_count, output_count, expected,
+    provider, model, make_reply, input_field, output_field, provider_options, input_count, output_count, expected,
 ):
     sent = []
     usage = Usage()
@@ -265,7 +267,8 @@ def test_provider_counts_partial_usage_against_total_budget(
 
     async def scenario():
         policy = StudyPolicy(ScientificMCP(), STUDY)
-        async with provider_backend(provider, model, "fake-key", transport=httpx2.MockTransport(respond)) as backend:
+        async with provider_backend(provider, model, "fake-key", transport=httpx2.MockTransport(respond),
+                                    **provider_options) as backend:
             budget = Budget(tokens=13)
             await backend.run("Review the study", policy, usage, budget)
             with pytest.raises(AgentFailure) as reported_failure:
@@ -996,7 +999,8 @@ def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monke
     model = "qwen3:1.7b"
     config = ConnectionConfig("project-saved", Path(sys.executable), ())
     options = gateway_options(
-        tmp_path, provider="ollama", model=model, ollama_url=url, ollama_auth=authenticated, request_budget=2,
+        tmp_path, provider="ollama", model=model, ollama_url=url, ollama_auth=authenticated,
+        request_budget=3, token_budget=53,
     )
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-key")
     monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-mistral-key")
@@ -1030,6 +1034,8 @@ def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monke
         response["model"] = model
         if len(requests) == 1:
             response["choices"][0]["message"]["tool_calls"][0]["type"] = "function"
+        else:
+            response["usage"]["total_tokens"] = 40
         return httpx2.Response(200, json=response)
 
     def factory(provider, name, key, *, base_url):
@@ -1050,7 +1056,9 @@ def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monke
             result = (await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})).structuredContent
             blocked = (await mcp.call_tool("delegate_analysis", {"question": "Another check."})).structuredContent
             assert result["status"] == "ok" and result["sources"] == ["step:1.1"]
-            assert result["usage"]["session"]["requests"] == 2
+            measured = result["usage"]["session"]
+            assert measured["requests"] == 2 and measured["total_tokens"] == 53
+            assert measured["unallocated_tokens"] == 27 and measured["incomplete"]
             assert blocked["status"] == "budget_exceeded" and blocked["usage"]["task"]["requests"] == 0
         assert len(requests) == 2
 

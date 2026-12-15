@@ -136,9 +136,11 @@ def native_model(provider, model, key, http, *, base_url=None):
         )
     if provider == "ollama":
         from openai import AsyncOpenAI
-        from pydantic_ai.exceptions import ModelConnectionError, ModelTimeoutError
+        from openai.types import CompletionUsage
+        from pydantic_ai.exceptions import ModelAPIError, ModelConnectionError, ModelTimeoutError
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
+        from pydantic_ai.usage import RequestUsage
 
         class OllamaClient(AsyncOpenAI):
             @property
@@ -148,6 +150,24 @@ def native_model(provider, model, key, http, *, base_url=None):
                 return {"Accept": "application/json", "Content-Type": "application/json"}
 
         class LocalOllamaModel(OpenAIChatModel):
+            def _process_response(self, response, **kwargs):
+                measured = getattr(response, "usage", None)
+                if not isinstance(measured, CompletionUsage):
+                    return super()._process_response(response, **kwargs)
+                if any(getattr(measured, field, None) is None
+                       for field in ("prompt_tokens", "completion_tokens", "total_tokens")):
+                    # The chat completion schema requires all three counts. Keep partial usage separately.
+                    response = response.model_copy(update={"usage": None})
+                try:
+                    result = super()._process_response(response, **kwargs)
+                except ModelAPIError as error:
+                    error.scpy_reported_usage = normalize_usage(
+                        measured, RequestUsage(), input_field="prompt_tokens", output_field="completion_tokens",
+                    )
+                    raise
+                normalize_usage(measured, result.usage, input_field="prompt_tokens", output_field="completion_tokens")
+                return result
+
             async def request(self, messages, model_settings, model_request_parameters):
                 try:
                     return await super().request(messages, model_settings, model_request_parameters)
