@@ -321,6 +321,7 @@ def _build(root, name, revision, uv, runner, env, downloaded):
 
 
 def update_scientific(root, selections, *, auto_update_latest=True, expected=None, uv=None, emit=print):
+    from scpy_installer import recovery_fs as fs
     from scpy_installer.recovery import (
         RECOVERY_REQUIRED,
         RecoveryRequired,
@@ -366,7 +367,8 @@ def update_scientific(root, selections, *, auto_update_latest=True, expected=Non
             if not isinstance(expected.get("components"), dict) or set(expected["components"]) != set(selections):
                 raise ValueError("Check Updates again before installing these components.")
         metadata_before = {
-            name: (root / name).read_bytes() if (root / name).exists() else None
+            name: fs.call("read workspace metadata", fs.read_bytes, root / name)
+            if fs.entry(root / name)[0] is not None else None
             for name in (MARKER, "SOURCE.json", "requirements-installed.txt")
         }
         executable = Path(uv) if uv else uv_binary()

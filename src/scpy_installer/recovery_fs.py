@@ -98,23 +98,36 @@ def open_file(path, mode, *, encoding=None):
     # Open via Win32 first to preserve the original error and sharing mode.
     ctypes, invalid_handle, create, close, _ = _windows_file_api()
     read = mode in {"r", "rb"}
-    access = 0x80000000 if read else 0x40000000  # GENERIC_READ / GENERIC_WRITE
-    share = 7 if read else 1  # SHARE_READ | SHARE_WRITE | SHARE_DELETE / SHARE_READ
-    disposition = 3 if read else 1  # OPEN_EXISTING / CREATE_NEW
+    append = mode == "a"
+    if read:
+        access, disposition = 0x80000000, 3  # GENERIC_READ, OPEN_EXISTING
+    elif append:
+        access, disposition = 0x84, 4  # FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, OPEN_ALWAYS
+    else:
+        access, disposition = 0x40000000, 1  # GENERIC_WRITE, CREATE_NEW
+    share = 7 if read or append else 1  # SHARE_READ | SHARE_WRITE | SHARE_DELETE / SHARE_READ
     handle = create(str(path), access, share, None, disposition, 0x00200080, None)
     if handle == invalid_handle:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        descriptor = msvcrt.open_osfhandle(handle, os.O_BINARY | (os.O_RDONLY if read else os.O_WRONLY))
+        flags = os.O_BINARY | (os.O_RDONLY if read else os.O_WRONLY)
+        if append:
+            flags |= os.O_APPEND
+        descriptor = msvcrt.open_osfhandle(handle, flags)
     except BaseException:
         close(handle)
         raise
     try:
-        return os.fdopen(descriptor, mode if read else "w", encoding=encoding)
+        return os.fdopen(descriptor, mode if read or append else "w", encoding=encoding)
     except BaseException:
         os.close(descriptor)
         raise
 
+
+
+def read_bytes(path):
+    with open_file(path, "rb") as handle:
+        return handle.read()
 
 def copy_file(source, destination):
     if os.name != "nt":

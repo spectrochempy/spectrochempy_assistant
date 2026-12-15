@@ -192,6 +192,7 @@ def test_guarded_stop_rejects_late_client_and_recovers_already_stopped_server(tm
     monkeypatch.setattr(restart, '_request', lambda *args, **kwargs:pytest.fail('Managed stop must not use the unguarded shutdown API'))
     monkeypatch.setattr(restart, 'launch', lambda root, **kwargs:calls.append(('launch',kwargs['port'])))
     monkeypatch.setattr(restart, 'wait_for_jupyter', lambda *args:None)
+    monkeypatch.setattr(restart, "wait_for_workspace_python", lambda root: pytest.fail("Another server is still active"))
     with pytest.raises(restart.StopFailure,match='Browser state changed'):
         restart.apply_change(tmp_path,lambda:pytest.fail('No package change after invalidated shutdown'),servers,save_mode='save',emit=lambda text:None)
     assert calls == [(8915,'stop'),(8916,'stop'),(8915,'cancel'),(8916,'cancel'),('launch',8915)]
@@ -246,7 +247,7 @@ def test_failed_reopen_does_not_replace_primary_stop_error(tmp_path, monkeypatch
     monkeypatch.setattr(restart, "save_before_restart", lambda *args, **kwargs: {})
     monkeypatch.setattr(restart, "stop_servers", fail_stop)
     monkeypatch.setattr(restart, "_bridge_request", lambda *args: None)
-    monkeypatch.setattr(restart, "wait_for_workspace_python", fail_reopen)
+    monkeypatch.setattr(restart, "launch", fail_reopen)
     with pytest.raises(restart.StopFailure) as caught:
         restart.apply_change(tmp_path, lambda: pytest.fail("Must not mutate"), [server], save_mode="save")
     assert caught.value is primary

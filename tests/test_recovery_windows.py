@@ -272,14 +272,21 @@ def test_native_uv_environment_and_python_process_detection(workspace):
     subprocess.run([core.uv_binary(), "--no-config", "venv", "--offline", "--python",
                     sys.executable, workspace / "env"], check=True)
     python = python_path(workspace)
-    child = subprocess.Popen([python, "-c", "import time; time.sleep(8)"])
-    unrelated = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    done = workspace / "leave-test"
+    script = (
+        "import sys, time; from pathlib import Path; "
+        "done = Path(sys.argv[1]); deadline = time.monotonic() + 40\n"
+        "while not done.exists() and time.monotonic() < deadline: time.sleep(0.05)"
+    )
+    child = subprocess.Popen([python, "-c", script, str(done)])
+    unrelated = subprocess.Popen([sys.executable, "-c", script, str(workspace.parent / "leave-unrelated-test")])
     try:
         try:
             assert restart._windows_workspace_python(workspace)
         finally:
             # Let the redirector and its child exit normally.
-            child.wait(timeout=15)
+            done.touch()
+            child.wait(timeout=10)
         assert not restart._windows_workspace_python(workspace)
         assert unrelated.poll() is None
         identifier = recovery.create_snapshot(workspace, "Real uv environment")
@@ -343,3 +350,30 @@ def test_legacy_launcher_migration_accepts_long_backup_path(tmp_path, monkeypatc
         assert fs.native_path(root / "start.py").read_bytes() == Path(launcher.__file__).read_bytes()
     finally:
         fs.remove_tree(tmp_path)
+
+
+@native_windows
+@pytest.mark.parametrize(("name", "operation"), [
+    (core.MARKER, "read the installation record"),
+    ("start.py", "read the installed launcher"),
+    ("logs/operation.log", "open the workspace operation log"),
+])
+def test_native_locked_launcher_marker_and_log_report_original_winerror(workspace, name, operation):
+    from scpy_installer import launcher
+
+    marker = workspace / core.MARKER
+    record = json.loads(marker.read_text(encoding="utf-8"))
+    record["profile"] = {}
+    marker.write_text(json.dumps(record), encoding="utf-8")
+    (workspace / "start.py").write_bytes(Path(launcher.__file__).read_bytes())
+    (workspace / "logs").mkdir()
+    (workspace / "logs/operation.log").touch()
+    with _exclusive_file(workspace / name), pytest.raises(fs.FilesystemError) as caught:
+        if name == "logs/operation.log":
+            with recovery.open_operation_log(workspace, "operation.log"):
+                pytest.fail("Exclusive handle should prevent opening the log")
+        else:
+            recovery.create_snapshot(workspace, "before update")
+    assert caught.value.winerror == 32
+    assert caught.value.operation == operation
+    assert not (workspace / recovery.LOCK).exists()

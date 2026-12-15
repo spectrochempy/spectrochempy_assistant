@@ -201,7 +201,10 @@ def open_operation_log(root, name):
     def append(file):
         def opener(name, flags):
             return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        handle = open(file, "a", encoding="utf-8", opener=opener)
+        if os.name == "nt":
+            handle = fs.open_file(file, "a", encoding="utf-8")
+        else:
+            handle = open(file, "a", encoding="utf-8", opener=opener)
         try:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
@@ -264,7 +267,7 @@ def _active_launcher_needs_migration(root, installation, *, restoring=False):
         if restoring:
             return False
         raise ValueError("The workspace launcher is missing. Restore the workspace before updating software.")
-    original = fs.call("read the installed launcher", Path.read_bytes, path)
+    original = fs.call("read the installed launcher", fs.read_bytes, path)
     current = _bundled_launcher_bytes()
     if original.replace(b"\r\n", b"\n") == current.replace(b"\r\n", b"\n"):
         return False
@@ -281,13 +284,13 @@ def _prepare_guarded_launcher(root, installation, emit):
         return False
     path = root / "start.py"
     exists = _component(root, "start.py") is not None
-    original = fs.call("read the prepared launcher", Path.read_bytes, path) if exists else b""
+    original = fs.call("read the prepared launcher", fs.read_bytes, path) if exists else b""
     current = _bundled_launcher_bytes()
     if original.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
         # The old bytes were verified against the manifest and remain in
         # the snapshot. Activate the current protection with the software.
         replace_metadata(path, current)
-        if fs.call("verify the prepared launcher", Path.read_bytes, path) != current:
+        if fs.call("verify the prepared launcher", fs.read_bytes, path) != current:
             raise ValueError("Prepared workspace launcher failed integrity verification.")
         emit("The guarded launcher will be kept when restoring the previous software.")
     return True

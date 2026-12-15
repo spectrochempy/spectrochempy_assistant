@@ -1,5 +1,6 @@
 """Restart only this workspace's local Jupyter servers around an extension change."""
 
+import base64
 import json
 import os
 import re
@@ -60,7 +61,7 @@ def _windows_workspace_python(root):
     # path and the launcher/kernel arguments without logging process details.
     script = r"""
 $ErrorActionPreference = 'Stop'
-$root = $env:SCPY_RECOVERY_ROOT.TrimEnd('\')
+$root = $env:SCPY_RECOVERY_ROOT.TrimEnd([char]92)
 $prefix = [regex]::Escape($root)
 $python = Get-CimInstance Win32_Process -Filter "Name LIKE 'python%.exe'"
 foreach ($process in $python) {
@@ -73,14 +74,21 @@ foreach ($process in $python) {
 }
 Write-Output 'clear'
 """
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
     try:
         result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
             env={**os.environ, "SCPY_RECOVERY_ROOT": str(root)}, capture_output=True,
-            text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW, check=True,
+            text=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW, check=True,
         )
-    except (OSError, subprocess.SubprocessError):
-        raise RuntimeError("Could not verify workspace Python shutdown. Close this workspace and check Windows process access before retrying.") from None
+    except (OSError, subprocess.SubprocessError) as exc:
+        # Keep process arguments out of diagnostics, even if the command fails.
+        code = getattr(exc, "returncode", getattr(exc, "winerror", None))
+        detail = f"{type(exc).__name__}, code {code}" if code is not None else type(exc).__name__
+        raise RuntimeError(
+            f"Could not verify workspace Python shutdown ({detail}). "
+            "Close this workspace and check Windows process access before retrying."
+        ) from None
     if result.stdout.strip() not in {"busy", "clear"}:
         raise RuntimeError("Could not verify workspace Python shutdown. Close this workspace and retry.")
     return result.stdout.strip() == "busy"
@@ -284,7 +292,8 @@ def apply_change(root, operation, servers=(), *, emit=print, no_browser=False, s
                     while Path(server["runtime"]).exists() and time.monotonic() < deadline:
                         time.sleep(.25)
                     if not Path(server["runtime"]).exists():
-                        wait_for_workspace_python(root)
+                        # The workspace can still have other servers. This
+                        # branch only reopens a server and changes no packages.
                         progress("Reopening an already stopped server after the restart was cancelled...")
                         started = time.time()
                         process = launch(root, no_browser=True, port=server["port"], **({"desktop": True} if parked.get(server["port"], {}).get("desktop") else {}))

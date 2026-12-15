@@ -406,18 +406,19 @@ def launch(root, *, no_browser=False, port=None, desktop=False):
 
 def read_installation(root):
     root = Path(root).expanduser().resolve()
-    from scpy_installer.recovery_fs import native_path
+    from scpy_installer import recovery_fs as fs
 
-    marker = native_path(root / MARKER)
     try:
-        manifest = json.loads(marker.read_text(encoding="utf-8"))
-    except FileNotFoundError:
+        manifest = json.loads(fs.call("read the installation record", fs.read_bytes, root / MARKER).decode("utf-8"))
+    except fs.FilesystemError as exc:
+        if not isinstance(exc.__cause__, FileNotFoundError):
+            raise
         raise ValueError(
             f"No SpectroChemPy installation was found in:\n{root}\n\n"
             "Choose the installed workspace folder, not the folder containing "
             "the setup executable. No files have been removed."
         ) from None
-    except (OSError, ValueError):
+    except ValueError:
         raise ValueError(
             f"Cannot read the installation record in:\n{root}\n\n"
             "No files have been removed."
