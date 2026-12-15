@@ -227,3 +227,16 @@ def test_display_magic_preserves_import_aliases_and_explicit_shadowing():
                         'x = scp.read("example")', "x.plot()"])
     assert not shadowed["operations"]
     assert not analyze(["import spectrochempy as sp", "%reset -f", "x = sp.read()"])["operations"]
+
+
+def test_notebook_plans_keep_positions_and_isolate_invalid_cells():
+    from scpy_installer.notebook_analysis import organize_notebook
+
+    plans = organize_notebook(["x=1\ny=2", "x=1\ny = (", "x=1", "x" * 64001, "a=3\nb=4"])["plans"]
+    assert plans[0]["sections"][1]["start"] == 2
+    assert plans[1]["line"] == 2
+    assert "reason" in plans[2] and "reason" in plans[3]
+    assert plans[4]["sections"][1]["start"] == 2
+    for invalid in ("x", [None], [""] * 1001, ["x" * 60000] * 9):
+        with pytest.raises(ValueError):
+            organize_notebook(invalid)

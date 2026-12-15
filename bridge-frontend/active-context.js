@@ -191,6 +191,8 @@ export function contextSnapshot(state) {
     ...(cell_links && Object.keys(cell_links).length ? {cell_links:structuredClone(cell_links)} : {}),
     ...(progress && Object.keys(progress).length ? {progress:{...progress}} : {}),...(instance ? {instance} : {}),...(target ? {target} : {}),
     steps:steps.map(({text,enabled,generated_fit})=>({text,enabled,...(generated_fit===true?{generated_fit:true}:{})}))})),
+    ...(state.manualWorkflow ? {manual_workflow:true} : {}),
+    ...(state.excludedCells?.length ? {excluded_cells:[...state.excludedCells]} : {}),
     ...(state.ignored?.length ? {ignored_suggestions:[...state.ignored]} : {}),
     selected_dataset:state.selectedDataset || null};
 }
@@ -212,6 +214,8 @@ export class StudyContextPersistence {
   async restore(study,state,entry) {
     try {
       const saved=await this.read(study);
+      state.manualWorkflow=!!saved.manual_workflow;
+      state.excludedCells=saved.excluded_cells || [];
       state.ignored=saved.ignored_suggestions || [];
       state.guides=saved.guides;
       state.selectedDataset=saved.selected_dataset;

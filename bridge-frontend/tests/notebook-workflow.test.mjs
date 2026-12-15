@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readHints} from '../read-hints.js';
 import {suggestSteps} from '../workflow-cells.js';
-import {workflowPreview,executionEvidence,stepExecution,plotUpdate,alreadyLinked,notebookWorkflows,workflowLinks} from '../notebook-workflow.js';
+import {automaticPaths,workflowPreview,executionEvidence,stepExecution,plotUpdate,alreadyLinked,notebookWorkflows,workflowLinks} from '../notebook-workflow.js';
 
 const cells=(...sources)=>sources.map((source,i)=>({id:'c'+i,type:'code',source}));
 
@@ -202,4 +202,41 @@ test('preview distinguishes repeated fits, thresholds and other estimators',()=>
     'Fit 1 · PCA · n_components=0.999','Fit 2 · PCA · 1 component',
     'Fit 3 · EFA · n_components=2, cutoff=None','Inspect fit 3 · 1 plot'
   ]});
+});
+
+test('automatic linking needs an independently recognized fit and a unique set of cells',()=>{
+  const input=cells('X = scp.read("a")','m = scp.PCA()','m.fit(X)','m.plot_score()');
+  const [path]=notebookWorkflows(input);
+  const analysis={operations:[],fits:[{index:2,method:'PCA',constructor:1}]};
+  const detect=(state={},paths=[path],a=analysis)=>automaticPaths(paths,{guides:[],...state},a);
+  assert.deepEqual(detect().map(e=>e.path),[path]);
+  assert.deepEqual(detect({manualWorkflow:true}),[]);
+  assert.deepEqual(detect({excludedCells:['c2']}),[]);
+  assert.deepEqual(detect({},[path],{}),[]);
+  assert.deepEqual(detect({},[path],{operations:[],fits:[]}),[]);
+  assert.deepEqual(detect({},[path,structuredClone(path)]),[]);
+  assert.deepEqual(detect({guides:[{id:'custom',cell_links:workflowLinks(path),steps:path.steps}]}),[]);
+  assert.deepEqual(detect({guides:[{id:'manual',cell_links:{'step-0':['c0']}}]}),[]);
+  assert.deepEqual(detect({guides:Array(8).fill({id:'manual'})}),[]);
+});
+
+test('only insert a new dataset plot if links and existing steps still match',()=>{
+  const input=cells('X = scp.read("a")','m = scp.PCA()','m.fit(X)','m.plot_score()');
+  const [path]=notebookWorkflows(input);
+  const block={id:'custom',title:'My title',steps:path.steps.map(s=>({text:s.text,enabled:true})),cell_links:workflowLinks(path)};
+  input.push({type:'code',id:'plot',source:'X.plot()'});
+  const detect=()=>automaticPaths(notebookWorkflows(input),{guides:[block]},
+    {operations:[],fits:[{index:2,method:'PCA',constructor:1}]});
+  assert.equal(detect()[0].update.block,block);
+  assert.equal(block.title,'My title');
+  block.steps[0].enabled=false;
+  assert.deepEqual(detect(),[]);
+  block.steps[0]={text:'Manually edited',enabled:true};
+  assert.deepEqual(detect(),[]);
+});
+
+test('independent NMR paths are eligible but isolated plots need review',()=>{
+  const path={title:'NMR processing',fits:0,steps:[{text:'Process',ids:['fid']}]};
+  const plot={title:'Visualization',fits:0,steps:[{text:'Plot',ids:['view']}]};
+  assert.deepEqual(automaticPaths([path,plot],{guides:[]},{fits:[],operations:[]}).map(e=>e.path),[path]);
 });

@@ -292,3 +292,14 @@ test('editing a generated fit keeps links but ends automatic label updates',asyn
   assert.equal(display(structuredClone(snapshot())),display(block));
   assert.deepEqual(snapshot().cell_links,{'step-0':['fit']});
 });
+
+test('a reset stays manual after reloading the study',async()=>{
+  const {contextSnapshot,StudyContextPersistence}=await import('../active-context.js');
+  const saved=contextSnapshot({guides:[],manualWorkflow:true,excludedCells:['a']});
+  const state={};
+  await new StudyContextPersistence(async()=>saved,()=>assert.fail()).load('one',state);
+  assert.equal(state.manualWorkflow,true);
+  assert.deepEqual(state.excludedCells,['a']);
+  state.manualWorkflow=false;
+  assert.equal(contextSnapshot(state).manual_workflow,undefined);
+});

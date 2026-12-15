@@ -4,8 +4,7 @@
 
 Under **Workflow**, choose **+ Add method…**.
 
-- **From notebook** runs **Analyze notebook**. Review detected workflows
-  such as EFA or PCA before adding them. No cells run during analysis.
+- **From notebook** runs **Analyze notebook** to review remaining suggestions. No cells run during analysis.
 - **Import, inspect, and visualize** provides cell previews for reading,
   inspecting, plotting and saving data.
 - **Custom step… (manual)** adds a reminder you can link to a cell yourself.
@@ -29,14 +28,20 @@ native copy under `results/` and refuses to replace an existing file.
 These templates work without AI and apply only to the original import steps.
 
 In the study notebook, select a code or Markdown cell, choose a workflow
-step and click **Link current cell**. You can link several cells to a step,
+step and click **Link to this step**. You can link several cells to a step,
 including a note explaining your choice. **Go to cell** returns to the cell
 even after you move it. Selecting a linked cell offers **Show step**.
 **Unlink** removes the bookmark and keeps the cell.
 
-**Detected workflow** groups related cells before execution. **Review details…**
-shows the code for each step. **Add workflow** links the cells without running
-them. For remaining calls such as a separate data import, **Suggested steps**
+A **Workflow** combines one or more methods. Each method contains steps
+linked to notebook cells. **Edit method…** changes that method alone.
+The Assistant links recognized methods automatically without running cells.
+Use **Review overlapping method** when methods share cells. Isolated plots
+remain suggestions. Inspect the cells before choosing **Add to workflow**. Open **Workflow tools**
+to analyze the notebook again, preview code, restore previous versions or pause
+automatic linking. **Reset workflow…** clears the workflow and pauses automatic
+linking for this study. Check **Automatically link recognized methods** to resume.
+Use **Analyze notebook** to reconsider removed links. For remaining calls such as a separate data import, **Suggested steps**
 can offer **Add & link** or **Link** in notebook order.
 After Shift+Enter, the suggestion stays with the original cell. Click its
 number to inspect the code. **Ignore** hides this suggestion for this version

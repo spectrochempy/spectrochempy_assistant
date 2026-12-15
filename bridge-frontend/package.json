@@ -5,7 +5,7 @@
   "main": "index.js",
   "license": "CECILL-B",
   "files": [
-    "index.js"
+    "index.js", "schema/*.json"
   ],
   "dependencies": {
     "@jupyterlab/application": "4.6.7",
@@ -25,6 +25,7 @@
   },
   "jupyterlab": {
     "extension": true,
+    "schemaDir": "schema",
     "outputDir": "../src/scpy_installer/assets/save_bridge/labextension",
     "sharedPackages": {
       "react": {

@@ -439,3 +439,39 @@ export function analyzedPaths(cells,{fits=[],operations=[]}={}) {
   }
   return paths;
 }
+
+// A cell can belong to several steps within a method. Competing methods
+// or a bookmark chosen by the researcher require explicit review.
+export function automaticPaths(paths,state,analysis) {
+  if (state.manualWorkflow || !Array.isArray(analysis?.operations) || !Array.isArray(analysis.fits)) return [];
+  const excluded=new Set(state.excludedCells);
+  const owners=new Map();
+  for (const block of state.guides) for (const id of Object.values(block.cell_links || {}).flat()) {
+    owners.set(id,owners.has(id) && owners.get(id)!==block ? null : block);
+  }
+  const uses=new Map();
+  for (const path of paths) for (const id of new Set(path.steps.flatMap(s=>s.ids)))
+    uses.set(id,(uses.get(id)||0)+1);
+  const eligible=[];
+  for (const path of paths) {
+    if (alreadyLinked(path,state.guides) || !path.steps.length || path.steps.length>32 ||
+        path.steps.some(s=>!s.text.trim() || s.text.length>2000 || !s.ids.length || s.ids.length>32 ||
+          new Set(s.ids).size!==s.ids.length)) continue;
+    const ids=path.steps.flatMap(s=>s.ids);
+    if (ids.some(id=>excluded.has(id) || uses.get(id)>1)) continue;
+    if (path.fits) {
+      const fits=path.steps.filter(s=>s.text.startsWith('Fit '));
+      if (!fits.length || fits.some(s=>!analysis.fits.some(f=>
+          s.indices.includes(f.index) && s.indices.includes(f.constructor) &&
+          s.text.split(' · ')[1]?.split(' ')[0]===f.method))) continue;
+    } else if (path.title==='Visualization' || path.steps.length===1 && path.title!=='NMR processing') continue;
+    const update=plotUpdate(path,state.guides);
+    if (ids.some(id=>owners.has(id) && owners.get(id)!==update?.block)) continue;
+    if (update && (update.insertions.some(i=>path.steps[i].ids.some(id=>owners.has(id))) ||
+        update.block.steps.some(s=>!s.enabled))) continue;
+    eligible.push({path,update});
+  }
+  // Do not arbitrarily pick the first methods when the study is nearly full.
+  const fitsLimit=eligible.filter(e=>!e.update).length+state.guides.length<=8;
+  return eligible.filter(e=>e.update || fitsLimit);
+}

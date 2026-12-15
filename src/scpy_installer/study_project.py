@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .study_decisions import project_token
 from .study_files import study_documents
+from .study_variants import code_variants
 from .trial_diagnostics import confirmed_diagnostics
 
 
@@ -325,7 +326,7 @@ def _trial(values, index, active):
     return trial
 
 
-def _publish(folder, original, record, project, index, scp, trial):
+def _publish(folder, original, record, project, index, scp, trial, run=None):
     """Only point to a complete, verified revision. Serialize competing publishers."""
     results = folder / "results"
     results.mkdir(exist_ok=True)
@@ -338,6 +339,13 @@ def _publish(folder, original, record, project, index, scp, trial):
         path = Path(temp) / filename
         project.dump(path)
         index["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        if run is not None:
+            payload = json.dumps(run, ensure_ascii=False).encode()
+            trial["run_sha256"] = hashlib.sha256(payload).hexdigest()
+            archive = results / f"run-{identity}.json"
+            draft = Path(temp) / archive.name
+            draft.write_bytes(payload)
+            draft.chmod(0o600)
         if trial is not None:
             trial.update(id=identity, path=index["path"], sha256=index["sha256"])
             index.setdefault("trials", []).append(trial)
@@ -356,12 +364,20 @@ def _publish(folder, original, record, project, index, scp, trial):
             if destination.exists() or destination.is_symlink():
                 raise ValueError("Project revision already exists.")
             path.rename(destination)
+            archived = False
             try:
+                if run is not None:
+                    if archive.exists() or archive.is_symlink():
+                        raise ValueError("Trial archive already exists.")
+                    draft.rename(archive)
+                    archived = True
                 _read_project(scp, folder, index)
                 if metadata.is_symlink() or metadata.read_bytes() != original:
                     raise ValueError("Study changed during verification. Refresh and retry.")
                 os.replace(pending, metadata)
             except Exception:
+                if archived:
+                    archive.unlink(missing_ok=True)
                 destination.unlink(missing_ok=True)
                 raise
         finally:
@@ -497,5 +513,13 @@ def project_action(namespace, request, shell=None):
             context_revision=request["context_revision"], spectrochempy=scp.__version__,
             outputs={key: index["datasets"][key]["fingerprint"] for key in keys},
         )
-    _publish(folder, original, record, project, index, scp, trial)
+    run = None
+    if trial is not None and "run" in request["trial"]:
+        choice = request["trial"]["run"]
+        history = code_variants(workspace, {**request, "action": "runs", "cell": "~"})
+        if (not isinstance(choice, dict) or choice.get("revision") != history["revision"]
+                or type(choice.get("index")) is not int or not 0 <= choice["index"] < len(history["versions"])):
+            raise ValueError("Run history changed. Review the selected run again.")
+        run = history["versions"][choice["index"]]
+    _publish(folder, original, record, project, index, scp, trial, run)
     return {"project": index, "project_token": project_token(index), "key": keys[0], "keys": keys}

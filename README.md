@@ -34,8 +34,8 @@ before running it.
 What happens if you stop a fit too early? Try **Augmented MCR-ALS with fixed
 reference concentrations**. The notebook generates its own synthetic spectra.
 
-1. Choose **Review details…**. Check the suggested inputs and fit, then select
-   **Add workflow**. Reviewing the steps leaves the notebook unexecuted.
+1. Open **Workflow** and check the automatically linked inputs and fit.
+   Selecting a step shows its cells without running them.
 2. Choose **Clean run…**. This restarts the kernel, clears its variables and
    runs the notebook from the beginning after you confirm.
 3. Change `max_iter=200` to `max_iter=10` and repeat **Clean run…**.
@@ -43,8 +43,10 @@ reference concentrations**. The notebook generates its own synthetic spectra.
    and reconstruction error alongside the plots. Did either fit converge?
 
 Confirmed workflow runs save code, text, figures and available model summaries
-locally. A single Shift+Enter does not archive a general workflow run.
-Use **Record trial…** to keep selected datasets and observations in **Project**.
+locally. Successful JupyterLab and MCP cell executions in the active study
+also save code, text and figures by default. To exclude these, clear
+**Include JupyterLab and MCP runs** below **Compare notebook runs…**.
+Use **Save to Project…** to keep selected datasets and observations in **Project**.
 See the [walkthrough](docs/usage.md) for links, variants and scientific decisions.
 
 **New Desktop workspaces default to RC.** This selects the latest published
@@ -123,7 +125,7 @@ In the independent extension, explicitly share the study notebook before
 asking an agent to work on its live contents. Review the data you share and
 your provider's usage conditions.
 
-Confirmed runs can include sensitive code and outputs. Review what you
+Run history can include sensitive code and outputs. Review what you
 archive and share with connected agents.
 
 The optional [scientific agent and MCP Gateway](docs/agent.md) can delegate

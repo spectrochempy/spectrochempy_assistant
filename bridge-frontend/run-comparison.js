@@ -97,3 +97,22 @@ export function comparisonView(element,versions,workflow=false) {
   draw();
   return root;
 }
+
+// A suggested attachment is a display match. It cannot prove where a live
+// dataset came from, especially after restarting a kernel.
+export function suggestedRun(versions,models,links) {
+  const live=new Map();
+  for (let i=0;i<models.length;i++) {
+    const cell=models.get(i);
+    if (cell.type==='code') live.set(cell.id,cell);
+  }
+  const required=links.filter(id=>live.has(id));
+  if (!required.length) return -1;
+  return versions.findLastIndex(({cells})=>
+    required.every(id=>cells.some(c=>c.id===id)) &&
+    cells.every(c=>{
+      const model=live.get(c.id);
+      return model && model.executionCount===c.count && !model.isDirty &&
+        model.sharedModel.getSource()===c.source;
+    }));
+}

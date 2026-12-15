@@ -486,3 +486,59 @@ def test_identical_clean_runs_remain_separately_comparable(service):
     result = read_run_history(service.workspace, target, dict(action="list_notebook_runs"))
     assert result["total"] == 2
     assert len({run["run_id"] for run in result["runs"]}) == 2
+
+
+def test_layout_history_round_trip_and_path_checks(service, tmp_path):
+    from scpy_installer.study_variants import code_variants
+
+    item = service.create({"title": "Layout"})
+    notebook = service.workspace / item["notebook"]
+    original = notebook.read_bytes()
+    content = json.loads(original)
+    content["cells"][0]["source"] = "Live edits"
+    links = [{"links": {"step-1": ["first"]}}]
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"])
+
+    def call(action, **kwargs):
+        return code_variants(service.workspace, dict(target, action=action, **kwargs))
+
+    assert call("layouts")["versions"] == []
+    for reason in ("organize", "restore"):
+        path = notebook.parent / call("save_layout", reason=reason, content=content, links=links)["path"]
+        assert path.name in call("layouts")["versions"]
+        assert call("load_layout", name=path.name) == {"content": content, "links": links}
+    assert notebook.read_bytes() == original
+    with pytest.raises(ValueError):
+        call("load_layout", name="../study.json")
+    path.rename(tmp_path / "outside")
+    path.symlink_to(tmp_path / "outside")
+    assert path.name not in call("layouts")["versions"]
+    with pytest.raises(ValueError):
+        call("load_layout", name=path.name)
+
+
+@pytest.mark.parametrize("scope", ["~", "fit"])
+def test_run_history_rotates_by_size_without_losing_previous_runs(service, monkeypatch, scope):
+    from scpy_installer import study_variants
+
+    item = service.create({"title": "Short history"})
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell=scope)
+    monkeypatch.setattr(study_variants, "RUN_LIMIT", 1500)
+
+    def store(action, **fields):
+        return study_variants.code_variants(service.workspace, dict(target, action=action, **fields))
+
+    revision = store("runs")["revision"]
+    for count in range(1, 4):
+        cells = [dict(id="fit", source="print(x)", count=count, outputs=[{"text": "é" * 200}])]
+        revision = store("snapshot", cells=cells, revision=revision)["revision"]
+    history = store("runs")
+    assert [v["cells"][0]["count"] for v in history["versions"]] == [2, 3]
+    cells[0]["outputs"] = [{"text": "x" * 1000}]
+    revision = store("snapshot", cells=cells, revision=revision)["revision"]
+    history = store("runs")
+    assert len(history["versions"]) == 1
+    cells[0]["outputs"] = [{"text": "x" * 1600}]
+    with pytest.raises(ValueError, match="exceeds"):
+        store("snapshot", cells=cells, revision=revision)
+    assert store("runs") == history

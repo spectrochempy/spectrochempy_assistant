@@ -33,12 +33,13 @@ Each study lives below `workspace/studies/<name>/`:
 | `assistant-context.local.json` | Automatically saved active guides, edited steps and selected source |
 | `variants-<cell-id>.local.json` | Previous and proposed source for explicit code edits |
 | `history/before-run-*.ipynb` | Separate copies of the live notebook before confirmed workflow runs, including unsaved edits and outputs |
-| `workflow-runs.local.json` | Confirmed Workflow runs, up to 256 executed code cells per run and 16 MB total. Earlier runs are retained if a new save fails. |
-| `runs-<cell-id>.local.json` | Assisted PCA snapshots with source, execution counts, plain text and PNGs, up to 16 MB per fit cell |
+| `workflow-runs.local.json` | Up to 30 recent runs, 256 code cells per run and 16 MB total. The oldest runs expire first. |
+| `runs-<cell-id>.local.json` | Assisted PCA snapshots with source, execution counts, plain text and PNGs, up to 30 runs and 16 MB per fit cell |
 | `environment.txt` | Recorded package versions, not a complete environment lock |
 | `AGENTS.md` | Study instructions for coding agents |
 | `data/` | Local data or a link to the external directory |
 | `results/` | Derived outputs |
+| `results/run-<revision>.json` | Independent copy of the run selected for a trial. Keep it alongside the native project and study index. |
 | `guides/` | Editable guide adaptations created on request |
 
 Selecting a study in the panel opens or activates its notebook. Other tabs and
@@ -83,7 +84,7 @@ version may display those UTC dates without a timezone marker.
 
 ## Record a trial
 
-When saving, **Record a trial** links a snapshot to the selected workflow
+When saving, **Include trial details** links a snapshot to the selected workflow
 method and step, if any. Select only project inputs actually used. The declared
 inputs, parameters and observations are stored in `study.json`, along with the
 dataset fingerprints, original project path and revision, time of saving and

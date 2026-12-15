@@ -38,33 +38,45 @@ export function organizedCells(original,parts) {
   });
 }
 
-export function applyOrganization(notebook,index,cells,guides) {
-  const model=notebook.model;
+export function applyOrganizations(notebook,changes,guides) {
+  const {model}=notebook;
   const shared=model.sharedModel;
-  const ids=cells.filter(c=>c.cell_type==='code').map(c=>c.id);
-  if (model.cells.get(index)?.id!==ids[0]) throw Error('The cell moved. Review it again.');
+  const replacements=new Map();
+  const ordered=[...changes].sort((a,b)=>b.index-a.index);
+  if (!ordered.length) throw Error('Choose a cell to split.');
+  for (const {index,cells} of ordered) {
+    const ids=cells.filter(c=>c.cell_type==='code').map(c=>c.id);
+    if (!ids[0] || replacements.has(ids[0]) || model.cells.get(index)?.id!==ids[0])
+      throw Error('The cell moved. Review it again.');
+    replacements.set(ids[0],ids);
+  }
   const updates=[];
   for (const block of guides) for (const [key,links] of Object.entries(block.cell_links || {})) {
-    if (!links.includes(ids[0])) continue;
-    const updated=links.flatMap(id=>id===ids[0]?ids:[id]);
-    if (updated.length>32) throw Error('Too many linked cells. Choose fewer splits or create a copy.');
+    if (!links.some(id=>replacements.has(id))) continue;
+    const updated=links.flatMap(id=>replacements.get(id) || [id]);
+    if (updated.length>32) throw Error('Too many linked cells. Choose fewer splits or export the notebook.');
     updates.push({block,key,updated});
   }
   shared.transact(()=>{
-    shared.deleteCellRange(index,index+1);
-    shared.insertCells(index,cells);
+    for (const {index,cells} of ordered) {
+      shared.deleteCellRange(index,index+1);
+      shared.insertCells(index,cells);
+    }
   });
   for (const {block,key,updated} of updates) block.cell_links[key]=updated;
+  const {index,cells}=ordered.at(-1);
   notebook.activeCellIndex=index+cells.findIndex(c=>c.cell_type==='code');
   return updates.length;
 }
 
-export function organizationPreview(element,source,sections) {
+const notice='No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply saves all current cells, including unsaved edits and outputs, in history/ and extends step links. Export leaves the study unchanged.';
+
+export function organizationPreview(element,source,sections,bulk=null) {
   const node=element('div','scpy-notebook-preview scpy-organize');
   const label=element('label','scpy-preview-heading');
   const includeText=element('input','');
   includeText.type='checkbox';
-  includeText.checked=true;
+  includeText.checked=bulk?.text.checked ?? true;
   label.append(includeText,' Add Markdown text');
   const count=element('strong','');
   const list=element('div','scpy-preview-list');
@@ -73,6 +85,7 @@ export function organizationPreview(element,source,sections) {
   function refresh() {
     const groups=sections.filter(s=>s.split);
     count.textContent=groups.length+' code cells · '+(includeText.checked?groups.filter(s=>s.title.trim()).length:0)+' Markdown cells';
+    bulk?.changed();
     rows.forEach(({part,input},i)=>{
       part.classList.toggle('scpy-preview-proposal',sections[i].split);
       input.hidden=!includeText.checked || !sections[i].split;
@@ -99,8 +112,104 @@ export function organizationPreview(element,source,sections) {
     list.append(part);
     rows.push({part,input});
   });
+  if (bulk) {
+    refresh();
+    return {node:list,setText:value=>{includeText.checked=value;refresh();}};
+  }
   node.append(element('p','','Check a line to start a new cell. Uncheck it to join the previous cell. Edit the text below each split.'),
-    label,count,list,element('p','','No code runs. Split cells lose previous outputs and execution counts. Rerun to check results. Apply extends existing step links to all parts. A copy is a separate notebook in the study folder.'));
+    label,count,list,element('p','',notice));
   refresh();
   return {node,parts:()=>organizeParts(source,sections,includeText.checked)};
+}
+
+export function notebookPreview(element,entries) {
+  const node=element('div','scpy-notebook-preview scpy-organize');
+  const label=element('label','scpy-preview-heading');
+  const text=element('input','');
+  text.type='checkbox';
+  text.checked=true;
+  label.append(text,' Add Markdown text');
+  const list=element('div','scpy-preview-list scpy-organize-all');
+  const count=element('strong','');
+  const selected=()=>entries.filter(e=>e.selected && e.sections.filter(s=>s.split).length>1);
+  let updating=true;
+  const refresh=()=>{
+    if (updating) return;
+    const choices=selected();
+    const parts=choices.flatMap(e=>e.sections.filter(s=>s.split));
+    count.textContent=choices.length+' selected → '+parts.length+' code cells · '+
+      (text.checked?parts.filter(s=>s.title.trim()).length:0)+' Markdown cells';
+  };
+  for (const entry of entries) {
+    const {source,sections,label}=entry;
+    if (!sections) {
+      list.append(element('p','scpy-assistant-muted',label+' · Unchanged · '+entry.reason));
+      continue;
+    }
+    const row=element('div','scpy-organize-row');
+    const select=element('input','');
+    select.type='checkbox';
+    select.setAttribute('aria-label','Split '+label);
+    const lines=source.trim().split('\n').length;
+    entry.selected=select.checked=lines>=8;
+    const details=element('details','');
+    const summary=element('summary','');
+    const changed=()=>{
+      const n=sections.filter(s=>s.split).length;
+      summary.textContent=label+' · '+lines+' lines → '+(n>1?n+' cells':'unchanged');
+      refresh();
+    };
+    details.append(summary,element('pre','',source.trim().split('\n')[0].slice(0,100)));
+    details.ontoggle=()=>{
+      if (!details.open || entry.editor) return;
+      entry.editor=organizationPreview(element,source,sections,{text,changed});
+      details.append(entry.editor.node);
+    };
+    select.onchange=()=>{entry.selected=select.checked;refresh();};
+    row.append(select,details);
+    list.append(row);
+    changed();
+  }
+  updating=false;
+  text.onchange=()=>{
+    updating=true;
+    for (const e of entries) e.editor?.setText(text.checked);
+    updating=false;
+    refresh();
+  };
+  refresh();
+  node.append(element('p','','Select cells to split. Expand a row to edit breaks and text. Cells with 8 or more lines are preselected. Existing Markdown stays in place.'),
+    label,count,list,element('p','',notice));
+  return {node,changes:()=>selected().map(e=>({index:e.index,
+    cells:organizedCells(e.original,organizeParts(e.source,e.sections,text.checked))}))};
+}
+
+export function layoutLinks(guides) {
+  return guides.map(g=>({id:g.id,instance:g.instance || null,steps:g.steps.map(s=>s.text),
+    links:structuredClone(g.cell_links || {})}));
+}
+
+export function prepareLayout(version,guides) {
+  const {content,links}=version;
+  const cells=content?.cells;
+  if (content?.nbformat!==4 || !Array.isArray(cells) || !cells.length ||
+      new Set(cells.map(c=>c.id)).size!==cells.length ||
+      cells.some(c=>typeof c.id!=='string' || !/^[\w-]{1,64}$/.test(c.id) ||
+        !['code','markdown','raw'].includes(c.cell_type) || typeof c.source!=='string' ||
+        !c.metadata || typeof c.metadata!=='object' || Array.isArray(c.metadata) ||
+        (c.cell_type==='code' && !Array.isArray(c.outputs))))
+    throw Error('Invalid saved cells. Notebook unchanged.');
+  const current=layoutLinks(guides);
+  if (!Array.isArray(links) || links.length!==current.length || current.some((g,i)=>
+    g.id!==links[i]?.id || g.instance!==links[i].instance ||
+    JSON.stringify(g.steps)!==JSON.stringify(links[i].steps)))
+    throw Error('Workflow steps changed. Restore requires the same methods and steps.');
+  for (const g of links) {
+    if (!g.links || typeof g.links!=='object' || Array.isArray(g.links) ||
+        Object.entries(g.links).some(([key,ids])=>!/^[-\w]+$/.test(key) ||
+          !Array.isArray(ids) || ids.length>32 || ids.some(id=>typeof id!=='string')))
+      throw Error('Invalid saved workflow links.');
+  }
+  for (const cell of cells) delete cell.metadata.trusted;
+  return {cells,links};
 }

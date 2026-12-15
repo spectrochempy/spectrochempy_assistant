@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="72786a4558440b2388c160d67619c534da0f9e6ba5ec85913b91f3a299b1cc62">
+<meta name="scpy-help-source-sha256" content="24027b0c64a881d5d15f94e952cb501c0d3e7cb0ff863697f50d301725f81b28">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -57,10 +57,9 @@ downloading a notebook, supplying measurements or connecting an AI account.</p>
 <li>In Desktop Home choose <strong>Preview demo</strong> or <strong>Help &amp; resources → Example
 study</strong>, then <strong>Copy to my workspace</strong>. In standalone JupyterLab choose
 <strong>Create FTIR example…</strong> in Assistant Home. Create the study.</li>
-<li>In <strong>Workflow</strong>, check the four steps under <strong>PCA analysis</strong>. Choose
-<strong>Add workflow</strong>. You can inspect the code first with <strong>Review details…</strong>.
-Review the code and select <strong>Run notebook… → Archive and run</strong> above
-the tabs. If you dismissed the offer, <strong>Clean run…</strong> restarts the
+<li>In <strong>Workflow</strong>, expand <strong>PCA analysis</strong> to review the four linked steps.
+Review the code and select <strong>Run notebook… → Archive and run</strong> below
+the methods. If you dismissed the offer, <strong>Clean run…</strong> restarts the
 kernel and runs all cells after confirmation.</li>
 <li>In the notebook change <code>n_components=2</code> to <code>n_components=3</code>.
 Choose <strong>Run remaining cells…</strong> and confirm the fit and two plots.</li>
@@ -96,14 +95,14 @@ indexes independently. If one site is unavailable, the other can still appear.
 Select an example, check the study title and create the study. The Assistant
 downloads only the selected notebook, using its example page for NMR.
 Review code before running. Some examples require additional data or plugins.</p>
-<p><strong>Detected workflow</strong> follows references between cells before execution.
+<p>Automatic detection follows references between cells before execution.
 It can link a Bruker read, apodization, processing and plotting without a
 model fit. Several calls in one cell can share a step. For a fit, check the
-inputs, explicit numeric settings and plots under <strong>Review details…</strong>.
+inputs, explicit numeric settings and plots in the linked steps.
 A pipeline can show the stages declared in its constructor.</p>
 <p><strong>Visualization</strong> alone means only plotting was recognized in that group.
 Loops, dynamic code and variable reuse can leave missing or incorrect links.
-Check the code before adding a workflow. These suggestions do not verify
+Check the linked code before running it. These suggestions do not verify
 what ran or establish scientific provenance.</p>
 <p>For a comparison, use <strong>Run from here…</strong> or <strong>Clean run…</strong> twice, changing
 a model setting between runs. Open <strong>Compare notebook runs…</strong>. Where available,
@@ -112,7 +111,7 @@ diagnostics and output shapes. The model must still be named in the Python
 kernel and the kernel needs the Assistant bridge. A later fit in the same cell
 can replace it. A missing summary leaves the code and displays available.
 Check inputs and units before interpreting differences. Only confirmed runs
-collect these summaries. A single Shift+Enter does not archive a general run.</p>
+collect these summaries.</p>
 <h2>First comparison with the PCA gallery example</h2>
 <p>How much variance do you gain by keeping five components? Try two fits on
 the same spectra. You can compare the plots without saving a project trial.</p>
@@ -121,8 +120,8 @@ the same spectra. You can compare the plots without saving a project trial.</p>
 <strong>Explore an IR series with PCA</strong> and select <strong>Import notebook</strong>.
 Create the study. Check <strong>Current study</strong> and open its notebook.
 The example needs the sample file <code>irdata/nh4y-activation.spg</code>.</li>
-<li>In <strong>Workflow</strong>, choose <strong>Review details…</strong>. Check the cells linked to
-the read, mask, fit and plots. Choose <strong>Add workflow</strong>.</li>
+<li>In <strong>Workflow</strong>, check the cells linked to
+the read, mask, fit and plots.</li>
 <li>Above <strong>Workflow</strong> and <strong>Project</strong>, choose <strong>Run notebook…</strong> under
 <strong>Restore notebook session</strong>. Review the code and select <strong>Archive and run</strong>.
 If you dismissed the offer, <strong>Clean run…</strong> restarts the kernel, clearing
@@ -130,8 +129,8 @@ its variables, and runs the notebook from the beginning after confirmation.</li>
 <li>In <code>scp.PCA(n_components=0.999)</code>, the threshold requests 99.9% of the
 variance. Count the components in the scree plot. Now replace <code>0.999</code>
 with <code>5</code> to request exactly five components.</li>
-<li>Before pressing Shift+Enter, choose <strong>Run remaining cells…</strong> above the
-tabs. Check that the preview includes the fit and both plots, then
+<li>Before pressing Shift+Enter, choose <strong>Run remaining cells…</strong> below the
+methods. Check that the preview includes the fit and both plots, then
 confirm. This keeps the changed code and its plots together in one run.</li>
 <li>Expand <strong>Fit 1</strong> in <strong>Workflow</strong> and choose <strong>Compare PCA runs…</strong>.
 Select the two settings. Compare the variance explained by the extra
@@ -144,15 +143,15 @@ the first two axes.</li>
 notebook shows an execution count. PCA history starts with a complete
 linked run. Save any kernel variables you need, then choose <strong>Clean run…</strong>
 to restart and run all cells before changing the component count.</li>
-<li><strong>I forgot to record a trial.</strong> Check <strong>Compare notebook runs…</strong> above
-the tabs for the cells run through the panel, even without a workflow.
+<li><strong>I forgot to record a trial.</strong> Check <strong>Compare notebook runs…</strong> below
+the methods for the cells you ran, even without a workflow.
 For linked PCA plots, also look under the fit for <strong>PCA history</strong>.
 It becomes <strong>Compare PCA runs…</strong> after two complete displays.</li>
 <li><strong>I used Shift+Enter.</strong> Run each linked PCA plot through the last one
-to complete the display. Individual keystrokes leave the general
-notebook history unchanged.</li>
+to complete the display. Each successful cell also gets its own
+notebook history entry by default.</li>
 <li><strong>I want to reuse the scores or explain my choice.</strong> After the plots,
-run <code>scores = pca.scores</code>. On the fit step, choose <strong>Record trial…</strong>,
+run <code>scores = pca.scores</code>. On the fit step, choose <strong>Save to Project…</strong>,
 select <code>scores</code>, add your observation and choose <strong>Save copies</strong>.
 Repeat for each fit before replacing the model. Recalculate any scores
 you only kept as images. In <strong>Project → Trial history…</strong>, select a trial
@@ -175,8 +174,7 @@ their current preferences.</p>
 <h2>Use guides</h2>
 <p>Under <strong>Workflow</strong>, choose <strong>+ Add method…</strong>.</p>
 <ul>
-<li><strong>From notebook</strong> runs <strong>Analyze notebook</strong>. Review detected workflows
-such as EFA or PCA before adding them. No cells run during analysis.</li>
+<li><strong>From notebook</strong> runs <strong>Analyze notebook</strong> to review remaining suggestions. No cells run during analysis.</li>
 <li><strong>Import, inspect, and visualize</strong> provides cell previews for reading,
 inspecting, plotting and saving data.</li>
 <li><strong>Custom step… (manual)</strong> adds a reminder you can link to a cell yourself.</li>
@@ -191,7 +189,7 @@ marks such as <strong>Done</strong> and <strong>Skipped</strong>. Choose <strong
 <strong>Next step</strong> moves within the method. <strong>Deselect step</strong> clears the current
 selection. Both keep your marks. Editing a step’s text resets its mark.
 These marks are reminders for the researcher, independent of scientific validation.</p>
-<p><strong>Preview notebook</strong> shows the current cells and the proposed additions
+<p>Under <strong>Workflow tools</strong>, <strong>Preview notebook</strong> shows the current cells and the proposed additions
 in notebook order. <strong>Generate missing steps</strong> focuses on gaps. Both let you
 edit and select proposals before <strong>Insert selected cells</strong>. Use the arrows
 to reorder proposals in the same gap. Add Markdown explanations if useful.
@@ -213,22 +211,36 @@ native copy under <code>results/</code> and refuses to replace an existing file.
 <strong>Preview alternative…</strong> adds another cell and keeps the previous one.
 These templates work without AI and apply only to the original import steps.</p>
 <p>In the study notebook, select a code or Markdown cell, choose a workflow
-step and click <strong>Link current</strong>. You can link several cells to a step,
+step and click <strong>Link to this step</strong>. You can link several cells to a step,
 including a note explaining your choice. <strong>Go to Code cell</strong> returns to the cell
 even after you move it. Clicking a cell linked to one step selects that step for
 new trials and keeps the cursor in the notebook. If several steps share
 the cell, choose <strong>Show step</strong>. Running a cell and advancing automatically
 leaves the selected step unchanged. Clicking a cell without a link closes
 the step details and clears the current step for future trials.</p>
-<p>For multiline Python, select the cell and choose <strong>Organize cell…</strong> above
-the workflow methods. Check a statement to start a new cell or uncheck it
+<p>For a longer study, choose <strong>Workflow → Organize notebook…</strong>. The preview
+preselects eligible Python cells with at least eight lines. Check or uncheck
+cells individually. Expand any row to adjust splits and Markdown paragraphs.
+The count covers selected cells only. Existing Markdown, unselected cells
+and protected cells stay intact. If a cell has a syntax error, use
+<strong>Organize cell…</strong> to locate the line. Review the preview again if the
+notebook changes while the dialog is open.</p>
+<p>For multiline Python, select the cell and choose <strong>Organize cell…</strong> below
+the run controls. Check a statement to start a new cell or uncheck it
 to merge it with the preceding code. The suggested text appears as ordinary
 Markdown paragraphs. Edit it, leave individual fields blank or uncheck
 <strong>Add Markdown text</strong>. <strong>Cancel</strong> discards
-the preview. <strong>Create a copy</strong> opens a separate notebook in the study folder
-and leaves the study workflow unchanged. <strong>Apply to notebook</strong> replaces
-the selected cell. Each linked step then points to all the resulting code
-cells. Review those links after splitting or undoing in JupyterLab.</p>
+the preview. <strong>Export notebook…</strong> saves the organized notebook in a folder
+you choose in JupyterLab. Data files stay in place. Check relative paths
+when exporting elsewhere. <strong>Apply to notebook</strong> first saves all cells,
+including unsaved edits and outputs, and step links in the study&#39;s
+<code>history/</code> folder. Each linked step then points to all the resulting code
+cells. Review those links after undoing in JupyterLab.</p>
+<p>In <strong>Workflow → Workflow tools → Notebook history…</strong>, choose a version and select
+<strong>Restore previous version</strong>. This saves the current cells and links first,
+then replaces them. The workflow methods and steps must still match.
+Notebook settings and kernel state stay unchanged. Use <strong>Clean run</strong> to
+recreate the restored session.</p>
 <p>The preview uses Python syntax and does not run code. It keeps compound
 statements together. A split can change visible outputs and cell metadata
 such as tags stays on the first part. Splitting clears that cell&#39;s saved
@@ -241,7 +253,7 @@ lines. <strong>Definition</strong> takes you to a local function when its defini
 can be identified. No code runs. The list shows call sites, even for
 repeated calls in a comprehension. Loops, dynamic code and reassignments
 can leave gaps. A plus sign after the count indicates a partial list.</p>
-<p><strong>Detected workflow</strong> can recognize a fit on a variable assigned in the
+<p>Automatic detection can recognize a fit on a variable assigned in the
 notebook, including a model from a plugin such as <code>scp.iris.IRIS(...)</code>.
 For example, after <code>b.fit(X)</code> and <code>clean = b.transform()</code>, a subsequent
 <code>model.fit(clean)</code> can appear in the same workflow. <strong>Input X · last assignment</strong>
@@ -250,13 +262,21 @@ not trace it to a reader. Check that cell and any earlier preparation.
 The labels show selected literal settings from the constructor. Expressions,
 later changes and defaults may affect the actual parameters.</p>
 <p>Expand a step to
-inspect its source cells, including masks and plot calls. <strong>Add workflow</strong>
-keeps an editable custom method with links to those cells. No project trials
+inspect its source cells, including masks and plot calls. No project trials
 are created. The proposal follows notebook order and can miss indirect calls,
 branches and changes made in the kernel. Review the links after editing code.</p>
-<p><strong>Detected workflow</strong> groups related cells before execution. <strong>Review details…</strong>
-shows the code for each step. <strong>Add workflow</strong> links the cells without running
-them. For remaining calls such as a separate data import, <strong>Suggested steps</strong>
+<p>A <strong>Workflow</strong> combines one or more methods. Methods start collapsed.
+Expand a method to see its steps or click a cell linked to a single step
+to open it. Run controls follow the methods. On a long workflow they stay
+at the bottom of the panel when there is enough room. Cell and notebook
+editing tools follow the run controls. <strong>Edit method…</strong> changes that method alone.
+The Assistant links recognized methods automatically without running cells.
+Use <strong>Review overlapping method</strong> when methods share cells. Isolated plots
+remain suggestions. Inspect the cells before choosing <strong>Add to workflow</strong>. Open <strong>Workflow tools</strong>
+to analyze the notebook again, preview code, restore previous versions or pause
+automatic linking. <strong>Reset workflow…</strong> clears the workflow and pauses automatic
+linking for this study. Check <strong>Automatically link recognized methods</strong> to resume.
+Use <strong>Analyze notebook</strong> to reconsider removed links. For remaining calls such as a separate data import, <strong>Suggested steps</strong>
 can offer <strong>Add &amp; link</strong> or <strong>Link</strong> in notebook order.
 After Shift+Enter, the suggestion stays with the original cell. Click its
 number to inspect the code. <strong>Ignore</strong> hides this suggestion for this version
@@ -274,8 +294,7 @@ Enter a <strong>Method name</strong> to rename a custom method. Workflow
 numbers count code cells in notebook order, skipping Markdown and raw cells.
 Rerunning a cell changes its execution count independently.</p>
 <p>If the order of linked code cells
-differs, <strong>Order differs</strong> appears above the run buttons above the
-Workflow tab. Choose <strong>Apply workflow order…</strong> and review the changes before
+differs, <strong>Order differs</strong> appears above the run buttons in <strong>Workflow</strong>. Choose <strong>Apply workflow order…</strong> and review the changes before
 <strong>Move cells</strong>. For a simple read and mask in the same cell, placing a
 plot between them offers <strong>Split cell and reorder…</strong>. Confirm with <strong>Split and reorder</strong>. Review the three parts
 and rerun from the read cell to see the unmasked spectra. Other shared
@@ -288,6 +307,24 @@ a study copy shared by occurrences of that method. <strong>Change…</strong> un
 A guide being available, or its sources having been checked, is not scientific
 validation. Review the method and results for your experiment.</p>
 <h2>Try a code variant</h2>
+<p>In a study notebook, select a nonempty Python code cell. The branch icon
+<strong>Code variants</strong> comes first in the cell toolbar. The adjacent split icon
+<strong>Organize cell…</strong> opens the same preview as the panel. JupyterLab
+can hide the toolbar if the line is too wide. For a linked cell you can also
+open the corresponding step in <strong>Workflow</strong>.</p>
+<ul>
+<li><strong>Try a variant…</strong> starts with a copy of the current code.</li>
+<li>After an edit, the icon turns orange. <strong>Run as new variant…</strong> previews
+the edited cell and the rest of the notebook. If the kernel needs the
+initial import, review the proposed run from the beginning. Confirm to
+archive the code pair when available and run the previewed cells.</li>
+<li><strong>Compare changes…</strong> highlights the changed span. <strong>Restore previous code…</strong>
+lets you review an earlier version before replacing the current source.
+<strong>Variant history…</strong> lists different archived code versions for this cell.</li>
+</ul>
+<p>The earlier code observed in this session may be the code at opening.
+It is not proof of what produced a saved output. Editing alone creates no
+archive. Restoring code leaves the outputs and kernel state unchanged.</p>
 <p>Choose a linked step and, if necessary, the code cell. <strong>Try a variant…</strong>
 shows its current source. Edit the proposal or choose a saved version.
 <strong>Archive &amp; apply</strong> stores both texts in <code>variants-&lt;cell-id&gt;.local.json</code>
@@ -295,14 +332,13 @@ in the study folder and replaces the source in the open editor. Review
 both versions for secrets before applying or sharing the folder.
 The editor keeps existing outputs from the previous run. Save important
 datasets before running the new code. Restoring code does not restore the kernel.</p>
-<p>Use <strong>Record trial…</strong> to select live datasets and enter the actual parameters
+<p>Use <strong>Save to Project…</strong> to select live datasets and enter the actual parameters
 and observations. The step label describes your plan. Recording a trial does
 not prove a particular proposal was run. Open <strong>Compare trials…</strong> from a step
 with a saved trial and choose another trial to compare. Scientific decisions
 remain in Project.</p>
 <h2>Run through the end of the notebook</h2>
-<p>When the current Python session has no recorded inputs, <strong>Restore notebook
-session</strong> appears above the Workflow and Project tabs. <strong>Run notebook…</strong> previews
+<p>When the current Python session has no recorded inputs, <strong>Start here</strong> or <strong>Restore notebook session</strong> appears below the methods in <strong>Workflow</strong>. <strong>Run notebook…</strong> previews
 all code before you confirm. <strong>Later</strong> hides the offer for this kernel
 session. Saved plots can still be visible even when the kernel is new.
 Opening a study does not execute notebook code.</p>
@@ -331,16 +367,34 @@ confirmation the Assistant saves a new notebook copy in the study’s
 unsaved edits and outputs, which may contain sensitive data. It cannot
 restore kernel memory or undo file writes. An error stops the run.</p>
 <h2>Compare notebook runs</h2>
-<p>Choose <strong>Compare notebook runs…</strong> above the Workflow and Project tabs. Each successful
+<p>Choose <strong>Compare notebook runs…</strong> below the methods in <strong>Workflow</strong>. Each successful
 run confirmed in Workflow saves the executed range, including code, counts,
 plain text and PNGs. No guide or recognized analysis method is required.
 Rows match by notebook cell ID. If you reran only the last few cells, the
 earlier inputs may be missing from that run. Compare two full runs to
-include all steps. Manual execution of individual cells does not create
-a general notebook run.</p>
+include all steps.</p>
+<p>With the study notebook active, <strong>Include JupyterLab and MCP runs</strong> also
+records successful executions from shortcuts, menus, toolbars and live
+MCP cell requests by default. Shift+Enter records one cell. Run All groups
+the cells in one entry. Opening or editing a cell alone saves no run.
+Clear this checkbox before running sensitive code. The preference applies
+to all studies in this browser. Confirmed Workflow runs and the separate
+linked PCA history still work.</p>
+<p>The general history and each linked PCA history keep up to 30 runs or
+16 MB per file, whichever comes first. New successful saves remove the
+oldest entries first. A single run above 16 MB leaves earlier entries
+intact. Notebook backups in <code>history/</code> are separate.</p>
+<p>To keep a run, choose <strong>Save to Project…</strong> on the step. Select live datasets
+and keep <strong>Include trial details</strong> checked. Review <strong>Keep a notebook run
+with this trial</strong>. A suggestion matches linked code and execution counts.
+It cannot verify that the selected datasets came from that execution.
+Preview the code and displays, choose a different run or <strong>No run attached</strong>,
+then choose <strong>Save copies</strong>. In <strong>Project → View trial…</strong>, expand <strong>Saved
+notebook run</strong>. This copy stays in <code>results/</code> alongside the native project
+after the temporary entry expires. Keep the study folder together.</p>
 <p>The archive can be read by connected agents with study access. Check for
-sensitive content before confirming. It does not include live Python objects.
-Use <strong>Record trial…</strong> to keep selected datasets and scientific observations.</p>
+sensitive content before execution. It does not include live Python objects.
+Use <strong>Save to Project…</strong> to keep selected datasets and scientific observations.</p>
 <h2>Compare PCA runs without recording trials</h2>
 <p>Under the linked fit, <strong>PCA history</strong> becomes <strong>Compare PCA runs…</strong> once
 two displays are saved. The two selectors initially show the last two runs.
@@ -351,13 +405,13 @@ threshold. Times refer to the local archive. Input equivalence is unverified.</p
 in the study folder. Review for sensitive content before sharing. Opening
 the notebook alone does not save a run. To reuse an earlier fit, choose
 <strong>Try a variant…</strong> on the fit cell and review the saved code in the selector.
-This does not restore the kernel or the original data. Use <strong>Record trial…</strong>
+This does not restore the kernel or the original data. Use <strong>Save to Project…</strong>
 for datasets, observations and decisions in Project.</p>
 <p>PCA display history recognizes a single-cell PCA with a numeric
 <code>n_components</code>, a fit and optional result display. It follows consecutive
 linked plot calls on the same variable. Other code still runs through the end.</p>
 <h2>Reset a workflow or delete a study</h2>
-<p><strong>Workflow → Reset workflow…</strong> removes methods, progress, links and
+<p><strong>Workflow → Workflow tools → Reset workflow…</strong> removes methods, progress, links and
 ignored suggestions. The notebook, code history, notes, selected data,
 Project and trials remain. You can review suggestions again.</p>
 <p><strong>Delete study…</strong> below the study selector moves the entire study folder to the
@@ -376,7 +430,7 @@ and processing before using it. A saved focus records the selected step at save
 time. It does not establish which calculation produced the data.</p>
 <p>Use an idle kernel with SpectroChemPy and the Assistant bridge installed in the
 same environment. The project is optional. Only load studies you trust.</p>
-<p>Select <strong>Record a trial</strong> to keep a record of this save. You can identify
+<p>Select <strong>Include trial details</strong> to keep a record of this save. You can identify
 previously saved inputs, describe the parameters and record an observation.
 These declarations are stored in the study&#39;s <code>study.json</code>.</p>
 <p>If <strong>Include matching diagnostics</strong> appears, review the source variable and
