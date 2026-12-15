@@ -16,12 +16,12 @@ from pydantic_ai import models
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
-from scpy_agent import cli, connection, session
+from scpy_agent import cli, connection, gateway, session
 from scpy_agent.backend import Answer, Budget, PydanticAIBackend, Usage
 from scpy_agent.config import ConnectionConfig
 from scpy_agent.gateway import approve, build_gateway
 from scpy_agent.policy import AgentFailure, StudyPolicy
-from scpy_agent.providers import provider_backend
+from scpy_agent.providers import ollama_endpoint, provider_backend
 from scpy_agent.session import chat, run_chat
 
 STUDY = {
@@ -933,6 +933,109 @@ def gateway_options(tmp_path, **changes):
                "live": False, "notes": False, "request_budget": 4, "token_budget": 2000, "timeout": 30,
                "consent_file": tmp_path / "approval", "manual_fallback": True}
     return SimpleNamespace(**(profile | changes))
+
+
+@pytest.mark.parametrize(("url", "auth"), [
+    ("https://ollama.com/v1", False), ("http://8.8.8.8:11434", False),
+    ("http://127.0.0.1:0", False), ("http://user@192.168.1.28", False),
+    ("http://192.168.1.28/v1?token=secret", False), ("http://192.168.1.28/v1", True),
+])
+def test_ollama_rejects_unscoped_or_unsafe_endpoint(url, auth):
+    with pytest.raises(ValueError):
+        ollama_endpoint(url, "qwen3:1.7b", auth)
+
+
+@pytest.mark.parametrize("model", ["qwen3:cloud", "qwen3:4b-cloud", "cloud/qwen3"])
+def test_ollama_rejects_cloud_tags(model):
+    with pytest.raises(ValueError, match="cloud tag"):
+        ollama_endpoint(None, model, False)
+
+
+def test_ollama_does_not_follow_redirects_to_another_host():
+    url = "http://192.168.1.28:11489/v1"
+    requests = []
+
+    def redirect(request):
+        requests.append(str(request.url))
+        return httpx2.Response(307, headers={"Location": "https://example.com/v1/chat/completions"})
+
+    async def scenario():
+        async with provider_backend("ollama", "qwen3:1.7b", "ollama-local", base_url=url,
+                                    transport=httpx2.MockTransport(redirect)) as backend:
+            with pytest.raises(AgentFailure) as failure:
+                await backend.run("Review PCA.", StudyPolicy(ScientificMCP(), STUDY), Usage(), Budget())
+            assert failure.value.code == "provider_error"
+
+    asyncio.run(scenario())
+    assert requests == [f"{url}/chat/completions"]
+
+
+@pytest.mark.parametrize("authenticated", [False, True])
+def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monkeypatch, authenticated):
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    url = "https://192.168.1.28:11489/v1"
+    model = "qwen3:1.7b"
+    config = ConnectionConfig("project-saved", Path(sys.executable), ())
+    options = gateway_options(
+        tmp_path, provider="ollama", model=model, ollama_url=url, ollama_auth=authenticated, request_budget=2,
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-key")
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-mistral-key")
+    monkeypatch.setenv("OPENAI_ORG_ID", "synthetic-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "synthetic-project")
+    monkeypatch.setenv("OLLAMA_API_KEY", "synthetic-ollama-key")
+    requests = []
+    transcript = []
+
+    @asynccontextmanager
+    async def peer(_config, *, gateway_child):
+        assert gateway_child
+        yield ScientificMCP()
+
+    def handle(request):
+        requests.append(request)
+        assert str(request.url) == f"{url}/chat/completions"
+        assert request.headers["authorization"] == "Bearer " + (
+            "synthetic-ollama-key" if authenticated else "ollama-local"
+        )
+        assert "OpenAI-Organization" not in request.headers and "OpenAI-Project" not in request.headers
+        body = json.loads(request.content)
+        assert body["reasoning_effort"] == "none"
+        assert "synthetic-" not in request.content.decode()
+        if len(requests) == 2:
+            result = next(message for message in body["messages"] if message["role"] == "tool")
+            assert result["tool_call_id"] == "mcp000001"
+            assert "step:1.1" in result["content"]
+        response = mistral_reply(len(requests) == 1, len(requests))
+        response["model"] = model
+        if len(requests) == 1:
+            response["choices"][0]["message"]["tool_calls"][0]["type"] = "function"
+        return httpx2.Response(200, json=response)
+
+    def factory(provider, name, key, *, base_url):
+        return provider_backend(provider, name, key, base_url=base_url, transport=httpx2.MockTransport(handle))
+
+    monkeypatch.setattr(gateway, "provider_backend", factory)
+
+    async def scenario():
+        await approve(config, options, read=lambda _: "SEND", echo=transcript.append, connector=peer)
+        assert any(url in line for line in transcript)
+        for change in ({"ollama_url": "https://192.168.1.29:11489/v1"}, {"ollama_auth": not authenticated}):
+            changed = SimpleNamespace(**(vars(options) | change))
+            async with create_connected_server_and_client_session(build_gateway(config, changed, connector=peer)) as mcp:
+                refused = (await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})).structuredContent
+                assert refused["status"] == "consent_required"
+        assert not requests
+        async with create_connected_server_and_client_session(build_gateway(config, options, connector=peer)) as mcp:
+            result = (await mcp.call_tool("delegate_analysis", {"question": "Review PCA."})).structuredContent
+            blocked = (await mcp.call_tool("delegate_analysis", {"question": "Another check."})).structuredContent
+            assert result["status"] == "ok" and result["sources"] == ["step:1.1"]
+            assert result["usage"]["session"]["requests"] == 2
+            assert blocked["status"] == "budget_exceeded" and blocked["usage"]["task"]["requests"] == 0
+        assert len(requests) == 2
+
+    asyncio.run(scenario())
 
 
 def test_connection_uses_the_configured_startup_timeout(monkeypatch):

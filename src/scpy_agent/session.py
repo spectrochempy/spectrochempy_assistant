@@ -5,7 +5,7 @@ import asyncio
 from .backend import BackendFactory, Budget, Usage
 from .connection import CALL_TIMEOUT, connect
 from .policy import AgentFailure, StudyPolicy, local_call
-from .providers import ENDPOINTS, KEY_NAMES, configured_keys, provider_backend
+from .providers import KEY_NAMES, configured_keys, provider_backend, provider_endpoint
 
 
 async def chat(config, options, *, read, echo, make_backend=provider_backend):
@@ -89,12 +89,17 @@ def describe_transfer(options, target, title, echo):
     if options.live:
         categories.append("live notebook source including unsaved edits")
     echo(f"Study {title!r} ({target['study_id']!r}), provider {options.provider}, "
-         f"model {options.model!r}, destination {ENDPOINTS[options.provider]}.")
+         f"model {options.model!r}, destination {provider_endpoint(options)}.")
     echo(f"Sends your prompts and: {', '.join(categories)}.")
     echo("Review the saved workflow and the text you share for confidential data. "
          "Masking uses known identifiers and heuristics for common formats.")
     echo(f"Local session limits: {options.request_budget} API attempts, {options.token_budget} reported tokens. "
-         "A final response can exceed the token limit. The provider may charge for requests.")
+         "A final response can exceed the token limit.")
+    if options.provider == "ollama":
+        authentication = "uses OLLAMA_API_KEY" if options.ollama_auth else "uses no API key"
+        echo(f"Ollama {authentication}. Use a locally installed model with the server's cloud features disabled.")
+    else:
+        echo("The provider may charge for requests.")
 
 
 async def run_chat(mcp, mode, options, *, read, echo, make_backend: BackendFactory):

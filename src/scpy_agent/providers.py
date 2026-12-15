@@ -1,13 +1,57 @@
-"""Native provider adapters with fixed endpoints and no automatic retries."""
+"""Provider adapters with explicit endpoints and no automatic retries."""
 
 import os
+import re
 from contextlib import asynccontextmanager
+from ipaddress import ip_address, ip_network
+from urllib.parse import urlsplit
 
 from .backend import UNALLOCATED_TOKENS, PydanticAIBackend
 from .policy import AgentFailure
 
 ENDPOINTS = {"openai": "https://api.openai.com/v1", "mistral": "https://api.mistral.ai"}
-KEY_NAMES = {"openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY"}
+KEY_NAMES = {"openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY", "ollama": "OLLAMA_API_KEY"}
+OLLAMA_DEFAULT = "http://127.0.0.1:11434/v1"
+OLLAMA_NO_AUTH = "ollama-local"
+PRIVATE_LAN = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")))
+
+
+def ollama_endpoint(value, model, authenticated):
+    """Canonicalize an explicit loopback or private-network Ollama endpoint."""
+    value = OLLAMA_DEFAULT if value is None else value
+    try:
+        if not value.isascii() or any(character.isspace() or not character.isprintable() for character in value):
+            raise ValueError
+        url = urlsplit(value)
+        if (url.scheme not in {"http", "https"} or url.username is not None
+                or url.path not in {"", "/", "/v1", "/v1/"} or any(marker in value for marker in "?#%\\")
+                or url.port == 0):
+            raise ValueError
+        host = url.hostname
+        if host == "localhost":
+            loopback = True
+        else:
+            address = ip_address(host or "")
+            loopback = address.is_loopback
+            if not loopback and not any(address in network for network in PRIVATE_LAN):
+                raise ValueError
+            host = f"[{address}]" if address.version == 6 else str(address)
+        if url.netloc.lower() != host + (f":{url.port}" if url.port is not None else ""):
+            raise ValueError
+    except ValueError:
+        raise ValueError("Use an Ollama HTTP(S) URL with localhost or a private IP, optionally ending in /v1.") from None
+    if authenticated and url.scheme == "http" and not loopback:
+        raise ValueError("Ollama authentication on a LAN requires HTTPS or a loopback tunnel.")
+    if re.search(r"(?:^|[-:/])cloud(?:[-:/]|$)", model, flags=re.IGNORECASE):
+        raise ValueError("Choose a local Ollama model without a cloud tag.")
+    port = f":{url.port}" if url.port is not None else ""
+    return f"{url.scheme}://{host}{port}/v1"
+
+
+def provider_endpoint(options):
+    if options.provider == "ollama":
+        return ollama_endpoint(options.ollama_url, options.model, options.ollama_auth)
+    return ENDPOINTS[options.provider]
 
 
 def configured_keys():
@@ -39,7 +83,7 @@ def normalize_usage(measured, tokens, *, input_field="input_tokens", output_fiel
     return tokens
 
 
-def native_model(provider, model, key, http):
+def native_model(provider, model, key, http, *, base_url=None):
     if provider == "openai":
         from openai import AsyncOpenAI
         from pydantic_ai.exceptions import ModelAPIError
@@ -90,17 +134,47 @@ def native_model(provider, model, key, http):
         return MistralWithPartialUsage(
             model, provider=MistralProvider(api_key=key, base_url=ENDPOINTS[provider], http_client=http),
         )
+    if provider == "ollama":
+        from openai import AsyncOpenAI, omit
+        from pydantic_ai.exceptions import ModelConnectionError
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.ollama import OllamaProvider
+
+        class LocalOllamaModel(OpenAIChatModel):
+            async def request(self, messages, model_settings, model_request_parameters):
+                try:
+                    return await super().request(messages, model_settings, model_request_parameters)
+                except ModelConnectionError:
+                    raise AgentFailure(
+                        "provider_error",
+                        "Could not connect to Ollama. Check the approved server and local network access.",
+                    ) from None
+
+        if base_url is None:
+            raise ValueError("Approve an Ollama endpoint before inference.")
+        client = AsyncOpenAI(
+            api_key=key, base_url=base_url, http_client=http, max_retries=0,
+            organization="", project="", admin_api_key="",
+            default_headers={"OpenAI-Organization": omit, "OpenAI-Project": omit},
+        )
+        return LocalOllamaModel(
+            model, provider=OllamaProvider(openai_client=client),
+            settings={"extra_body": {"reasoning_effort": "none"}},
+        )
     raise ValueError("Choose a supported API provider.")
 
 
 @asynccontextmanager
-async def provider_backend(provider, model, key, *, transport=None):
+async def provider_backend(provider, model, key, *, transport=None, base_url=None):
     """Construct only the approved provider. Tests supply a mock HTTP transport."""
     import httpx2
 
-    async with httpx2.AsyncClient(transport=transport, follow_redirects=False, trust_env=False, timeout=30) as http:
+    if provider == "ollama":
+        base_url = ollama_endpoint(base_url, model, key != OLLAMA_NO_AUTH) if base_url is not None else None
+    async with httpx2.AsyncClient(transport=transport, follow_redirects=False, trust_env=False,
+                                 timeout=165 if provider == "ollama" else 30) as http:
         try:
-            backend = PydanticAIBackend(native_model(provider, model, key, http))
+            backend = PydanticAIBackend(native_model(provider, model, key, http, base_url=base_url))
         except (ValueError, TypeError, OSError, RuntimeError):
             raise AgentFailure("provider_error", "The provider client could not be initialized. Check its configuration.") from None
         try:

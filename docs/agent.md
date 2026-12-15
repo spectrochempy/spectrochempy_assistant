@@ -164,6 +164,38 @@ For Mistral, use `--provider mistral`, its approved model name and
 `MISTRAL_API_KEY` in the matching commands and configuration. Configure any
 direct Assistant MCP server under its own name. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
 
+### Run the Gateway with Ollama
+
+Start Ollama with cloud features disabled and choose an installed local model
+that supports tool calls. For a small synthetic PCA review, `qwen3:1.7b` worked
+with an explicit instruction to call the study-context tool once with an empty
+object, then cite the returned steps.
+
+Use `--provider ollama --model qwen3:1.7b` with `mcp approve` and `mcp serve`.
+The default endpoint is `http://127.0.0.1:11434/v1`. To use another machine,
+pass its private IP and port with `--ollama-url`, for example
+`http://192.168.1.28:11489/v1`. Review the destination printed by `mcp approve`
+and enter `SEND`. The consent is bound to the endpoint and authentication mode.
+Keep `--allow-api` to acknowledge the separate transfer confirmation.
+
+For private servers that require a bearer token, supply a credential dedicated
+to that server in `OLLAMA_API_KEY` and add `--ollama-auth` to both commands.
+Forward `OLLAMA_API_KEY` in the Codex `env_vars` list only for that mode. With
+authentication, use HTTPS on the LAN or an SSH tunnel to a loopback endpoint.
+An unauthenticated HTTP endpoint sends the approved text in cleartext on the LAN.
+
+If macOS reports a connection failure while `curl` reaches the same server,
+check **System Settings → Privacy & Security → Local Network** for the app
+running Codex, then try the Gateway from Terminal. See Apple's
+[local-network privacy guidance](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
+
+The Gateway counts requests even if Ollama omits token usage. In that case the
+result marks the token count as incomplete. Inference on an Ollama server in
+[local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+uses no OpenAI or Mistral credits.
+
+### Timeouts and results
+
 If you increase `--mcp-startup-timeout` for `mcp serve`, allow enough time
 for it within the Gateway's `--timeout` and Codex's `startup_timeout_sec`.
 Changing the local MCP startup wait does not require a new approval.

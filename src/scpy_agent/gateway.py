@@ -7,12 +7,19 @@ import os
 import stat
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict, dataclass
+from functools import partial
 from uuid import uuid4
 
 from .backend import BackendFactory, Budget, Usage
 from .connection import connect
 from .policy import SOURCE_REFERENCE, AgentFailure, StudyPolicy
-from .providers import ENDPOINTS, KEY_NAMES, configured_keys, provider_backend
+from .providers import (
+    KEY_NAMES,
+    OLLAMA_NO_AUTH,
+    configured_keys,
+    provider_backend,
+    provider_endpoint,
+)
 from .session import bind_study, describe_transfer
 
 MANUAL = "Continue manually in your regular Codex session with the study ID and question."
@@ -34,7 +41,7 @@ def profile_digest(config, options):
         },
         "study": options.study_id,
         "provider": options.provider,
-        "endpoint": ENDPOINTS[options.provider],
+        "endpoint": provider_endpoint(options),
         "model": options.model,
         "notes": options.notes,
         "live": options.live,
@@ -43,6 +50,8 @@ def profile_digest(config, options):
         "timeout": options.timeout,
         "manual_fallback": options.manual_fallback,
     }
+    if options.provider == "ollama":
+        record["ollama_auth"] = options.ollama_auth
     return digest(record)
 
 
@@ -197,10 +206,14 @@ class Delegation:
         return self.result(request_id, usage, answer=answer if not failure else None, failure=failure, context=context)
 
 
-def build_gateway(config, options, *, connector=connect, make_backend=provider_backend):
+def build_gateway(config, options, *, connector=connect, make_backend=None):
     from mcp.server.fastmcp import Context, FastMCP
     from mcp.types import ToolAnnotations
     from pydantic import StrictStr
+
+    if make_backend is None:
+        make_backend = (partial(provider_backend, base_url=provider_endpoint(options))
+                        if options.provider == "ollama" else provider_backend)
 
     @asynccontextmanager
     async def lifespan(_server):
@@ -224,7 +237,8 @@ def build_gateway(config, options, *, connector=connect, make_backend=provider_b
                     mcp = await stack.enter_async_context(connector(config, gateway_child=True))
                     target, _, workspace = await bind_study(mcp, config.mode, options, read=None, echo=None)
                     keys = configured_keys()
-                    key = keys[options.provider]
+                    key = (OLLAMA_NO_AUTH if options.provider == "ollama" and not options.ollama_auth
+                           else keys[options.provider])
                     policy = StudyPolicy(mcp, target, notes=options.notes, live=options.live,
                                          secrets=keys.values(), authorize=authorize, summarize_only=True)
                     context = await policy.verify()
@@ -232,6 +246,8 @@ def build_gateway(config, options, *, connector=connect, make_backend=provider_b
                         raise AgentFailure("consent_required", "The study or profile changed. " + CONSENT_REQUIRED)
                     if not key:
                         raise AgentFailure("authentication_failed", f"Set {KEY_NAMES[options.provider]} in the Gateway process.")
+                    if options.provider == "ollama" and options.ollama_auth and key in (keys["openai"], keys["mistral"]):
+                        raise AgentFailure("authentication_failed", "Use a credential dedicated to the Ollama endpoint.")
                     delegation.key = key
                     delegation.policy = policy
             except AgentFailure as error:
@@ -244,10 +260,12 @@ def build_gateway(config, options, *, connector=connect, make_backend=provider_b
 
     server = FastMCP("SpectroChemPy Scientific Gateway", lifespan=lifespan)
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+    description = ("Ask the approved Ollama server about one scientific study." if options.provider == "ollama"
+                   else "Ask the locally approved scientific agent about one study. This can consume API credits.")
+
+    @server.tool(description=description, annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                                             idempotentHint=False, openWorldHint=True), structured_output=True)
     async def delegate_analysis(question: StrictStr, ctx: Context) -> DelegationResult:
-        """Ask the locally approved scientific agent about one study. This can consume API credits."""
         return await ctx.request_context.lifespan_context.run(question)
 
     return server
