@@ -1,6 +1,6 @@
 # SpectroChemPy Assistant
 
-**0.2.0-alpha.1 · Experimental preview**
+**0.2.0-alpha.2 · Experimental preview**
 
 SpectroChemPy Assistant brings your spectroscopy notebook, datasets and study
 notes together in JupyterLab. Compare two runs, keep selected results and
@@ -14,7 +14,7 @@ connect an external agent through the Model Context Protocol (MCP).
 > Suggestions can be incomplete or incorrect. Try the examples or work on
 > copies of your data, keep independent backups and verify scientific results.
 
-[Download alpha 1](#download-alpha-1) · [User guide](docs/usage.md) · [What's new](docs/whatsnew.md) · [Give feedback](#help-us-improve-the-alpha)
+[Download alpha 2](#download-alpha-2) · [User guide](docs/usage.md) · [What's new](docs/whatsnew.md) · [Give feedback](#help-us-improve-the-alpha)
 
 ## Try the workflow
 
@@ -52,14 +52,14 @@ Use **Save to Project…** to keep selected datasets and observations in **Proje
 See the [walkthrough](docs/usage.md) for links, variants and scientific decisions.
 
 **New Desktop workspaces default to RC.** This selects the latest published
-SpectroChemPy release candidate at installation time. For alpha 1 we recommend
+SpectroChemPy release candidate at installation time. For alpha 2 we recommend
 `1.5.0rc2`. To reproduce this setup later, choose **Pinned published version**
 under **SpectroChemPy source** and enter `1.5.0rc2`. You can still select
 **Stable**. Existing workspaces and configurations copied from them keep
 their channel choices. Some gallery examples
 need additional plugins or external datasets.
 
-## Download alpha 1
+## Download alpha 2
 
 > [!IMPORTANT]
 > **We have not tested every installer on physical machines.** Automated
@@ -73,26 +73,26 @@ Python for you. Creating a scientific workspace requires an internet connection.
 
 | Platform | Installer |
 | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_mac_arm64.dmg) |
-| macOS · Intel | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_mac_x64.dmg) |
-| Windows · x64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_win_x64.exe) |
-| Windows · ARM64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_win_arm64.exe) |
-| Linux · x64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_linux_amd64.deb) · [RPM](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_linux_x86_64.rpm) · [AppImage](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_linux_x64.AppImage) |
-| Linux · ARM64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_0.2.0-alpha.1_linux_arm64.deb) |
+| macOS · Apple Silicon | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_mac_arm64.dmg) |
+| macOS · Intel | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_mac_x64.dmg) |
+| Windows · x64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_win_x64.exe) |
+| Windows · ARM64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_win_arm64.exe) |
+| Linux · x64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_linux_amd64.deb) · [RPM](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_linux_x86_64.rpm) · [AppImage](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_linux_x64.AppImage) |
+| Linux · ARM64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_0.2.0-alpha.2_linux_arm64.deb) |
 
 The Windows installers are unsigned. The macOS apps have an ad hoc signature
 and are not notarized. Read the [first-launch instructions](docs/desktop-installers.md#first-opening-macos-and-windows-security-alerts)
 and [platform checks and limits](docs/desktop-installers.md#qualification).
-See the [alpha 1 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.1).
+See the [alpha 2 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.2).
 
 ### JupyterLab extension only
 
-Download the [alpha 1 extension wheel](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.1/spectrochempy_assistant_lab-0.2.0a1-py3-none-any.whl).
+Download the [alpha 2 extension wheel](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.2/spectrochempy_assistant_lab-0.2.0a2-py3-none-any.whl).
 From the download folder, run this command in a dedicated Python environment
 for both JupyterLab and the notebook kernel. We recommend Python 3.13.
 
 ```sh
-python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc2" ./spectrochempy_assistant_lab-0.2.0a1-py3-none-any.whl
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc2" ./spectrochempy_assistant_lab-0.2.0a2-py3-none-any.whl
 ```
 
 This installs the extension and the recommended SpectroChemPy release candidate.
@@ -192,7 +192,7 @@ Project Jupyter contributors for [JupyterLab Desktop](https://github.com/jupyter
 whose LabView component powers our notebook window under BSD-3-Clause.
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for credits and license
-texts. In Desktop builds after alpha 1, choose **Help → About SpectroChemPy
+texts. In Desktop, choose **Help → About SpectroChemPy
 Assistant → Show licenses** to find them offline.
 
 ## Documentation
