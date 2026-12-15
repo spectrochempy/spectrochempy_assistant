@@ -146,6 +146,10 @@ def code_variants(workspace, values):
         raise ValueError("Check the local code history file.")
     raw = path.read_bytes() if path.exists() else b""
     history = json.loads(raw) if path.exists() else {**identity, "versions": []}
+    # Absolute indices keep MCP references stable as older entries expire.
+    offset = history.pop("offset", 0) if runs and isinstance(history, dict) else 0
+    if type(offset) is not int or offset < 0:
+        raise ValueError("Invalid run history offset.")
     if not isinstance(history, dict) or not isinstance(history.get("versions"), list) or history != {
             **identity, "versions": history["versions"]}:
         raise ValueError("Code history belongs to another study or cell.")
@@ -165,7 +169,7 @@ def code_variants(workspace, values):
             entries.append({"saved": version["saved"], "components": match[1] if match else None})
         return {"entries": entries}
     if values.get("action") in ("list", "runs"):
-        return {"versions": history["versions"], "revision": revision}
+        return {"versions": history["versions"], "revision": revision, **({"offset": offset} if runs else {})}
     if values.get("action") not in ("append", "snapshot") or revision != values.get("revision"):
         raise ValueError("History changed. Review the variant again.")
     entry = ({"cells": values.get("cells")} if runs else
@@ -181,6 +185,7 @@ def code_variants(workspace, values):
     if runs:
         # Keep a contiguous recent tail. Never publish an empty archive if
         # the new run alone exceeds the limit.
+        history["offset"] = offset + max(0, len(history["versions"]) - RUN_COUNT)
         history["versions"] = history["versions"][-RUN_COUNT:]
     data = json.dumps(history, ensure_ascii=False, indent=None if runs else 2).encode()
     if runs and len(data) > limit and len(history["versions"]) > 1:
@@ -188,6 +193,9 @@ def code_variants(workspace, values):
         size = len(data)
         while size > limit and len(history["versions"]) > 1:
             oldest = history["versions"].pop(0)
+            previous = history["offset"]
+            history["offset"] += 1
+            size += len(str(previous + 1)) - len(str(previous))
             size -= len(json.dumps(oldest, ensure_ascii=False).encode()) + 2
         data = json.dumps(history, ensure_ascii=False).encode()
     if len(data) > limit:
@@ -268,7 +276,8 @@ def read_run_history(workspace, target, request):
     """Read only validated, study-bound local notebook displays. No live kernel access."""
 
     def history(fit):
-        return code_variants(workspace, {**target, "action": "runs", "cell": fit})["versions"]
+        archive = code_variants(workspace, {**target, "action": "runs", "cell": fit})
+        return dict(enumerate(archive["versions"], start=archive["offset"]))
 
     def integer(name):
         value = request.get(name, 0)
@@ -281,7 +290,7 @@ def read_run_history(workspace, target, request):
             raise ValueError("Choose a run_id from list_notebook_runs.")
         fit, number = match[1], int(match[2])
         versions = history(fit)
-        if number >= len(versions) or key != _run_id(target, fit, number, versions[number]):
+        if number not in versions or key != _run_id(target, fit, number, versions[number]):
             raise ValueError("Run unavailable or changed. Call list_notebook_runs again.")
         entry = versions[number]
         return entry, {**_run_summary(target, fit, number, entry), "cells": _run_cells(entry)}
@@ -295,7 +304,7 @@ def read_run_history(workspace, target, request):
         if scope not in ("workflow", "linked", "all"):
             raise ValueError("Choose workflow, linked or all.")
         if scope != "linked":
-            runs.extend(_run_summary(target, "~", n, v) for n, v in enumerate(history("~")))
+            runs.extend(_run_summary(target, "~", n, v) for n, v in history("~").items())
         paths = (workspace / target["study"]).glob("runs-*.local.json") if scope != "workflow" else ()
         for path in paths:
             name = re.fullmatch(r"runs-([A-Za-z0-9_-]{1,64})\.local\.json", path.name)
@@ -304,7 +313,7 @@ def read_run_history(workspace, target, request):
             size += path.lstat().st_size
             if size > 64_000_000:
                 raise ValueError("Study notebook history is too large to list. Review it in Workflow.")
-            for number, entry in enumerate(history(name[1])):
+            for number, entry in history(name[1]).items():
                 runs.append(_run_summary(target, name[1], number, entry))
         runs.reverse()
         runs.sort(key=lambda r: r["saved"], reverse=True)

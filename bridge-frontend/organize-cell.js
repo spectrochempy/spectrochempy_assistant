@@ -193,8 +193,11 @@ export function notebookPreview(element,entries) {
     cells:organizedCells(e.original,organizeParts(e.source,e.sections,text.checked))}))};
 }
 
-// nbformat 4.4 and earlier omit IDs on disk. Preserve the live IDs in
-// the private backup so that restored cells can recover their links.
+export function protectedLayout(content) {
+  return content.cells.some(c=>c.metadata?.editable===false || c.metadata?.deletable===false);
+}
+
+// Older formats omit IDs on disk. Keep live IDs in the private backup.
 export function layoutContent(model) {
   const content=model.toJSON();
   if (content.cells.length!==model.cells.length) throw Error('Notebook changed. Review it again.');

@@ -139,3 +139,13 @@ test('organizing also defers automatic additions from other cells until explicit
   state.manualWorkflow=false;
   assert.equal(automaticPaths(paths,state,analysis).length,1);
 });
+
+test('a protected neighbor limits organization to export since restore replaces all cells',async()=>{
+  const {protectedLayout}=await import('../organize-cell.js');
+  const content={cells:[original,{cell_type:'markdown',metadata:{deletable:false}}]};
+  assert.equal(protectedLayout(content),true);
+  content.cells[1].metadata={editable:false};
+  assert.equal(protectedLayout(content),true);
+  content.cells[1].metadata={};
+  assert.equal(protectedLayout(content),false);
+});

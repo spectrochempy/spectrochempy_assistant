@@ -1,5 +1,5 @@
 import {observeRuns} from './native-runs.js';
-import {layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
+import {protectedLayout,layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
 import {captureCells,comparisonView,suggestedRun} from './run-comparison.js';
 import {observeRestore} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
@@ -828,7 +828,7 @@ export const assistantPlugin = {
       const writable=()=>{
         check();
         if (model.readOnly || widget.context.contentsModel?.writable===false ||
-            model.toJSON().cells.some(c=>c.metadata.editable===false || c.metadata.deletable===false))
+            protectedLayout(model.toJSON()))
           throw Error('Cannot replace protected cells.');
       };
       await saveLayout(study,state,before,'restore',writable);
@@ -900,10 +900,12 @@ export const assistantPlugin = {
         }
         preview=notebookPreview(element,entries);
       }
+      const exportOnly=model.readOnly || widget.context.contentsModel?.writable===false || protectedLayout(JSON.parse(before));
+      if (exportOnly) preview.node.prepend(element('p','','Protected notebook or cell. Only export is available because restoration replaces all cells.'));
       const answer=await showDialog({title:cell?'Organize cell · '+labels[index]:'Organize notebook',
         body:new Widget({node:preview.node}),defaultButton:0,
         buttons:[Dialog.cancelButton(),Dialog.okButton({label:'Export notebook…',actions:['export']}),
-          Dialog.okButton({label:'Apply to notebook'})]});
+          ...(exportOnly?[]:[Dialog.okButton({label:'Apply to notebook'})])]});
       if (!answer.button.accept) return;
       await checkPython(widget);
       check();
@@ -936,7 +938,7 @@ export const assistantPlugin = {
         return;
       }
       if (model.readOnly || widget.context.contentsModel?.writable===false ||
-          changes.some(({index})=>protectedCell(model.cells.get(index))))
+          protectedLayout(model.toJSON()))
         throw Error('This notebook or cell is protected. Export instead.');
       await saveLayout(study,state,before,'organize',check);
       applyOrganizations(notebook,changes,state.guides,state);

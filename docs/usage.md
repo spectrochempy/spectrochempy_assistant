@@ -258,7 +258,8 @@ Markdown paragraphs. Edit it, leave individual fields blank or uncheck
 **Add Markdown text**. **Cancel** discards
 the preview. **Export notebook…** saves the organized notebook in a folder
 you choose in JupyterLab. Data files stay in place. Check relative paths
-when exporting elsewhere. **Apply to notebook** first saves all cells,
+when exporting elsewhere. If any cell is protected, only export is available
+because restoration replaces all cells. **Apply to notebook** first saves all cells,
 including unsaved edits and outputs, and step links in the study's
 `history/` folder. Each linked step then points to all the resulting code
 cells. Applying or restoring a layout pauses automatic linking across

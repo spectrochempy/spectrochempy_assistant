@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="05a660d3f0ba25d432c36b9d07be7e43d528268815fb2a582acc3e74e3ed84de">
+<meta name="scpy-help-source-sha256" content="cef5dbeedaf6a3906acb9ccfb4aa7b8ff18f6b00fdbac3ea9c663c08cbd83cfd">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -232,7 +232,8 @@ Markdown paragraphs. Edit it, leave individual fields blank or uncheck
 <strong>Add Markdown text</strong>. <strong>Cancel</strong> discards
 the preview. <strong>Export notebook…</strong> saves the organized notebook in a folder
 you choose in JupyterLab. Data files stay in place. Check relative paths
-when exporting elsewhere. <strong>Apply to notebook</strong> first saves all cells,
+when exporting elsewhere. If any cell is protected, only export is available
+because restoration replaces all cells. <strong>Apply to notebook</strong> first saves all cells,
 including unsaved edits and outputs, and step links in the study&#39;s
 <code>history/</code> folder. Each linked step then points to all the resulting code
 cells. Applying or restoring a layout pauses automatic linking across

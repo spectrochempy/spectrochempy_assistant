@@ -542,3 +542,29 @@ def test_run_history_rotates_by_size_without_losing_previous_runs(service, monke
     with pytest.raises(ValueError, match="exceeds"):
         store("snapshot", cells=cells, revision=revision)
     assert store("runs") == history
+
+
+@pytest.mark.parametrize("by_size", [False, True])
+def test_mcp_keeps_run_ids_after_eviction(service, monkeypatch, by_size):
+    from scpy_installer import study_variants
+
+    item = service.create({"title": "Stable IDs"})
+    target = dict(study=item["folder"], study_id=item["study_id"], notebook=item["notebook"], cell="~")
+    monkeypatch.setattr(study_variants, "RUN_LIMIT" if by_size else "RUN_COUNT", 1500 if by_size else 2)
+
+    def store(action, **fields):
+        return study_variants.code_variants(service.workspace, dict(target, action=action, **fields))
+
+    def read(action, **fields):
+        return study_variants.read_run_history(service.workspace, target, dict(action=action, **fields))
+
+    revision = store("runs")["revision"]
+    for count in range(1, 4):
+        cells = [dict(id="fit", source="print(x)", count=count, outputs=[{"text": "x" * 400}])]
+        revision = store("snapshot", cells=cells, revision=revision)["revision"]
+        if count == 2:
+            kept, expired = [r["run_id"] for r in read("list_notebook_runs")["runs"]]
+    assert read("list_notebook_runs")["runs"][1]["run_id"] == kept
+    read("read_notebook_run", run_id=kept)
+    with pytest.raises(ValueError, match="unavailable"):
+        read("read_notebook_run", run_id=expired)
