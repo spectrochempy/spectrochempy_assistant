@@ -72,11 +72,10 @@ def _stage(root):
     if manifest.get("status") != "ready":
         raise ValueError("Choose a ready workspace")
     folder, path = _config(root)
-    lock = root / ".connectors-install.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace operation is running. Try again when it finishes.") from None
+    from scpy_installer.recovery import release_lock, take_lock
+
+    lock = take_lock(root)
+    primary = None
     try:
         inputs = _inputs(folder)
         document = _snapshot(path)
@@ -101,8 +100,11 @@ def _stage(root):
                 else:
                     (stage / name).write_bytes(content)
             yield root, path, stage, document, revision
+    except BaseException as exc:
+        primary = exc
+        raise
     finally:
-        lock.rmdir()
+        release_lock(lock, primary)
 
 
 def _probe(root, stage, values=None):

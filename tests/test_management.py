@@ -79,7 +79,7 @@ def test_startup_ignores_stale_or_unrelated_server_and_waits_for_status(tmp_path
         requests.append(request)
         return Response()
 
-    monkeypatch.setattr(startup.urllib.request, "urlopen", open_status)
+    monkeypatch.setattr("scpy_installer.launcher.urllib.request.urlopen", open_status)
     assert startup.wait_for_jupyter(tmp_path, SimpleNamespace(poll=lambda: None), 0) == "http://127.0.0.1:8889/lab"
     assert requests[0].full_url.endswith("/api/status")
 
@@ -94,6 +94,23 @@ def test_password_startup_uses_public_version_probe_without_disclosing_password(
     def public_version(request,**kwargs):
         urls.append(request.full_url)
         return Response(b'{"version":"2.21.1"}')
-    monkeypatch.setattr(startup.urllib.request,'urlopen',public_version)
+    monkeypatch.setattr("scpy_installer.launcher.urllib.request.urlopen", public_version)
     assert startup.wait_for_jupyter(tmp_path,SimpleNamespace(poll=lambda:None),0)=='http://127.0.0.1:8890/lab'
     assert urls==['http://127.0.0.1:8890/api']
+
+
+def test_controller_waits_for_startup_lock_release_after_server_readiness(tmp_path, monkeypatch):
+    from scpy_installer import launcher, recovery, startup
+
+    lock = recovery.take_lock(tmp_path)
+    slept = []
+
+    def unlock(delay):
+        slept.append(delay)
+        recovery.release_lock(lock)
+
+    monkeypatch.setattr(launcher, "wait_for_jupyter", lambda *args, **kwargs: "http://127.0.0.1:8890/lab")
+    monkeypatch.setattr(startup.time, "sleep", unlock)
+    assert startup.wait_for_jupyter(tmp_path, SimpleNamespace(poll=lambda: None), 0) == "http://127.0.0.1:8890/lab"
+    assert slept
+    assert not lock.exists()

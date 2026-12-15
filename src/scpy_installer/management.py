@@ -66,11 +66,10 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
     root, manifest = read_installation(root)
     if manifest.get("status") != "ready":
         raise ValueError("Choose a ready workspace")
-    lock = root / ".connectors-install.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace extension operation is already running") from None
+    from scpy_installer.recovery import managed_directory, open_operation_log, release_lock, replace_metadata, take_lock
+
+    lock = take_lock(root)
+    primary = None
     try:
         data = inspect_extensions(root, emit=emit)
         item = next((item for item in data[kind] if item["id"] == component), None)
@@ -82,10 +81,11 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
 
             if running_servers(root):
                 raise ValueError("Close JupyterLab before updating software")
-            create_snapshot(root, f"Before updating {component}", emit=emit)
+            create_snapshot(root, f"Before updating {component}", emit=emit, lock=lock)
         executable = Path(uv) if uv else uv_binary()
         env = _environment(root)
-        with (root / "logs" / "extensions.log").open("a", encoding="utf-8") as log:
+        checks = managed_directory(root, "checks")
+        with open_operation_log(root, "extensions.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
             _manage_plugin(root, item, action, source, executable, runner, env, data)
             updated = inspect_extensions(root, emit=emit)
@@ -94,16 +94,21 @@ def manage_extension(root, kind, component, action, *, source=None, uv=None, emi
             manifest.get("scientific_channels", {}).pop(normalize(component), None)
             manifest["scientific_plugins"] = [{"package": entry["id"], **entry} for entry in updated["plugins"]]
             versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)
-            (root / "requirements-installed.txt").write_text(versions, encoding="utf-8")
-            (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-            (root / "checks" / "extensions.json").write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
+            replace_metadata(root / "requirements-installed.txt", versions.encode())
+            replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
+            replace_metadata(checks / "extensions.json", (json.dumps(updated, indent=2) + "\n").encode())
         emit("Extension operation finished. Restart JupyterLab and its kernels.")
         return updated
+    except BaseException as exc:
+        primary = exc
+        raise
     finally:
-        lock.rmdir()
+        release_lock(lock, primary)
 
 
 def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
+    from scpy_installer.recovery import managed_directory, replace_metadata
+
     name = item["id"]
     if normalize(name) in PROTECTED:
         raise ValueError("Core workspace packages cannot be managed as plugins")
@@ -119,8 +124,11 @@ def _manage_plugin(root, item, action, source, uv, runner, env, inventory):
             spec, distribution = external_plugin(source or item["path"])
             if normalize(distribution) != normalize(name):
                 raise ValueError("The replacement must have the same distribution name as the selected plugin")
-        constraints = root / "checks" / "requirements-before-update.txt"
-        constraints.write_text("".join(f"{entry['name']}=={entry['version']}\n" for entry in inventory["packages"] if normalize(entry["name"]) != normalize(name)), encoding="utf-8")
+        constraints = managed_directory(root, "checks") / "requirements-before-update.txt"
+        replace_metadata(constraints, "".join(
+            f"{entry['name']}=={entry['version']}\n" for entry in inventory["packages"]
+            if normalize(entry["name"]) != normalize(name)
+        ).encode())
         command = [uv, "--no-config", "pip", "install", "--python", python_path(root), "--constraint", constraints, "--upgrade-package", name]
         if item["source"] != "PyPI" or source:
             command.extend(["--reinstall-package", name])

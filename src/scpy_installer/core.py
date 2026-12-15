@@ -13,6 +13,7 @@ from datetime import UTC
 from datetime import datetime
 from pathlib import Path
 
+from scpy_installer.launcher import CONTROLLER_STARTUP
 from scpy_installer.launcher import python_path
 from scpy_installer.launcher import workspace_environment
 from scpy_installer.private_git import remove_private_git
@@ -306,14 +307,28 @@ class DesktopCompatibilityError(ValueError):
 
 
 LEGACY_LAUNCHERS = {
+    "7fea006c51e7453ca3a1e3c324622161743c54a032076174d350e2197e290233": "start.py.before-recovery-lock",
+    "24dbb141bb2307a797da55320f56bdc627a9e24287717b18ad8b4b73428fcc30": "start.py.before-desktop",
     "bac1cc716553c4afd481a1cdf57fda142de66aa8be20bc3231d9ddaff8da16b8": "start.py.before-chat-removal",
     "cdfed7604b395a1d27611f753710ddcb48f7c05793d9a02f7c4be922061e39ed": "start.py.before-desktop",
 }
 
 
+def launcher_upgrade(original, current):
+    normalized = original.replace(b"\r\n", b"\n")
+    legacy = current.replace(b"\r\n", b"\n").replace(
+        b'    parser.add_argument("--desktop", action="store_true")\n', b''
+    ).replace(b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
+    if normalized == legacy:
+        return "start.py.before-desktop"
+    return LEGACY_LAUNCHERS.get(hashlib.sha256(normalized).hexdigest())
+
+
 def ensure_desktop_launcher(root):
     """Upgrade known bundled launchers, retaining the original bytes."""
-    root = Path(root)
+    from scpy_installer.recovery_fs import native_path
+
+    root = native_path(Path(root).resolve())
     launcher = root / "start.py"
     if launcher.is_symlink() or not launcher.is_file():
         raise DesktopCompatibilityError("The workspace launcher is missing or linked. Open Manage software to repair it.")
@@ -323,11 +338,7 @@ def ensure_desktop_launcher(root):
     bundled = current.replace(b"\r\n", b"\n")
     if normalized == bundled:
         return
-    legacy = bundled.replace(b'    parser.add_argument("--desktop", action="store_true")\n', b'').replace(
-        b'        if args.desktop:\n            command.append("--LabApp.expose_app_in_browser=True")\n', b'')
-    backup_name = LEGACY_LAUNCHERS.get(hashlib.sha256(normalized).hexdigest())
-    if normalized == legacy:
-        backup_name = "start.py.before-desktop"
+    backup_name = launcher_upgrade(original, current)
     if not backup_name:
         raise DesktopCompatibilityError("This workspace has a different or customized launcher. It was left unchanged. Open Manage software to update its Desktop compatibility.")
     backup = root / backup_name
@@ -353,24 +364,38 @@ def ensure_desktop_launcher(root):
 
 def launch(root, *, no_browser=False, port=None, desktop=False):
     root = Path(root).resolve()
-    launcher = root / "start.py"
-    if desktop or (
-        not launcher.is_symlink()
-        and launcher.is_file()
-        and hashlib.sha256(launcher.read_bytes().replace(b"\r\n", b"\n")).hexdigest() in LEGACY_LAUNCHERS
-    ):
-        ensure_desktop_launcher(root)
-    ensure_save_bridge(root)
-    with (root / "logs" / "jupyter.log").open("a", encoding="utf-8") as log:
-        return subprocess.Popen(
-            [str(python_path(root)), str(root / "start.py"), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else []), *(["--desktop"] if desktop else [])],
-            env=clean_environment(), cwd=root / "workspace", stdout=log, stderr=log,
-        )
+    from scpy_installer.recovery import open_operation_log, release_lock, take_lock
+
+    lock = take_lock(root)
+    primary = None
+    try:
+        launcher = root / "start.py"
+        if desktop or (
+            not launcher.is_symlink()
+            and launcher.is_file()
+            and hashlib.sha256(launcher.read_bytes().replace(b"\r\n", b"\n")).hexdigest() in LEGACY_LAUNCHERS
+        ):
+            ensure_desktop_launcher(root)
+        ensure_save_bridge(root)
+        env = clean_environment()
+        env[CONTROLLER_STARTUP] = "1"
+        with open_operation_log(root, "jupyter.log") as log:
+            return subprocess.Popen(
+                [str(python_path(root)), str(launcher), *(["--no-browser"] if no_browser else []), *(["--port", str(port)] if port is not None else []), *(["--desktop"] if desktop else [])],
+                env=env, cwd=root / "workspace", stdout=log, stderr=log,
+            )
+    except BaseException as exc:
+        primary = exc
+        raise
+    finally:
+        release_lock(lock, primary)
 
 
 def read_installation(root):
     root = Path(root).expanduser().resolve()
-    marker = root / MARKER
+    from scpy_installer.recovery_fs import native_path
+
+    marker = native_path(root / MARKER)
     try:
         manifest = json.loads(marker.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -394,7 +419,21 @@ def read_installation(root):
 
 
 def uninstall(root):
+    from scpy_installer.recovery import release_lock, take_lock
+
     root, manifest = read_installation(root)
+    lock = take_lock(root)
+    primary = None
+    try:
+        return _uninstall(root, manifest)
+    except BaseException as exc:
+        primary = exc
+        raise
+    finally:
+        release_lock(lock, primary)
+
+
+def _uninstall(root, manifest):
     if manifest.get("status") == "uninstalled":
         raise ValueError("The software has already been removed. Your workspace is still preserved.")
     identity = uuid.UUID(manifest["id"]).hex

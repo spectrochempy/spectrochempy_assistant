@@ -68,29 +68,30 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
     if manifest.get("status") != "ready":
         raise ValueError("Install the workspace before adding scientific plugins")
     requests = plugin_requests(official, external)
-    lock = root / ".connectors-install.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("Another workspace extension installation is already running") from None
+    from scpy_installer.recovery import managed_directory, open_operation_log, release_lock, replace_metadata, take_lock
+
+    lock = take_lock(root)
+    primary = None
     try:
         executable = Path(uv) if uv else uv_binary()
         env = clean_environment()
         env.update({"UV_PYTHON_INSTALL_DIR": str(root / "python"), "UV_CACHE_DIR": str(root / "cache")})
-        with (root / "logs" / "plugins.log").open("a", encoding="utf-8") as log:
+        checks = managed_directory(root, "checks")
+        with open_operation_log(root, "plugins.log") as log:
             runner = CommandRunner(root, emit=emit, log=log)
             inventory = runner.run_command([executable, "--no-config", "--quiet", "pip", "list", "--format", "json", "--python", python_path(root)], env, capture=True)
             freeze = "".join(f"{item['name']}=={item['version']}\n" for item in json.loads(inventory))
-            constraints = root / "checks" / "requirements-before-plugins.txt"
-            constraints.write_text(freeze, encoding="utf-8")
+            constraints = checks / "requirements-before-plugins.txt"
+            replace_metadata(constraints, freeze.encode())
             command = [executable, "--no-config", "pip", "install", "--python", python_path(root), "--constraint", constraints, *[spec for spec, _ in requests]]
             emit("Checking compatibility while keeping installed package versions...")
             runner.run_command([*command, "--dry-run"], env)
             runner.run_command(command, env)
             runner.run_command([executable, "--no-config", "pip", "check", "--python", python_path(root)], env)
-            check = root / "checks" / "inspect_plugins.py"
-            check.write_text(
-                "import json, re\nfrom importlib import metadata\nfrom pathlib import Path\n"
+            check = checks / "inspect_plugins.py"
+            script = (
+                "import json, re, os\nfrom importlib import metadata\nfrom pathlib import Path\n"
+                "from tempfile import NamedTemporaryFile\n"
                 "import spectrochempy as scp\n"
                 "root = Path(__file__).resolve().parents[1]\n"
                 "normalize = lambda text: re.sub(r'[-_.]+', '-', text).lower()\n"
@@ -99,21 +100,32 @@ def install_plugins(root, official=(), external=(), *, uv=None, emit=print):
                 "found = {normalize(ep['package']) for ep in entries}\n"
                 "missing = [name for name in expected.values() if normalize(name) not in found]\n"
                 "result = {'spectrochempy': scp.__version__, 'entries': entries, 'missing': missing}\n"
-                "(root / 'checks' / 'plugins.json').write_text(json.dumps(result, indent=2) + '\\n')\n"
+                "temporary = None\n"
+                "try:\n"
+                "    with NamedTemporaryFile(mode='w', encoding='utf-8', dir=root / 'checks', delete=False) as report:\n"
+                "        temporary = Path(report.name)\n"
+                "        json.dump(result, report, indent=2)\n"
+                "    os.replace(temporary, root / 'checks' / 'plugins.json')\n"
+                "finally:\n"
+                "    if temporary is not None:\n"
+                "        temporary.unlink(missing_ok=True)\n"
                 "print(scp.plugins(verbose=True))\n"
                 "if missing: raise RuntimeError('No SpectroChemPy entry point found for: ' + ', '.join(missing))\n"
-                f"for name in {list(official)!r}: getattr(scp, name)\n",
-                encoding="utf-8",
+                f"for name in {list(official)!r}: getattr(scp, name)\n"
             )
+            replace_metadata(check, script.encode())
             runner.run_command([python_path(root), check], workspace_environment(root, base=env))
             installed = json.loads((root / "checks" / "plugins.json").read_text())
             for _, package in requests:
                 manifest.get("scientific_channels", {}).pop(re.sub(r"[-_.]+", "-", package).lower(), None)
             manifest["scientific_plugins"] = installed["entries"]
-            (root / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            replace_metadata(root / MARKER, (json.dumps(manifest, indent=2) + "\n").encode())
             versions = runner.run_command([executable, "--no-config", "--quiet", "pip", "freeze", "--python", python_path(root)], env, capture=True)
-            (root / "requirements-installed.txt").write_text(versions, encoding="utf-8")
+            replace_metadata(root / "requirements-installed.txt", versions.encode())
         emit("Scientific plugins installed and discovered. Restart JupyterLab and its kernels.")
+    except BaseException as exc:
+        primary = exc
+        raise
     finally:
-        lock.rmdir()
+        release_lock(lock, primary)
     return root

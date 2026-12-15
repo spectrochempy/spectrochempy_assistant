@@ -71,6 +71,9 @@ def main():
             Installer(args.install, shortcut=not args.no_shortcut, scp_version=args.scp_version, scp_source=args.scp_source, scp_github=args.scp_github).run()
             return 0
         if args.launch:
+            from scpy_installer.recovery import check_recovery
+
+            check_recovery(args.launch.expanduser().resolve())
             root, manifest = read_installation(args.launch)
             if manifest.get("status") != "ready":
                 raise ValueError("Choose a ready workspace")
