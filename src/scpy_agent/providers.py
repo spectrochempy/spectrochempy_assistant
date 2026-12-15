@@ -135,10 +135,17 @@ def native_model(provider, model, key, http, *, base_url=None):
             model, provider=MistralProvider(api_key=key, base_url=ENDPOINTS[provider], http_client=http),
         )
     if provider == "ollama":
-        from openai import AsyncOpenAI, omit
+        from openai import AsyncOpenAI
         from pydantic_ai.exceptions import ModelConnectionError
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
+
+        class OllamaClient(AsyncOpenAI):
+            @property
+            def default_headers(self):
+                # The OpenAI SDK also loads ambient OPENAI_CUSTOM_HEADERS.
+                # Only send standard JSON headers and the separately configured bearer credential.
+                return {"Accept": "application/json", "Content-Type": "application/json"}
 
         class LocalOllamaModel(OpenAIChatModel):
             async def request(self, messages, model_settings, model_request_parameters):
@@ -152,10 +159,9 @@ def native_model(provider, model, key, http, *, base_url=None):
 
         if base_url is None:
             raise ValueError("Approve an Ollama endpoint before inference.")
-        client = AsyncOpenAI(
+        client = OllamaClient(
             api_key=key, base_url=base_url, http_client=http, max_retries=0,
             organization="", project="", admin_api_key="",
-            default_headers={"OpenAI-Organization": omit, "OpenAI-Project": omit},
         )
         return LocalOllamaModel(
             model, provider=OllamaProvider(openai_client=client),

@@ -984,6 +984,7 @@ def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monke
     monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-mistral-key")
     monkeypatch.setenv("OPENAI_ORG_ID", "synthetic-org")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "synthetic-project")
+    monkeypatch.setenv("OPENAI_CUSTOM_HEADERS", "X-Api-Key: synthetic-proxy-key\nAuthorization: Bearer synthetic-ambient")
     monkeypatch.setenv("OLLAMA_API_KEY", "synthetic-ollama-key")
     requests = []
     transcript = []
@@ -999,7 +1000,7 @@ def test_gateway_ollama_approved_destination_and_tool_round_trip(tmp_path, monke
         assert request.headers["authorization"] == "Bearer " + (
             "synthetic-ollama-key" if authenticated else "ollama-local"
         )
-        assert "OpenAI-Organization" not in request.headers and "OpenAI-Project" not in request.headers
+        assert not {"openai-organization", "openai-project", "x-api-key"}.intersection(request.headers)
         body = json.loads(request.content)
         assert body["reasoning_effort"] == "none"
         assert "synthetic-" not in request.content.decode()
