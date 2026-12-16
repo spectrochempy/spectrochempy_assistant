@@ -47,7 +47,7 @@ jobs:
                   return name != "docs/usage.md" and (name.startswith(("docs/", "maintainers/", "validation/"))
                           or ("/" not in name and name.endswith((".md", ".rst"))))
               code = any(name and not documentation(name) for name in names)
-              recovery = any(name.startswith(("src/scpy_installer/", "tests/test_recovery", "tests/test_restart", "tests/test_scientific_updates", "tests/test_desktop_launcher.py", "tests/test_save_bridge.py"))
+              recovery = any(name.startswith(("src/scpy_installer/", "tests/test_recovery", "tests/test_restart", "tests/test_private_git.py", "tests/test_scientific_updates", "tests/test_desktop_launcher.py", "tests/test_save_bridge.py"))
                              or name in {".github/workflows/ci.yml", "pyproject.toml"} for name in names)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               output.write("code=" + str(code).lower() + "\n")
@@ -64,6 +64,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Extract the original 0.2.0-alpha.1 workspace launcher
+        shell: bash
+        run: git show 1d1b2e5d3b38da43ab2bf023b7b3c5b3e99b084f:src/scpy_installer/launcher.py > alpha1-launcher.txt
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -76,11 +82,13 @@ jobs:
         run: python -c "import platform,sys; print(platform.platform()); print(sys.version)"
       - name: Install recovery test dependencies
         run: python -m pip install -e '.[test]'
-      - name: Test software recovery
+      - name: Test software recovery and first update from alpha 1
+        env:
+          SCPY_ALPHA1_LAUNCHER: alpha1-launcher.txt
         run: >-
           python -m pytest -q -rs -s
           tests/test_recovery.py tests/test_recovery_windows.py
-          tests/test_restart.py tests/test_scientific_updates.py
+          tests/test_restart.py tests/test_private_git.py tests/test_scientific_updates.py
           tests/test_desktop_launcher.py tests/test_save_bridge.py
           tests/test_installer.py::test_command_interrupt_waits_for_child_before_returning_to_rollback
   native:

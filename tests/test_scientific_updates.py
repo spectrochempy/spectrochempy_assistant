@@ -1,6 +1,9 @@
 """Scientific channel resolution and transactional updates preserve the workspace."""
 
+import hashlib
 import json
+import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -156,6 +159,38 @@ def notification_expectation(workspace, selections):
         row["package"]: {key: row.get(key) for key in ("installed", "channel", "available", "revision")}
         for row in checked["components"]
     }}
+
+
+def test_first_scientific_update_migrates_launcher_without_opening_study(workspace, monkeypatch):
+    from scpy_installer import recovery
+
+    marker = workspace / core.MARKER
+    marker.write_text(json.dumps({**json.loads(marker.read_text()), "profile": {}}))
+    current = recovery._bundled_launcher_bytes()
+    backup = "start.py.before-recovery-lock"
+    if "SCPY_ALPHA1_LAUNCHER" in os.environ:
+        legacy = Path(os.environ["SCPY_ALPHA1_LAUNCHER"]).read_bytes()
+    else:
+        # Keep local tests runnable from a source archive without Git history.
+        legacy = b"# historical launcher\n"
+        monkeypatch.setitem(core.LEGACY_LAUNCHERS, hashlib.sha256(legacy).hexdigest(), backup)
+    if os.name == "nt":
+        legacy = legacy.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    start = workspace / "start.py"
+    start.write_bytes(legacy)
+    snapshot = recovery.create_snapshot
+    calls, _, restores = configure_transaction(workspace, monkeypatch)
+    monkeypatch.setattr(recovery, "create_snapshot", snapshot)
+    selections = {"spectrochempy-nmr": {"channel": "stable"}}
+    expected = notification_expectation(workspace, selections)
+    updates.update_scientific(workspace, selections, expected=expected, uv="uv", emit=lambda text: None)
+    assert not restores
+    assert [("--dry-run" in cmd) for cmd in calls if "install" in cmd] == [True, False]
+    assert (workspace / backup).read_bytes() == legacy
+    saved, = (workspace / "backups").glob("*/software/start.py")
+    assert start.read_bytes() == saved.read_bytes() == current
+    assert (workspace / "workspace/analysis.ipynb").read_text() == "unique notebook"
+    assert not (workspace / recovery.LOCK).exists()
 
 
 def test_notification_guard_allows_unchanged_requested_update(workspace, monkeypatch):
