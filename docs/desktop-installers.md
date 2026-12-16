@@ -148,6 +148,13 @@ See [Electron signing](https://www.electronjs.org/docs/latest/tutorial/code-sign
 for the separate Developer ID and notarization path. This ad-hoc change requires
 no Apple account or certificate and adds no Windows publisher signature.
 
+The `.deb` installs English and French AppStream metadata under
+`/usr/share/metainfo/`. A local installation does not guarantee a listing in
+Ubuntu App Center. When preparing a release, add the new version and date
+at the top of the release list in
+`desktop/org.spectrochempy.assistant.desktop.metainfo.xml`.
+The Ubuntu 24.04 installer job validates the installed file with AppStream.
+
 The `.deb` uses electron-builder's default native menu, sandbox and AppArmor
 installation hooks. Sandboxing remains enabled: the installed application never
 automatically adds `--no-sandbox`. Do not run it as root or change global Ubuntu

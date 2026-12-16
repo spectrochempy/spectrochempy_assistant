@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -66,7 +67,18 @@ def test_native_build_checks_mac_seal_before_hashing_and_records_its_scope(
                     assert config["rpm"]["artifactName"].endswith("_linux_x86_64.rpm")
                 else:
                     assert "depends" not in config["deb"]
-                    assert config["deb"]["fpm"] == ["--depends", "libasound2t64 | libasound2"]
+                    args = config["deb"]["fpm"]
+                    assert args[:2] == ["--depends", "libasound2t64 | libasound2"]
+                    source, destination = args[2].rsplit("=", 1)
+                    assert destination == f"/usr/share/metainfo/{config['appId']}.metainfo.xml"
+                    component = ET.parse(source).getroot()
+                    package = json.loads((stage / "package.json").read_text())
+                    assert component.findtext("id") == config["appId"]
+                    assert component.findtext("name") == config["productName"]
+                    assert component.findtext("project_license") == package["license"]
+                    assert component.findtext("launchable[@type='desktop-id']") == package["desktopName"] + ".desktop"
+                    assert component.findtext("icon[@type='stock']") == config["executableName"]
+                    assert component.find("releases/release").get("version") == package["version"]
             (output / filename).write_bytes(b"fixture")
 
     def verify(app):
