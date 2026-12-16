@@ -10,10 +10,10 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
-In alpha 3, a new Desktop workspace defaults to **RC** under **SpectroChemPy
+In alpha 4, a new Desktop workspace defaults to **RC** under **SpectroChemPy
 source**. This installs the newest published release candidate. You can
 select **Stable** or choose **Pinned published version** and enter
-`1.5.0rc2` to reproduce the recommended alpha 3 setup. Existing workspaces
+`1.5.0rc3` to reproduce the recommended alpha 4 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.
 
@@ -76,7 +76,8 @@ downloading a notebook, supplying measurements or connecting an AI account.
 1. In Desktop Home, choose **Help & resources → 1D NMR example · Adjust phase**.
    The study includes a synthetic proton signal with two peaks.
 2. If you need the NMR plugin, choose **Manage software…**. In an alpha
-   workspace we recommend **RC** for SpectroChemPy and NMR. Select the
+   workspace we recommend **RC** for SpectroChemPy and NMR. For alpha 4,
+   the recommended versions are `1.5.0rc3` and `0.8.0rc4` respectively. Select the
    components to install and apply the changes. Existing channels are preserved
    unless you change them.
 3. Choose **Copy to my workspace**, create the study, review the notebook and
