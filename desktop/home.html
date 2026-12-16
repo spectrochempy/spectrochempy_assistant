@@ -166,6 +166,7 @@
       </section>
       <section id="panel-software" class="settings-panel" aria-labelledby="software-title">
         <h2 id="software-title">Scientific software</h2>
+        <section id="dev-sources" aria-label="Development kernel" aria-live="polite" hidden></section>
         <p class="muted">Choose the components to change. Stable and RC use published releases; Latest follows official master; Pinned uses an exact version.</p>
         <div class="actions settings-primary-actions"><button id="check-versions" data-ready="true">Check versions</button><button id="apply-scientific" data-ready="true" class="primary">Save and apply selected</button></div>
         <div class="table-scroll"><table><thead><tr><th>Component</th><th>Installed</th><th>Channel</th><th>Pinned version</th><th>Available</th></tr></thead><tbody id="scientific-rows"></tbody></table></div>
@@ -207,6 +208,22 @@
         <h2 id="preferences-title">SpectroChemPy preferences</h2><p class="muted">Defaults for new kernels. Existing studies retain their data paths and running kernels retain their current settings.</p>
         <form id="preferences-form"><label for="preference-datadir">Default data folder</label><div class="actions"><input id="preference-datadir" required><button type="button" id="browse-datadir">Browse…</button></div>
           <label for="preference-delimiter">CSV separator</label><select id="preference-delimiter"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value=" ">Space</option></select>
+          <div id="preference-errors" hidden>
+            <label for="preference-traceback">SpectroChemPy errors</label>
+            <select id="preference-traceback" aria-describedby="preference-error-help">
+              <option value="auto">Automatic — compact in notebooks</option>
+              <option value="compact">Compact — show the calling line and message</option>
+              <option value="full">Full — show the complete traceback</option>
+            </select>
+            <p class="muted" id="preference-error-help">Run <code>%tb</code> in a notebook cell after an error to see the full traceback once.</p>
+          </div>
+          <label for="notebook-open">When opening a study from Home</label>
+          <select id="notebook-open" aria-describedby="notebook-open-help">
+            <option value="ask">Offer to run the notebook</option>
+            <option value="auto">Run previously approved code automatically</option>
+            <option value="manual">Open without a reminder</option>
+          </select>
+          <p class="muted" id="notebook-open-help">Applies to fresh sessions in this workspace. Automatic mode asks you to review new or changed code. Each run can write files outside the workspace or access the network. Imported files can change.</p>
           <div class="actions"><button id="save-preferences" data-ready="true" class="primary" type="submit">Save preferences</button><button type="button" id="cancel-preferences">Cancel edits</button></div>
         </form>
       </section>

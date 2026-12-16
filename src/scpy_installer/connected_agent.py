@@ -123,7 +123,11 @@ def serve_connection(assistant, *, desktop=True, live=True):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ImageContent, TextContent, ToolAnnotations
 
-    server = FastMCP("SpectroChemPy Assistant")
+    server = FastMCP("SpectroChemPy Assistant", instructions=(
+        "When writing or reviewing notebooks, prefer the installed public SpectroChemPy API "
+        "(import spectrochempy as scp). Keep coordinates, units and masks on NDDataset and Coord. "
+        "Check equivalence before replacing external calls. Explain gaps that require other libraries."
+    ))
     report_scope_errors = os.environ.get(GATEWAY_CHILD) == "1"
 
     def scoped_call(call, *args, **kwargs):
@@ -319,13 +323,19 @@ def serve_connection(assistant, *, desktop=True, live=True):
                     anchor_id: str | None = None) -> dict:
         """Insert one cell without running or saving. Supply an anchor ID for before or after.
         Use the current notebook revision. On revision_conflict, reread the notebook.
+        Prefer public SpectroChemPy calls for reading, processing, plotting and export.
+        For evenly spaced coordinates consider scp.Coord.linspace directly.
         """
         return assistant.request("insert_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_type=cell_type, source=source, position=position, anchor_id=anchor_id)
 
     @live_tool()
     def update_cell(study_handle: str, expected_revision: str, cell_id: str, source: str) -> dict:
-        """Replace only the selected cell source. Existing outputs may describe the previous source."""
+        """Replace only the selected cell source. Existing outputs may describe the previous source.
+
+        Prefer the public SpectroChemPy API where equivalent. Preserve units, axes and masks.
+        Keep external calls when needed and explain why. Stay within the requested edit.
+        """
         return assistant.request("update_cell", handle=study_handle, expected_revision=expected_revision,
                                  cell_id=cell_id, source=source)
 

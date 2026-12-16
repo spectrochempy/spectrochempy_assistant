@@ -163,13 +163,22 @@ def test_real_python_configuration_matches_fresh_workspace_after_save(tmp_path, 
     other_config = folder / "OtherPreferences.json"
     other_config.write_text('{"GeneralPreferences": {"use_qt": false}}')
     other_original = other_config.read_bytes()
+    # Reuse the workspace font cache just as Desktop does on subsequent probes.
+    cache = root / "config/matplotlib"
+    cache.mkdir()
+    if os.environ.get("MPLCONFIGDIR"):
+        for index in Path(os.environ["MPLCONFIGDIR"]).glob("fontlist-v*.json"):
+            (cache / index.name).write_bytes(index.read_bytes())
     actual = prefs._probe(root, folder)
     displayed = prefs.read_preferences(root)
-    assert {key: displayed[key] for key in actual} == actual == {"datadir": str(first), "csv_delimiter": ";"}
+    expected = {"datadir": str(first), "csv_delimiter": ";"}
+    if "traceback_mode" in actual:
+        expected["traceback_mode"] = "auto"
+    assert {key: displayed[key] for key in actual} == actual == expected
     assert not (folder / prefs.FILENAME).exists()
     selected = {"datadir": str(second if configuration_path == "absolute" else first), "csv_delimiter": ","}
     prefs.save_preferences(root, selected, displayed["revision"])
-    assert prefs._probe(root, folder) == selected
+    assert prefs._probe(root, folder) == {**expected, **selected}
     assert python_config.read_bytes() == original
     assert other_config.read_bytes() == other_original
     displayed = prefs.read_preferences(root)
@@ -216,3 +225,27 @@ def test_probe_reuses_only_font_index_in_disposable_config(tmp_path, monkeypatch
     monkeypatch.setattr(prefs.subprocess, "run", run)
     prefs._probe(tmp_path, stage)
     assert index.read_text() == "index"
+
+
+def test_error_modes_preserve_missing_field_and_reject_unknown_modes(tmp_path):
+    base = {"datadir": str(tmp_path), "csv_delimiter": ","}
+    current = dict(base, traceback_mode="full")
+    assert prefs.validate_values(base, current) == current
+    for mode in ("auto", "compact", "full"):
+        selected = dict(base, traceback_mode=mode)
+        assert prefs.validate_values(selected, current) == selected
+    with pytest.raises(ValueError, match="Automatic"):
+        prefs.validate_values(dict(base, traceback_mode="silent"), current)
+    with pytest.raises(ValueError, match="does not support"):
+        prefs.validate_values(current, base)
+
+
+def test_dev_preferences_do_not_write_workspace_settings(workspace, tmp_path, monkeypatch):
+    root, path = workspace
+    original = path.read_bytes()
+    dev = tmp_path / "Dev preferences"
+    monkeypatch.setenv("SCPY_PREFERENCE_HOME", str(dev))
+    result = prefs.read_preferences(root)
+    prefs.save_preferences(root, {"datadir": result["datadir"], "csv_delimiter": ";"}, result["revision"])
+    assert prefs.read_preferences(root)["csv_delimiter"] == ";"
+    assert path.read_bytes() == original

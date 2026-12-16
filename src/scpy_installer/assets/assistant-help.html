@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="0692a00c81777e19584a9b2f0c1f4cd76d1f0a48805a36ac71e575066a1875dc">
+<meta name="scpy-help-source-sha256" content="e8bc1adb65a1efdeca8e64d4da05cd753630bac93c01c0f34c3a5e132cf64663">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -177,10 +177,20 @@ their current preferences.</p>
 <li><strong>From notebook</strong> runs <strong>Analyze notebook</strong> to review remaining suggestions. No cells run during analysis.</li>
 <li><strong>Import, inspect, and visualize</strong> provides cell previews for reading,
 inspecting, plotting and saving data.</li>
+<li><strong>NMR · Create experiment</strong> wraps a dataset with <code>scp.nmr.Experiment(fid)</code> and displays the experiment directly. The NMR plugin supplies the rich notebook display.</li>
+<li><strong>1D NMR · Fourier transform</strong> uses <code>fid.fft()</code> or, for an Experiment, <code>experiment.process(apodization=None, phase=None)</code>. Check the input type and optional size. Enter a point count, <code>64K</code> (1K = 1024 points) or a product such as <code>64 * 1024</code>. The preview shows <code>size=65536</code>. Use at least the acquired length.</li>
+<li><strong>1D NMR · Phase correction</strong> uses <code>spectrum.pk()</code> with editable angles in degrees. For these three actions, check the suggested names and code, then insert a linked cell below the selection. Run it yourself. <strong>Help &amp; results</strong> can flag a literal degree label in <code>scp.plot_multiple</code> that disagrees with a directly assigned zero-order phase.</li>
 <li><strong>Custom step… (manual)</strong> adds a reminder you can link to a cell yourself.</li>
 </ul>
 <p>Existing methods remain editable. A study can contain up to eight methods.</p>
-<p>Select a step to see guidance and its linked trials. New trials saved while
+<p>In the open study notebook, select a step to jump to its first linked code
+cell. <strong>Cell links and calls</strong> lists the other links and individual calls.
+Letters identify workflow steps across methods. Code cell numbers follow notebook order.
+Markdown headings group related steps in the panel without changing the notebook.
+The expanded step shows settings recognized in code when available. <strong>Notebook output</strong>
+summarizes saved notebook output and can outlive the kernel session. For kinetic
+models, compare the starting rates with the optimizer output before interpreting them.</p>
+<p>New trials saved while
 the step is current refer to it. Selecting a step runs no cells. Custom steps linked
 to code show the notebook&#39;s execution record. <strong>Edited</strong> means the source
 changed. <strong>To rerun</strong> flags code after a change, missing run or break in execution order.
@@ -189,6 +199,37 @@ marks such as <strong>Done</strong> and <strong>Skipped</strong>. Choose <strong
 <strong>Next step</strong> moves within the method. <strong>Deselect step</strong> clears the current
 selection. Both keep your marks. Editing a step’s text resets its mark.
 These marks are reminders for the researcher, independent of scientific validation.</p>
+<p>The right sidebar opens with your first study. Use its SpectroChemPy icon to hide or
+reopen it. You can also choose <strong>Help &amp; results</strong> under <strong>Study</strong> on the left.
+The browser remembers your choice.</p>
+<ul>
+<li><strong>Help</strong> follows the selected cell. It shows an excerpt from the notebook, recognized
+calls and short introductions to supported methods with links to tutorials.
+For simple coordinates built with NumPy inside a Coord constructor it can
+suggest using scp.Coord.linspace directly. Suggestions never change code.
+Help summarizes the recorded exception and up to three distinct Python warnings
+recognized in the selected cell’s standard error stream. Full outputs remain in the notebook.
+After a failed assignment, the kernel may still hold an older value. Help names
+the target when the traceback identifies a single supported assignment.
+When SpectroChemPy reports a short FFT or zero-fill target, Help shows the
+requested and available lengths and the minimum size that keeps all points.
+This also works when the requested size comes from a variable.
+For a simple 1D NMR read and FFT, Help can compare the displayed FID length,
+the requested size and a grid mentioned explicitly in the preceding Markdown.</li>
+<li><strong>Results</strong> summarizes recognized notebook displays. Run the notebook to fill
+in missing results. Review the proposed cells before confirming. For MCR-ALS,
+display the fitted model&#39;s result at the end of the fitting cell to compare
+relative reconstruction errors, iteration counts and ALS convergence. A successful
+kinetic optimizer can coexist with an ALS loop that did not converge.
+Check the inputs and preprocessing before comparing fits. Changed or out-of-order
+cells can hide earlier values until rerun.</li>
+<li><strong>Journal</strong> previews your existing study notes and opens them for editing.</li>
+<li><strong>History</strong> gives access to recent runs, comparison and the study project.
+Save reusable datasets explicitly with <strong>Save to Project</strong>.</li>
+</ul>
+<p>Connected agents receive guidance to prefer equivalent public SpectroChemPy calls
+and preserve coordinates, masks and units when writing notebooks. Check the code
+and the installed API before accepting a proposed substitution.</p>
 <p>Under <strong>Workflow tools</strong>, <strong>Preview notebook</strong> shows the current cells and the proposed additions
 in notebook order. <strong>Generate missing steps</strong> focuses on gaps. Both let you
 edit and select proposals before <strong>Insert selected cells</strong>. Use the arrows
@@ -342,6 +383,8 @@ not prove a particular proposal was run. Open <strong>Compare trials…</strong>
 with a saved trial and choose another trial to compare. Scientific decisions
 remain in Project.</p>
 <h2>Run through the end of the notebook</h2>
+<p>In Desktop, <strong>Settings → Preferences → When opening a study from Home</strong> defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.</p>
+<p>Only approve notebooks you trust. Python can access files outside the workspace and the network. Every run can repeat exports or other side effects. Approval checks notebook code only. Imported modules and data can change independently.</p>
 <p>When the current Python session has no recorded inputs, <strong>Start here</strong> or <strong>Restore notebook session</strong> appears below the methods in <strong>Workflow</strong>. <strong>Run notebook…</strong> previews
 all code before you confirm. <strong>Later</strong> hides the offer for this kernel
 session. Saved plots can still be visible even when the kernel is new.

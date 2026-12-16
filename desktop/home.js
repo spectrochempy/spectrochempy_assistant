@@ -63,7 +63,7 @@ async function refresh() {
   const id = ++refreshId;
   const state = await window.assistant.status();
   if (id !== refreshId) return;
-  $('app-version').textContent = state.appVersion ? 'v' + state.appVersion : '';
+  $('app-version').textContent = state.appVersion ? 'v' + state.appVersion + (state.isDev ? ' · Dev' : '') : '';
   ready = state.status === 'ready';
   selectedWorkspace = Boolean(state.root);
   window.setUpdateWorkspace?.(state.root || '', state.check_latest);

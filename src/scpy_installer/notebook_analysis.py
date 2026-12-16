@@ -55,6 +55,11 @@ def _arguments(call):
     # Avoid exposing paths, string literals or arbitrary source in the panel.
     args = []
     for arg in call.args[:6]:
+        if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute)
+                and arg.func.attr == "copy" and not arg.args and not arg.keywords
+                and (original := _qualified(arg.func.value))):
+            args.append(original[:48] + ".copy()")
+            continue
         name = _qualified(arg)
         if name:
             args.append(name[:48])
@@ -121,6 +126,250 @@ def _references(value, sources, modules, functions):
     return {sources[n] for n in names if n in sources}, calls, nmr
 
 
+def _numeric(node):
+    if isinstance(node, ast.Constant) and type(node.value) in (float, int):
+        text = str(node.value)
+        if len(text) <= 24 and text != "inf":
+            return text
+
+
+def _kinetics(args, literals):
+    """Recognize simple reaction schemes and adjacent numeric starting values."""
+    def resolve(node):
+        return literals.get(node.id) if isinstance(node, ast.Name) else node
+
+    if len(args) != 3:
+        return
+    scheme, initial, rates = args
+    if isinstance(rates, ast.Call) and _qualified(rates.func) == "list" and len(rates.args) == 1:
+        rates = rates.args[0]
+    scheme, initial, rates = map(resolve, (scheme, initial, rates))
+    sequence = (ast.List, ast.Tuple)
+    if not (isinstance(scheme, sequence) and isinstance(initial, ast.Dict)
+            and isinstance(rates, sequence) and 0 < len(scheme.elts) == len(rates.elts) <= 6
+            and 0 < len(initial.keys) <= 8):
+        return
+    reactions = []
+    species = set()
+    symbol = r"[A-Za-z]\w{0,11}"
+    for node in scheme.elts:
+        text = getattr(node, "value", None)
+        if not isinstance(text, str) or not re.fullmatch(fr"{symbol} *-> *{symbol}", text):
+            return
+        left, right = map(str.strip, text.split("->"))
+        species.update([left, right])
+        reactions.append(f"{left} → {right}")
+    keys = [getattr(k, "value", None) for k in initial.keys]
+    values = [_numeric(v) for v in initial.values]
+    constants = [_numeric(v) for v in rates.elts]
+    if all(isinstance(k, str) and k in species for k in keys) and all(values + constants):
+        return {"reactions": reactions, "initial": [f"{k}={v}" for k, v in zip(keys, values)],
+                "rates": constants}
+
+
+def _context(call, method, literals):
+    if method == "ActionMassKinetics":
+        if kinetics := _kinetics(call.args, literals):
+            return {"kinetics": kinetics}
+    if method == "ModelProfile":
+        for kw in call.keywords:
+            if kw.arg == "components" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                indices = [_numeric(v) for v in kw.value.elts]
+                if 0 < len(indices) <= 12 and all(indices):
+                    return {"components": indices}
+    if method == "MCRALS":
+        for kw in call.keywords:
+            if kw.arg == "constraints" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                names = [_qualified(v) for v in kw.value.elts]
+                if 0 < len(names) <= 8 and all(n and len(n) <= 48 for n in names):
+                    return {"constraints": names}
+    return {}
+
+
+def _assignment_lines(statements):
+    """Bound the hints used to locate a failed top-level assignment."""
+    rows = []
+    for stmt in statements:
+        if isinstance(stmt, ast.Assign):
+            targets = stmt.targets
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            targets = [stmt.target]
+        else:
+            continue
+        names = [node.id for target in targets for node in ast.walk(target)
+                 if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+                 and node.id != "_" and len(node.id) <= 64]
+        if names:
+            rows.append([stmt.lineno, stmt.end_lineno, names[:6]])
+            if len(rows) == 64:
+                break
+    return rows
+
+
+def _phase_input(call, modules):
+    """Literal phase angles and UTF-8 token locations for a single call."""
+    if not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name):
+        return
+    name = call.func.value.id
+    functional = modules.get(name) == "spectrochempy"
+    if functional:
+        if len(call.args) != 1 or not isinstance(call.args[0], ast.Name):
+            return
+        name = call.args[0].id
+    elif call.args:
+        return
+    if not re.fullmatch(r"[a-zA-Z_]\w{0,62}", name, re.ASCII):
+        return
+    values, spans = {}, {}
+    for kw in call.keywords:
+        if kw.arg not in ("phc0", "phc1", "pivot") or kw.arg in values:
+            return
+        node = kw.value
+        sign = 1
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            sign = -1 if isinstance(node.op, ast.USub) else 1
+            node = node.operand
+        if _numeric(node) is None or kw.value.lineno != kw.value.end_lineno:
+            return
+        value = sign * node.value
+        if kw.arg == "pivot":
+            if not 0 <= value < 262144 or int(value) != value:
+                return
+            value = int(value)
+        elif abs(value) > 100000:
+            return
+        values[kw.arg] = value
+        spans[kw.arg] = [kw.value.lineno, kw.value.col_offset, kw.value.end_col_offset]
+    # Insert missing options before the first keyword, leaving comments intact.
+    first = call.keywords[0] if call.keywords else None
+    insert = [first.lineno, first.col_offset] if first else [call.end_lineno, call.end_col_offset - 1]
+    return dict(source=name, values=values, spans=spans, insert=insert, functional=functional,
+                start=[call.lineno, call.col_offset], end=[call.end_lineno, call.end_col_offset])
+
+
+def _plot_hints(call, modules, detail, phases):
+    """Only direct dataset references, never evaluate a plot argument."""
+    receiver = call.func.value
+    kw = {arg.arg: arg.value for arg in call.keywords}
+    zoom = "xlim" not in kw and None not in kw
+    if call.func.attr == "plot":
+        target = receiver
+    elif (isinstance(receiver, ast.Name) and modules.get(receiver.id) == "spectrochempy"
+          and not any(isinstance(arg, ast.Starred) for arg in call.args)):
+        curves = call.args[0] if call.args else kw.get("datasets")
+        if not isinstance(curves, (ast.List, ast.Tuple)) or not curves.elts:
+            return
+        target = curves.elts[0]
+        if duplicate := _duplicate_curve(call, curves, kw):
+            detail["duplicate_curve"] = duplicate
+        elif phases and (hint := _phase_label(call, curves, kw, phases)):
+            detail["phase_label"] = hint
+    else:
+        return
+    if zoom and (ref := _qualified(target)) and re.fullmatch(r"[a-zA-Z_]\w{0,62}(?:\.real)?", ref):
+        detail["zoom_reference"] = ref
+
+
+def _phase_label(call, curves, keywords, phases):
+    """Compare only literal degree labels with simple zero-order corrections."""
+    labels = call.args[3] if len(call.args) > 3 else keywords.get("labels")
+    if not (isinstance(labels, (ast.List, ast.Tuple)) and 1 <= len(labels.elts) <= 128
+            and len(labels.elts) == len(curves.elts)):
+        return
+    for curve, label in zip(curves.elts, labels.elts):
+        ref = _qualified(curve)
+        if not (ref and isinstance(label, ast.Constant) and isinstance(label.value, str)):
+            continue
+        name = ref.removesuffix(".real")
+        if name not in phases or len(name) > 64 or len(label.value) > 32:
+            continue
+        angle = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)\s*°", label.value.strip())
+        if angle and abs((float(angle[1]) - phases[name] + 180) % 360 - 180) > 1e-6:
+            return dict(variable=name, angle=phases[name], label=float(angle[1]))
+
+
+def _duplicate_curve(call, curves, keywords):
+    """Report one repeated reference per plot, without returning label text."""
+    labels = call.args[3] if len(call.args) > 3 else keywords.get("labels")
+    if not (isinstance(curves, (ast.List, ast.Tuple)) and isinstance(labels, (ast.List, ast.Tuple))
+            and len(curves.elts) == len(labels.elts) and 2 <= len(curves.elts) <= 128):
+        return
+    if any(isinstance(arg, ast.Starred) for arg in curves.elts + labels.elts):
+        return
+    seen = {}
+    for i, (curve, label) in enumerate(zip(curves.elts, labels.elts)):
+        ref = _qualified(curve)
+        if not (ref and len(ref) <= 96 and isinstance(label, ast.Constant)
+                and isinstance(label.value, str) and label.value.strip()):
+            continue
+        first = seen.setdefault(ref, i)
+        other = labels.elts[first]
+        if other.value.strip() != label.value.strip():
+            return dict(reference=ref, positions=[first + 1, i + 1],
+                        spans=[[n.lineno, n.col_offset, n.end_col_offset] if n.lineno == n.end_lineno else None
+                               for n in (other, label)])
+
+
+def _fft_input(statements):
+    """Recognize simple displayed FFTs with a leading slice or explicit grid size."""
+    if len(statements) < 2:
+        return None
+    *prefix, assign, display = statements
+    if not (isinstance(assign, ast.Assign) and len(assign.targets) == 1
+            and isinstance(assign.targets[0], ast.Name) and isinstance(display, ast.Expr)
+            and isinstance(display.value, ast.Name) and display.value.id == assign.targets[0].id):
+        return None
+    call = assign.value
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+            and call.func.attr == "fft" and not call.args):
+        return None
+    source = call.func.value
+    info = {"output": display.value.id}
+    if call.keywords:
+        if len(call.keywords) != 1 or call.keywords[0].arg not in ("size", "si"):
+            return None
+        size = call.keywords[0].value
+        if isinstance(size, ast.Name) and prefix:
+            binding = prefix.pop()
+            if not (isinstance(binding, ast.Assign) and len(binding.targets) == 1
+                    and isinstance(binding.targets[0], ast.Name) and binding.targets[0].id == size.id):
+                return None
+            size = binding.value
+        factors = [size.left, size.right] if isinstance(size, ast.BinOp) and isinstance(size.op, ast.Mult) else [size]
+        if not all(isinstance(n, ast.Constant) and type(n.value) is int and 0 < n.value < 2**31 for n in factors):
+            return None
+        info["requested"] = factors[0].value * (factors[1].value if len(factors) == 2 else 1)
+        if info["requested"] >= 2**31:
+            return None
+    if (isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute)
+            and source.func.attr == "copy" and not source.args and not source.keywords):
+        source = source.func.value
+    if isinstance(source, ast.Name) and prefix:
+        alias = prefix.pop()
+        if not (isinstance(alias, ast.Assign) and len(alias.targets) == 1
+                and isinstance(alias.targets[0], ast.Name) and alias.targets[0].id == source.id):
+            return None
+        source = alias.value
+    if isinstance(source, ast.Subscript) and isinstance(source.slice, ast.Slice):
+        part = source.slice
+        if part.lower or part.step:
+            return None
+        upper = part.upper
+        if isinstance(upper, ast.Name) and prefix:
+            size = prefix.pop()
+            if not (isinstance(size, ast.Assign) and len(size.targets) == 1
+                    and isinstance(size.targets[0], ast.Name) and size.targets[0].id == upper.id):
+                return None
+            upper = size.value
+        if not (isinstance(upper, ast.Constant) and type(upper.value) is int and 0 < upper.value < 2**31):
+            return None
+        info["limit"] = upper.value
+        source = source.value
+    if prefix or not isinstance(source, ast.Name) or max(len(source.id), len(display.value.id)) > 64:
+        return None
+    return dict(info, source=source.id)
+
+
 def analyze(cells):
     if not isinstance(cells, list) or len(cells) > 1000 or any(
         not isinstance(s, str) or len(s) > 64000 for s in cells
@@ -129,9 +378,10 @@ def analyze(cells):
     models, origins, latest, fits = {}, {}, {}, []
 
     # Edges describe source-level references, never kernel state or observed provenance.
-    sources, operations = {}, {}
+    sources, operations, phases = {}, {}, {}
     modules = {"scp": "spectrochempy"}
 
+    numpy_aliases = set()
     functions = {}
     remaining = 2000
 
@@ -160,10 +410,34 @@ def analyze(cells):
                           start=node.lineno, end=node.end_lineno, arguments=_arguments(node))
             if targets and (node is value or getattr(value, "elt", None) is node):
                 detail["output"] = targets[0][:64]
+                if len(targets) > 1:
+                    detail["outputs"] = [t[:64] for t in targets[:8]]
+            if method == "pk" and not definition and (phase := _phase_input(node, modules)):
+                detail["phase_input"] = phase
+            if method.startswith("plot") or method == "multiplot":
+                if method in ("plot", "plot_multiple") and isinstance(node.func, ast.Attribute):
+                    _plot_hints(node, modules, detail, phases)
+                for kw in node.keywords:
+                    title = kw.value
+                    if (kw.arg == "title" and isinstance(title, ast.Constant)
+                            and isinstance(title.value, str) and title.lineno == title.end_lineno):
+                        detail["title_span"] = [title.lineno, title.col_offset, title.end_col_offset]
+            # Only suggest a coordinate factory when the caller already requests a Coord.
+            if (node is value and detail["name"] == "scp.Coord" and "scp" in modules
+                    and len(node.args) == 1 and isinstance(node.args[0], ast.Call)
+                    and all(k.arg in ("title", "units") for k in node.keywords)):
+                inner = node.args[0]
+                if (isinstance(inner.func, ast.Attribute) and inner.func.attr == "linspace"
+                        and isinstance(inner.func.value, ast.Name) and inner.func.value.id in numpy_aliases
+                        and len(inner.args) in (2, 3) and not inner.keywords
+                        and all(_numeric(arg) is not None for arg in inner.args)):
+                    detail["coordinate_factory"] = True
             if definition:
                 detail["definition"] = definition
             if repeated:
                 detail["repeated"] = True
+            if node is value and not definition:
+                detail.update(_context(node, method, literals))
             details.append(detail)
             remaining -= 1
         for method in calls:
@@ -178,9 +452,11 @@ def analyze(cells):
         return targets
 
     def forget(name):
+        numpy_aliases.discard(name)
         modules.pop(name, None)
         functions.pop(name, None)
         sources.pop(name, None)
+        phases.pop(name, None)
         models.pop(name, None)
         latest.pop(name, None)
         origins.pop(name, None)
@@ -189,13 +465,26 @@ def analyze(cells):
                 previous["variable"] = None
 
     def visit(statements):
+        previous = None
         for stmt in statements:
+            # Resolve only a contiguous run of plain literals in this scope.
+            if (isinstance(previous, ast.Assign) and len(previous.targets) == 1
+                    and isinstance(previous.targets[0], ast.Name)
+                    and isinstance(previous.value, (ast.List, ast.Tuple, ast.Dict))
+                    and all(isinstance(n, (ast.Constant, ast.List, ast.Tuple, ast.Dict, ast.Load))
+                            for n in ast.walk(previous.value))):
+                literals[previous.targets[0].id] = previous.value
+            else:
+                literals.clear()
+            previous = stmt
             if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                 prefix = (stmt.module or "") + "." if isinstance(stmt, ast.ImportFrom) else ""
                 for alias in stmt.names:
                     key = alias.asname or alias.name.split(".")[0]
                     forget(key)
                     module = prefix + alias.name
+                    if module == "numpy" and isinstance(stmt, ast.Import):
+                        numpy_aliases.add(key)
                     if module.split(".")[0] == "spectrochempy":
                         modules[key] = module
                 continue
@@ -276,6 +565,10 @@ def analyze(cells):
                     for key in _names(target):
                         forget(key)
                         origins[key] = index
+            if (name and isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+                    and value.func.attr == "pk" and (phase := _phase_input(value, modules))
+                    and "phc0" in phase["values"] and phase["values"].get("phc1", 0) == 0):
+                phases[name] = phase["values"]["phc0"]
             if alias:
                 modules[name] = alias
             for key in tracked:
@@ -296,13 +589,20 @@ def analyze(cells):
                 if len(fits) > 128:
                     raise ValueError("Too many fits")
 
+    assignments = {}
     for index, source in enumerate(cells):
         current = []
+        literals = {}
         if not source.strip():
             continue
         try:
             tree = ast.parse(source)
             visit(tree.body)
+            if (rows := _assignment_lines(tree.body)):
+                assignments[str(index)] = rows
+            item = operations.get(index)
+            if item and "fft" in item["calls"] and (info := _fft_input(tree.body)):
+                item["fft_input"] = info
         except (SyntaxError, RecursionError, OverflowError):
             functions.clear()
             # A display magic does not change module aliases or undo shadowing.
@@ -318,7 +618,7 @@ def analyze(cells):
                 item["variable"] = None
     for item in operations.values():
         item["parents"] = sorted(item["parents"])[:64]
-    return {"fits": fits, "operations": list(operations.values())}
+    return {"fits": fits, "operations": list(operations.values()), "assignments": assignments}
 
 
 def _compact(value, output=False):

@@ -196,11 +196,22 @@ Under **Workflow**, choose **+ Add method…**.
 - **From notebook** runs **Analyze notebook** to review remaining suggestions. No cells run during analysis.
 - **Import, inspect, and visualize** provides cell previews for reading,
   inspecting, plotting and saving data.
+- **NMR · Create experiment** wraps a dataset with `scp.nmr.Experiment(fid)` and displays the experiment directly. The NMR plugin supplies the rich notebook display.
+- **1D NMR · Fourier transform** uses `fid.fft()` or, for an Experiment, `experiment.process(apodization=None, phase=None)`. Check the input type and optional size. Enter a point count, `64K` (1K = 1024 points) or a product such as `64 * 1024`. The preview shows `size=65536`. Use at least the acquired length.
+- **1D NMR · Phase correction** uses `spectrum.pk()` with editable angles in degrees. For these three actions, check the suggested names and code, then insert a linked cell below the selection. Run it yourself. **Help & results** can flag a literal degree label in `scp.plot_multiple` that disagrees with a directly assigned zero-order phase.
 - **Custom step… (manual)** adds a reminder you can link to a cell yourself.
 
 Existing methods remain editable. A study can contain up to eight methods.
 
-Select a step to see guidance and its linked trials. New trials saved while
+In the open study notebook, select a step to jump to its first linked code
+cell. **Cell links and calls** lists the other links and individual calls.
+Letters identify workflow steps across methods. Code cell numbers follow notebook order.
+Markdown headings group related steps in the panel without changing the notebook.
+The expanded step shows settings recognized in code when available. **Notebook output**
+summarizes saved notebook output and can outlive the kernel session. For kinetic
+models, compare the starting rates with the optimizer output before interpreting them.
+
+New trials saved while
 the step is current refer to it. Selecting a step runs no cells. Custom steps linked
 to code show the notebook's execution record. **Edited** means the source
 changed. **To rerun** flags code after a change, missing run or break in execution order.
@@ -209,6 +220,38 @@ marks such as **Done** and **Skipped**. Choose **To do** to clear a mark.
 **Next step** moves within the method. **Deselect step** clears the current
 selection. Both keep your marks. Editing a step’s text resets its mark.
 These marks are reminders for the researcher, independent of scientific validation.
+
+The right sidebar opens with your first study. Use its SpectroChemPy icon to hide or
+reopen it. You can also choose **Help & results** under **Study** on the left.
+The browser remembers your choice.
+
+- **Help** follows the selected cell. It shows an excerpt from the notebook, recognized
+  calls and short introductions to supported methods with links to tutorials.
+  For simple coordinates built with NumPy inside a Coord constructor it can
+  suggest using scp.Coord.linspace directly. Suggestions never change code.
+  Help summarizes the recorded exception and up to three distinct Python warnings
+  recognized in the selected cell’s standard error stream. Full outputs remain in the notebook.
+  After a failed assignment, the kernel may still hold an older value. Help names
+  the target when the traceback identifies a single supported assignment.
+  When SpectroChemPy reports a short FFT or zero-fill target, Help shows the
+  requested and available lengths and the minimum size that keeps all points.
+  This also works when the requested size comes from a variable.
+  For a simple 1D NMR read and FFT, Help can compare the displayed FID length,
+  the requested size and a grid mentioned explicitly in the preceding Markdown.
+- **Results** summarizes recognized notebook displays. Run the notebook to fill
+  in missing results. Review the proposed cells before confirming. For MCR-ALS,
+  display the fitted model's result at the end of the fitting cell to compare
+  relative reconstruction errors, iteration counts and ALS convergence. A successful
+  kinetic optimizer can coexist with an ALS loop that did not converge.
+  Check the inputs and preprocessing before comparing fits. Changed or out-of-order
+  cells can hide earlier values until rerun.
+- **Journal** previews your existing study notes and opens them for editing.
+- **History** gives access to recent runs, comparison and the study project.
+  Save reusable datasets explicitly with **Save to Project**.
+
+Connected agents receive guidance to prefer equivalent public SpectroChemPy calls
+and preserve coordinates, masks and units when writing notebooks. Check the code
+and the installed API before accepting a proposed substitution.
 
 Under **Workflow tools**, **Preview notebook** shows the current cells and the proposed additions
 in notebook order. **Generate missing steps** focuses on gaps. Both let you
@@ -383,6 +426,10 @@ with a saved trial and choose another trial to compare. Scientific decisions
 remain in Project.
 
 ## Run through the end of the notebook
+
+In Desktop, **Settings → Preferences → When opening a study from Home** defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.
+
+Only approve notebooks you trust. Python can access files outside the workspace and the network. Every run can repeat exports or other side effects. Approval checks notebook code only. Imported modules and data can change independently.
 
 When the current Python session has no recorded inputs, **Start here** or **Restore notebook session** appears below the methods in **Workflow**. **Run notebook…** previews
 all code before you confirm. **Later** hides the offer for this kernel

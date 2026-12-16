@@ -16,7 +16,7 @@ const {notebookActions, notebookRequest, operations} = require(notebookAdapter +
 const { loadLab, withTimeout } = require('./lifecycle.cjs');
 const { installDesktopNavigation } = require('./lab-navigation.cjs');
 const { checkpointFromURL, recoveryForOpen } = require('./session-state.cjs');
-const { runtime } = require('./runtime.cjs');
+const { runtime, devSources } = require('./runtime.cjs');
 const { resources, resourceView, helpLinks } = require('./resources.cjs');
 
 const {linuxPackage} = require('./package.json');
@@ -160,9 +160,23 @@ function rootRequired() {
 
 function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
   return new Promise((resolve, reject) => {
+    const env = {...process.env};
+    delete env.SCPY_PREFERENCE_HOME;
+    delete env.SCPY_PREFERENCE_SOURCES;
+    if (!app.isPackaged && ['preferences','preferences-save'].includes(action) &&
+        root === env.SCPY_DESKTOP_WORKSPACE && env.SCPY_DEV_KERNEL_SPEC) {
+      // Only the launcher's private kernel can redirect Dev preferences.
+      const spec = JSON.parse(fs.readFileSync(env.SCPY_DEV_KERNEL_SPEC, 'utf8'));
+      const {SCP_CONFIG_HOME: home, PYTHONPATH: sources} = spec.env;
+      if (!path.isAbsolute(home) || !sources.split(path.delimiter).every(source => path.isAbsolute(source))) {
+        throw new Error('Check the Dev kernel preferences and source folders.');
+      }
+      env.SCPY_PREFERENCE_HOME = home;
+      env.SCPY_PREFERENCE_SOURCES = sources;
+    }
     const log = fs.openSync(path.join(app.getPath('userData'), 'workspace-management.log'), 'a', 0o600);
     let child;
-    try { child = spawn(controller.executable, [...controller.prefix, 'settings', root], {env:process.env, windowsHide:true, stdio:['pipe','pipe',log]}); }
+    try { child = spawn(controller.executable, [...controller.prefix, 'settings', root], {env, windowsHide:true, stdio:['pipe','pipe',log]}); }
     finally {fs.closeSync(log);}
     let buffer = '';
     let result;
@@ -180,7 +194,10 @@ function settingsBackend(root, action, values = {}, saveMode, quiet = false) {
     });
     child.once('error', () => reject(new Error('Workspace management could not start. Check workspace-management.log in the Desktop profile.')));
     child.once('close', code => {
-      if (code === 0 && result?.ok) resolve(result.result);
+      if (code === 0 && result?.ok) {
+        if (env.SCPY_PREFERENCE_HOME) result.result.devKernel = true;
+        resolve(result.result);
+      }
       else reject(new Error(result?.error || 'Workspace management failed. See workspace-management.log in the Desktop profile.'));
     });
     child.stdin.on('error', () => {});
@@ -211,7 +228,24 @@ async function settingsAction(action, values = {}) {
     if (answer.response !== 1) return {cancelled:true,message:'Software removal cancelled.'};
     if (!await stopRoots([root])) return {cancelled:true,message:'Software removal cancelled.'};
   }
+  let mode;
+  if (action === 'preferences-save') {
+    const {notebookOpen, ...scientific} = values;
+    if (notebookOpen !== undefined && !['ask','manual','auto'].includes(notebookOpen))
+      throw Error('Choose how to open a notebook.');
+    mode = notebookOpen;
+    values = scientific;
+  }
   const result = await settingsBackend(root, action, values, saveMode);
+  if (action === 'preferences' || action === 'preferences-save') {
+    const saved = state.notebookOpening?.[root]?.mode || 'ask';
+    if (mode && mode !== saved) {
+      state.notebookOpening ??= {};
+      state.notebookOpening[root] = {mode, generation:crypto.randomUUID()};
+      saveState();
+    }
+    result.notebookOpen = mode || saved;
+  }
   if (['scientific','extension','plugins','restore','install','uninstall'].includes(action) || result.changed) updates.invalidate(root);
   if (action === 'install') {
     if (typeof result.root !== 'string' || !path.isAbsolute(result.root)) throw new Error('Workspace installed. Use Choose workspace to select its folder.');
@@ -330,6 +364,9 @@ async function openStudy(name, {agent = false, requestedNavigation = navigation,
           if (${agent} && !verified) return 'unverified-notebook';
         if (window.scpyDesktopOpenRequest !== ${request} || Date.now() > ${deadline}) return false;
         lab.shell.activateById('scpy-assistant-panel');
+        if (${!agent && navigation === requestedNavigation} && verified)
+          window.scpyDesktopStudyOpened?.(widget, ${JSON.stringify(connection.study_id ?? null)},
+            ${JSON.stringify(state.notebookOpening?.[root] ?? {mode:'ask'})});
         return true;
       }
       return false;
@@ -704,6 +741,10 @@ function register(channel, handler, readOnly = false) {
 
 app.whenReady().then(async () => {
   if (!primaryInstance) return;
+  if (process.platform === 'darwin' && !app.isPackaged && process.env.SCPY_DEV_DOCK_ICON) {
+    const icon = require('electron').nativeImage.createFromPath(process.env.SCPY_DEV_DOCK_ICON);
+    if (!icon.isEmpty()) app.dock.setIcon(icon);
+  }
   const { userSettings, SettingType, UIMode } = require(path.join(upstream, 'build/out/main/config/settings.js'));
   userSettings.setValue(SettingType.uiMode, UIMode.ManagedByWebApp);
   userSettings.setValue(SettingType.uiModeForSingleFileOpen, UIMode.MultiDocument);
@@ -740,7 +781,8 @@ app.whenReady().then(async () => {
     for (const study of status.studies || []) study.opened = opened.get(study.name);
     status.studies?.sort((a, b) => (b.opened || 0) - (a.opened || 0) ||
       Number(b.name === lastStudy) - Number(a.name === lastStudy));
-    return { ...status, appVersion: app.getVersion(), workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
+    return { ...status, appVersion: app.getVersion(), isDev: !app.isPackaged,
+      workspaceName: status.root && (path.basename(status.root) || status.root), theme: nativeTheme.themeSource, hasStudy: sessions.has(root) || Boolean(lastStudy) };
   }, true);
   register('scpy:inventory', async expected => {
     if (!expected || expected !== state.root) return;
@@ -947,6 +989,7 @@ app.whenReady().then(async () => {
       return { ...created, openError: error.message };
     }
   });
+  register('scpy:dev-sources', expected => expected === state.root ? devSources(app, state.root) : [], true);
   register('scpy:settings', settingsAction);
   register('scpy:copy-connection', async () => {
     const result = await settingsBackend(rootRequired(), 'connection');

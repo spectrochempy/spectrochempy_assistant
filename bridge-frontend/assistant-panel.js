@@ -1,7 +1,10 @@
+import {inspectPlotLimits} from './fft-help.js';
+import {studyInspector} from './study-inspector.js';
+import {stepLocations,stepFacts,resultLines,stepLetter,diagnostics} from './step-context.js';
 import {observeRuns} from './native-runs.js';
 import {protectedLayout,layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
 import {captureCells,comparisonView,suggestedRun,sourceNotebook} from './run-comparison.js';
-import {observeRestore} from './restore-session.js';
+import {observeRestore,openingApproval} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
 import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,pcaHistoryFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
@@ -31,6 +34,8 @@ import { LabIcon } from '@jupyterlab/ui-components';
 import { Widget } from '@lumino/widgets';
 import logo from '../src/scpy_installer/assets/scpy.png';
 import './assistant-panel.css';
+import {nmrMethods,nmrDefaults,nmrCode} from './nmr-methods.js';
+import {openPhase} from './phase-preview.js';
 import { addAssistantResources, element } from './assistant-home';
 import { installSidebarMode } from './assistant-sidebar';
 import { StudyNavigation, studyFromStartup, discoverNotebookStudy } from './study-navigation';
@@ -341,7 +346,9 @@ export const assistantPlugin = {
     const trashStudy=element('button','scpy-quiet scpy-delete-study','Delete study…');
     const management = element('div','scpy-study-shortcuts scpy-study-management');
     management.append(create,refresh,trashStudy);
-    shortcuts.append(open,notes,data);
+    const showInspector=element('button','scpy-quiet','Help & results');
+    showInspector.title='Open study help, results, journal and history in the right sidebar.';
+    shortcuts.append(open,notes,data,showInspector);
     card.append(management,shortcuts);
     for (const [button, hint] of [
       [create, 'Start with a blank notebook or a gallery example in a new study.'],
@@ -495,7 +502,7 @@ export const assistantPlugin = {
     executionTools.append(orderNotice,restore,runButtons,compareRuns,historyNote);
     moreTools.append(element('summary','','Workflow tools'),autoLabel,secondary,previewTools,resetWorkflow);
     targetCard.append(blocks,suggestions,hint,tools,executionTools,editorTools,moreTools);
-    addMethod.title = 'Build steps from notebook code, start an import or add a manual step.';
+    addMethod.title = 'Build steps from notebook code, insert a processing cell or add a manual step.';
     previewNotebook.title = 'Review notebook cells and proposed additions without running them.';
     generateMissing.title = 'Review proposed cells for missing steps before inserting them.';
     notebookHeader.append(views);
@@ -687,12 +694,13 @@ export const assistantPlugin = {
       });
       return button;
     };
+    let openingMode="ask", openingRequest=0;
     let observedNotebook, stopObserving, stopRestore, dismissRestore;
     const firstPcaRun=()=>restore.hidden ?
       'No PCA runs saved yet. Clean run… restarts the kernel and saves the first linked run. Save any variables you need first.' :
       'No PCA runs saved yet. Choose Run notebook… to save the first linked run.';
     const updateRestore=()=>{
-      restore.hidden=!dismissRestore || !restoreRun.onclick;
+      restore.hidden=openingMode==='manual' || !dismissRestore || !restoreRun.onclick;
       const remaining=runButtons.firstElementChild;
       if (remaining) remaining.hidden=!restore.hidden;
       for (const hint of blocks.querySelectorAll('.scpy-empty-history')) hint.textContent=firstPcaRun();
@@ -1056,7 +1064,7 @@ export const assistantPlugin = {
       });
       return group;
     };
-    const runNotebook=async(study,notebook,cells,indices,{clean=false,apply=null,shortcut=false,edited=null}={})=>{
+    const runNotebook=async(study,notebook,cells,indices,{clean=false,apply=null,shortcut=false,edited=null,opening=null}={})=>{
       const widget=app.shell.currentWidget;
       const kernel=widget?.sessionContext?.session?.kernel;
       const before=snapshot(notebook);
@@ -1157,10 +1165,26 @@ export const assistantPlugin = {
         }
         list.append(saved);
       }
-      const answer=await showDialog({title:clean?'Clean run':edited?'Run as new variant':'Review cells to run',body,defaultButton:0,
-        buttons:[Dialog.cancelButton(),Dialog.okButton({label:clean?'Restart and run all':'Archive and run'})]});
-      if (!answer.button.accept) return;
-      if (!unchanged()) throw Error('Notebook changed. Review the cells again.');
+      const approval=opening && await openingApproval(opening.generation,study,kernel,cells);
+      const ready=()=>unchanged() && (!opening || opening.valid());
+      if (!ready()) return;
+      let remember;
+      if (!approval?.approved || plan.warning || orderNotice.childElementCount) {
+        if (approval && !approval.approved) {
+          remember=document.createElement('input');
+          remember.type='checkbox';
+          const label=element('label','');
+          label.append(remember,' Run this code automatically next time I open this study from Home. Imported files may change.');
+          body.node.prepend(label);
+        }
+        const answer=await showDialog({title:clean?'Clean run':edited?'Run as new variant':'Review cells to run',body,defaultButton:0,
+          buttons:[Dialog.cancelButton(),Dialog.okButton({label:clean?'Restart and run all':'Archive and run'})]});
+        if (!answer.button.accept) return;
+      } else {
+        status.textContent='Running approved notebook…';
+        body.dispose();
+      }
+      if (!ready()) throw Error('Notebook changed. Review the cells again.');
       const backup=await request('POST',{study:study.folder,study_id:study.study_id,notebook:study.notebook,
         action:'checkpoint',content:notebook.model.toJSON()},settings.baseUrl.replace(/\/$/,'')+'/scpy-assistant/variants');
       if (!backup?.path) throw Error('Notebook backup failed. No cells ran.');
@@ -1174,7 +1198,7 @@ export const assistantPlugin = {
           entry.revision=(await branchRequest(study,entry.branch,{action:'runs'})).revision;
           if (entry.previous) await archive(entry,entry.previous);
         }
-        if (!unchanged()) throw Error('Notebook changed. No cells ran.');
+        if (!ready()) throw Error('Notebook changed. No cells ran.');
         preflight(widget,indices);
         if (edited?.previous) {
           await edited.archive();
@@ -1217,6 +1241,10 @@ export const assistantPlugin = {
         }
       } catch (error) {
         throw Error(error.message+' Backup: '+backup.path);
+      }
+      if (remember?.checked) {
+        try { approval.remember(); }
+        catch { Notification.warning('Notebook ran. Automatic approval could not be saved.'); }
       }
       status.textContent='Ran '+indices.length+' code cells. Backup: '+backup.path;
     };
@@ -1464,7 +1492,7 @@ export const assistantPlugin = {
       const analysis=await analyzeNotebook(notebook,cells,rescan);
       if (!valid()) return;
       // A linked method needs fresh AST labels even when the kernel is idle.
-      if (state.guides.length && scan && scan.analysis!==analysis && analyses.get(notebook)?.result===analysis) {
+      if (scan && scan.analysis!==analysis && analyses.get(notebook)?.result===analysis) {
         renderWorkflow(study,state);
         return;
       }
@@ -1732,6 +1760,33 @@ export const assistantPlugin = {
       status.textContent = count+' cells inserted. Run them when ready.';
       await notebook.scrollToItem(notebook.activeCellIndex,'center');
     });
+    const inspector=studyInspector(app,restorer,assistantIcon,showInspector,{
+      show:showCell, run:()=>restoreRun.click(), notes:()=>notes.click(),
+      limits:(study,notebook,ref)=>{
+        if (busy || selected()!==study || activeNotebook(study)!==notebook) throw Error('Return to the study notebook.');
+        return inspectPlotLimits(app.shell.currentWidget,ref);
+      },
+      phase:(study,notebook,cell,name,call)=>{
+        if (!busy && selected()===study && activeNotebook(study)===notebook) {
+          const widget=app.shell.currentWidget;
+          const apply=async(proposal,current)=>{
+            const target=variantTarget(widget,study,null,null,cell.id,()=>current() && !busy &&
+              widget.sessionContext.session?.kernel?.status==='idle');
+            if (target.before!==cell.source) throw Error('Cell changed. Reopen the phase tool.');
+            const send=values=>branchRequest(study,{fitId:cell.id},values);
+            const {revision}=await send({action:'list'});
+            await target.apply(proposal,values=>send({...values,revision,action:'append'}));
+          };
+          openPhase(app,widget,name,cell.id,cell.source,call,apply);
+        }
+      },
+      compare:()=>compareRuns.click(), history:()=>historyButton.click(),
+      project:()=>{app.shell.activateById(panel.id); projectView.click();},
+      save:study=>transfer(study,null),
+      count:async study=>{await savingRuns; return (await workflowHistory(study,{action:'run_index'})).total;},
+      readNotes:async study=>manager.findWidget(study.notes)?.context?.model?.toString() ??
+        (await app.serviceManager.contents.get(study.notes,{type:'file',format:'text',content:true})).content
+    });
     const renderWorkflow = (study, state) => {
       const locked = busy || !persistence.entries.get(study.folder)?.loaded;
       const trials = validProject(study.project) ? study.project.trials || [] : [];
@@ -1784,6 +1839,7 @@ export const assistantPlugin = {
         scan.paths=analyzedPaths(scan.cells,scan.analysis);
       }
       const evidence=scan?.evidence;
+      const locationFor=stepLocations(scan?.cells || []);
       const fitsByBlock=new Map();
       let changed=false;
       if (scan) for (const block of state.guides) {
@@ -1828,6 +1884,8 @@ export const assistantPlugin = {
       hint.textContent = full ? 'Eight methods added. Edit a method to add more steps.'
         : state.manualWorkflow ? 'Automatic linking is off. Open Workflow tools to turn it on or analyze the notebook once.'
         : 'Recognized methods appear here automatically. You can also add a method yourself.';
+      inspector({study,notebook,scan,labels,locked,runQueue:savingRuns});
+      let ordinal=0;
       blocks.replaceChildren();
       for (const [position, block] of state.guides.entries()) {
         const method = element('details', 'scpy-method');
@@ -1863,6 +1921,10 @@ export const assistantPlugin = {
           expanded.add(block);
           if (key) activeGuides.focus(study.folder, block, key);
           else activeGuides.clearTarget(study.folder);
+          const target=key && locationFor(block.cell_links?.[key] || []);
+          if (target && activeNotebook(study)===notebook) {
+            revealCell(study,target.cell.id).catch(error=>Notification.warning(error.message));
+          }
           renderWorkflow(study, state);
           blocks.children[position].querySelector(key ? `button[value="${key}"]` : 'summary')?.focus();
         };
@@ -1877,22 +1939,47 @@ export const assistantPlugin = {
         const marked = choices.filter(([key]) => block.progress?.[key] === 'done').length;
         if (marked) heading.appendChild(element('span','scpy-step-count', ` · ${marked} done`));
         if (choices.length && !block.target) {
-          list.appendChild(element('div','scpy-assistant-muted','Select a step for guidance. No cells will run.'));
+          list.appendChild(element('div','scpy-assistant-muted','Select a step to show its linked cell. No code runs.'));
         }
+        let section='';
         for (const [i, [key, step]] of choices.entries()) {
           const active = block.target === key;
           const recipe = original && block.id==='general-import' && key==='step-'+i && importLabels[i];
-          const button = element('button', '', recipe || workflowStepLabel(block,key,step.label,fits));
+          const ids = block.cell_links?.[key] || [];
+          const location=locationFor(ids);
+          const otherSections=new Map();
+          if (block.id==='custom') for (const id of ids) {
+            const linked=locationFor([id]);
+            if (linked?.cell.type==='code' && linked.section && linked.section!==location?.section &&
+                !otherSections.has(linked.section)) otherSections.set(linked.section,linked);
+          }
+          const title=block.id==='custom' && location?.section;
+          if (title && title!==section) list.append(element('div','scpy-step-section',title));
+          section=title;
+          const fit=block.steps?.[Number(key.slice(5))]?.generated_fit &&
+            scan?.analysis?.fits?.filter(f=>ids.includes(scan.cells[f.index]?.id));
+          const name=fit?.length===1 && fit[0].variable;
+          const read=location && scan.analysis?.operations?.find(o=>o.index===location.index)?.details
+            ?.find(c=>c.outputs && /\.read(?:_\w+)?$/.test(c.name));
+          const caption=recipe || (read && step.label.startsWith('Read '+read.output+' ·') ?
+            'Read '+read.outputs.join(', ') : workflowStepLabel(block,key,step.label,fits));
+          const button = element('button', '', name ? caption+' · '+name : caption);
           button.value = key;
+          button.dataset.letter=stepLetter(++ordinal);
           button.disabled = locked;
           button.setAttribute('aria-pressed', String(active));
-          button.title = active ? 'Deselect this step' : 'Set the current step without running cells.';
+          button.title = active ? 'Deselect this step' : location ? 'Show '+labels[location.index]+' without running it.' : 'Set the current step without running cells.';
           button.onclick = () => choose(active ? null : key);
           const count = block.cell_links?.[key]?.length;
           const execution=block.id==='custom' && stepExecution(block.cell_links?.[key],evidence);
           if (execution) {
             const badge=element('span','scpy-step-mark',runLabel(execution));
             badge.title='Notebook execution record only. Check the execution order above this cell.';
+            if (location && evidence?.get(location.cell.id)==='Run recorded' &&
+                diagnostics(notebook.model.cells.get(location.index)).converged===false) {
+              badge.textContent='ALS not converged';
+              badge.classList.add('scpy-warning');
+            }
             button.appendChild(badge);
           }
           if (count && !active && !execution) button.appendChild(element('span','scpy-step-mark',count + (count===1?' cell':' cells')));
@@ -1921,17 +2008,42 @@ export const assistantPlugin = {
             };
             line.appendChild(progress);
             detail.appendChild(line);
-          } else {
-            detail.appendChild(element('div','scpy-assistant-muted',
-              !notebook ? 'Open the study notebook to see execution records.' :
-              execution==='To rerun' ? 'Earlier code changed, did not run or ran out of order. Run remaining cells to update this result.' :
-              'Based on notebook cells. The current kernel and scientific results are unverified.'));
+          } else if (!notebook || execution==='To rerun') {
+            detail.appendChild(element('div','scpy-assistant-muted',!notebook ?
+              'Open the study notebook to see execution records.' :
+              'Earlier code changed, did not run or ran out of order. Run remaining cells to update this result.'));
+          }
+          if (location?.cell.type==='code') {
+            const {index}=location;
+            const calls=scan.analysis?.operations?.find(op=>op.index===index)?.details || [];
+            const facts=stepFacts(calls,location.cell.source);
+            const displayFor=linked=>evidence.get(linked.cell.id)==='Run recorded'
+              ? resultLines(notebook.model.cells.get(linked.index),linked.cell.source) : [];
+            const display=displayFor(location);
+            if (display.length) facts.push(['Notebook output',display.join('\n')]);
+            if (facts.length) {
+              const card=element('dl','scpy-step-facts');
+              for (const [label,value] of facts) card.append(element('dt','',label),element('dd','',value));
+              detail.append(card);
+            }
+            for (const [heading,linked] of otherSections) {
+              const jump=element('button','scpy-quiet scpy-section-link',heading+' →');
+              jump.disabled=locked;
+              jump.title='Show '+labels[linked.index]+' without running it.';
+              jump.onclick=()=>showCell(study,linked.cell.id);
+              detail.append(jump);
+              const values=displayFor(linked);
+              if (values.length) {
+                const card=element('dl','scpy-step-facts');
+                card.append(element('dt','','Notebook output'),element('dd','',values.join('\n')));
+                detail.append(card);
+              }
+            }
           }
           const tip = step.requires || (original && stepTips[block.id]?.[i]);
           if (tip) detail.appendChild(element('div','scpy-step-tip',tip));
           if (recipe) importControls(detail,study,state,block,key,notebook,locked);
-          else detail.appendChild(element('div','scpy-assistant-muted',
-            'New trials will link to this step. No cells run when you select it.'));
+
           const links = element('div','scpy-method-actions');
           if (source && block.id !== 'custom') {
             const read = element('button','scpy-quiet','Open guide');
@@ -1947,7 +2059,12 @@ export const assistantPlugin = {
             links.appendChild(next);
           }
           detail.appendChild(links);
-          const ids = block.cell_links?.[key] || [];
+          const technical=ids.length ? element('details','scpy-step-links') : detail;
+          if (ids.length) {
+            technical.open=!location;
+            technical.append(element('summary','', 'Cell links and calls ('+ids.length+')'));
+            detail.append(technical);
+          }
           const activeId = notebook?.activeCell?.model?.id;
           const activeIndex = locateCell(notebook,activeId);
           if (activeIndex >= 0 && !ids.includes(activeId)) {
@@ -1960,7 +2077,7 @@ export const assistantPlugin = {
               activeGuides.changed(study.folder);
               renderWorkflow(study,state);
             };
-            detail.appendChild(attach);
+            technical.appendChild(attach);
           }
           for (const id of ids) {
             const index = locateCell(notebook,id);
@@ -1981,7 +2098,7 @@ export const assistantPlugin = {
               renderWorkflow(study,state);
             };
             row.append(go,remove);
-            detail.appendChild(row);
+            technical.appendChild(row);
             const op=scan?.analysis?.operations?.find(item=>item.index===index);
             if (!op?.details?.length) continue;
             const group=element('details','scpy-operation-list');
@@ -2005,7 +2122,7 @@ export const assistantPlugin = {
                 group.append(link);
               }
             }
-            detail.appendChild(group);
+            technical.appendChild(group);
           }
 
           const actions=element('div','scpy-method-actions scpy-trial-actions');
@@ -2135,14 +2252,91 @@ export const assistantPlugin = {
       }
     };
     const guideEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/guides';
+    const processing=element('div','');
+    guideCard.insertBefore(processing,activateGuide);
+    let insertProcessing;
+    function previewProcessing(method) {
+      processing.replaceChildren();
+      insertProcessing=null;
+      const study=selected();
+      const notebook=study && activeNotebook(study);
+      const widget=app.shell.currentWidget;
+      const index=notebook?.activeCellIndex;
+      if (!notebook?.activeCell) {
+        guideGoal.textContent='Select a cell in the study notebook first.';
+        activateGuide.disabled=true;
+        return;
+      }
+      const cells=snapshot(notebook);
+      const defaults=nmrDefaults(method,cells,index);
+      const options=nmrMethods[method];
+      guideGoal.textContent=options.hint;
+      const inputs={};
+      const preview=element('pre','scpy-data-preview');
+      const refresh=()=>{
+        try {
+          const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));
+          values.experiment=inputs.experiment?.checked;
+          const code=nmrCode(method,values);
+          preview.textContent=code;
+          activateGuide.disabled=busy;
+          insertProcessing=async()=>{
+            if (study!==selected() || notebook!==activeNotebook(study) || widget!==app.shell.currentWidget ||
+                JSON.stringify(snapshot(notebook))!==JSON.stringify(cells) || activeGuides.forStudy(study.folder).guides.length>=8)
+              throw Error('The notebook or workflow changed. Reopen Add method.');
+            const draft={target:'step-0'};
+            const at=insertWorkflowCell(widget,study,draft,'step-0',cells[index].id,
+              {study_id:study.study_id,notebook:study.notebook,code});
+            const block=activeGuides.append(study.folder,{id:'custom',title:options.title,
+              steps:[values.input+' → '+values.output]});
+            block.cell_links=draft.cell_links;
+            expanded.add(block);
+            activeGuides.focus(study.folder,block,'step-0');
+            status.textContent='Cell inserted and linked. Run it when ready.';
+            await notebook.scrollToItem(at,'center');
+          };
+        } catch (error) {
+          insertProcessing=null;
+          activateGuide.disabled=true;
+          preview.textContent=error.message;
+        }
+      };
+      for (const [key,label,value] of [['input','Input variable',defaults.input],
+        ['output','Output variable',defaults.output],...options.fields]) {
+        const field=element('label','scpy-study-field',label);
+        const input=inputs[key]=document.createElement('input');
+        if (key==='size') input.placeholder='e.g. 64K, 64 * 1024 or 65536';
+        input.value=value;
+        input.oninput=refresh;
+        field.append(input);
+        processing.append(field);
+      }
+      if (method==='fft') {
+        const label=element('label','');
+        const box=inputs.experiment=document.createElement('input');
+        box.type='checkbox';
+        box.checked=defaults.experiment;
+        box.onchange=refresh;
+        label.append(box,' Input is an NMR Experiment (use process without apodization or phasing)');
+        processing.append(label);
+      }
+      processing.append(element('p','','Insert after '+cellLabels(cells)[index]+'. Review variable names before running. Nothing runs now.'),preview);
+      refresh();
+    }
     const currentGuide = () => guideInventory.find(item => item.id === (editing?.guide.id || guides.value));
     const renderGuide = () => {
       const guide = currentGuide();
       const fromNotebook = !editing && guides.value === 'notebook';
       const free = (editing?.guide.id || guides.value) === 'custom';
       custom.hidden = !free || !!editing;
-      guideCard.hidden = !fromNotebook && !guide && (!free || !!editing);
-      for (const control of [viewGuide, copyRequest, adaptGuide, validation, prerequisite]) control.hidden = free || fromNotebook;
+      const process=!editing && Object.hasOwn(nmrMethods,guides.value);
+      processing.hidden=!process;
+      if (!process) {
+        insertProcessing=null;
+        processing.replaceChildren();
+      }
+      guideCard.hidden = !process && !fromNotebook && !guide && (!free || !!editing);
+      for (const control of [viewGuide, copyRequest, adaptGuide, validation, prerequisite]) control.hidden = process || free || fromNotebook;
       guideGoal.textContent = fromNotebook
         ? 'Find analyses such as EFA or PCA in the study notebook. Review detected steps before adding them. No cells will run.'
         : free ? 'Describe a step to track manually. You can link a notebook cell later.'
@@ -2159,12 +2353,17 @@ export const assistantPlugin = {
       activateGuide.textContent = fromNotebook ? 'Analyze notebook' : repeated ? 'Add another occurrence' : 'Add to workflow';
       adaptGuide.disabled = !guide || !selected() || busy;
       guides.disabled = busy;
+      if (process) {
+        activateGuide.textContent='Insert cell and link step';
+        previewProcessing(guides.value);
+      }
     };
     const populateGuides = () => {
       guides.replaceChildren(new Option('From notebook', 'notebook'));
       for (const item of guideInventory.filter(hasCellTemplates)) {
         guides.add(new Option(methodName(item), item.id));
       }
+      for (const [key,method] of Object.entries(nmrMethods)) guides.add(new Option(method.title,key));
       guides.add(new Option('Custom step… (manual)','custom'));
     };
     guides.addEventListener('change', renderGuide);
@@ -2192,6 +2391,7 @@ export const assistantPlugin = {
       detail.textContent = item ? `${item.language === 'fr' ? 'French' : 'English'} documents · ${
         item.data_mode === 'external-path' ? 'External data path (not shown in the file browser)' :
           item.data_available ? (item.data_mode === 'local' ? 'Local data folder' : 'Linked original data') : 'Data folder unavailable: check the disk or link'}` : 'Create your first study or select one from the list.';
+      showInspector.disabled = !item;
       open.disabled = notes.disabled = !item || busy;
       data.disabled = !item || busy || !persistence.entries.get(item.folder)?.loaded;
       copyContext.disabled = !item || busy;
@@ -2292,6 +2492,7 @@ export const assistantPlugin = {
       if (!study) {
         executionTools.hidden=true;
         observeNotebook(null);
+        inspector(null);
       }
       if (!study) return;
       const state = activeGuides.forStudy(study.folder);
@@ -2721,6 +2922,14 @@ export const assistantPlugin = {
     activateGuide.addEventListener('click', () => {
       const study = selected();
       if (!study || study.folder !== dialogStudy || busy || editing || !dialog) return;
+      if (Object.hasOwn(nmrMethods,guides.value)) {
+        const insert=insertProcessing;
+        if (insert) {
+          dialog.resolve(0);
+          void run(insert);
+        }
+        return;
+      }
       if (guides.value === 'notebook') {
         scanAfterClose = true;
         dialog.resolve(0);
@@ -3074,7 +3283,10 @@ export const assistantPlugin = {
       label: 'Return to Assistant Home',
       isVisible: () => desktop,
       execute: () => {
-        if (desktop) window.location.assign(settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/desktop/home');
+        if (!desktop) return;
+        // Older Desktop versions only intercept navigation to the fixed Home URL.
+        if (!window.dispatchEvent(new Event('scpy-assistant:home', {cancelable: true}))) return;
+        window.location.assign(settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/desktop/home');
       },
     });
     palette.addItem({command: homeCommand, category: 'SpectroChemPy'});
@@ -3104,6 +3316,34 @@ export const assistantPlugin = {
         return studySelection(selected(), widget, path, window.scpyDesktopNotebookStudies?.get(widget));
       }
     });
+    // Only a verified Home request starts this short wait. Rendering, switching
+    // tabs and kernel restarts never schedule a run.
+    if (desktop) window.scpyDesktopStudyOpened=async(widget,id,{mode,generation})=>{
+      const ticket=++openingRequest;
+      openingMode=mode;
+      updateRestore();
+      if (mode!=='auto' || !id || !generation) return;
+      const context=widget.sessionContext;
+      const visible=()=>ticket===openingRequest && !widget.isDisposed &&
+        app.shell.currentWidget===widget && !document.hidden;
+      let kernel=context.session?.kernel;
+      for (let i=0;i<200 && visible();i++) {
+        kernel??=context.session?.kernel;
+        if (kernel && (kernel!==context.session?.kernel ||
+            ['dead','restarting','autorestarting'].includes(kernel.status))) return;
+        const study=selected();
+        const notebook=widget.content;
+        if (kernel?.status==='idle' && study?.study_id===id && observedNotebook===notebook &&
+            activeNotebook(study)===notebook && dismissRestore && restoreRun.onclick &&
+            !busy && !editing && !dialog && !restoring && !closingTabs) {
+          const fresh=dismissRestore;
+          const valid=()=>visible() && dismissRestore===fresh;
+          const live=snapshot(notebook);
+          return run(()=>runNotebook(study,notebook,live,runRange(live),{opening:{generation,valid}}));
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+    };
     app.commands.addCommand('scpy-assistant:ready', {label: 'Wait for Assistant study restoration', execute: () => initialization});
     render();
   }

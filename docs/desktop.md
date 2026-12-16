@@ -77,13 +77,24 @@ the application as root or disable Ubuntu's protections globally to launch it.
 - **Documentation**, **GitHub** and **Report an issue** open inside the Desktop
   window. Use **Back to Assistant** to return to Home or **Open in browser** to
   continue in your usual browser. These pages require an Internet connection.
+- In a source build, the Dev launcher can set `SCPY_DEV_KERNEL_SPEC` to the
+  private kernel.json for `SCPY_DESKTOP_WORKSPACE`. When its Python path lists
+  the Core and optionally the NMR source directories, **Software** shows each
+  checkout, branch, revision and local changes. Hover over a row for its path.
+  Restart the kernel to load changed Python code. The channel selectors still
+  control the packages installed in the workspace.
 - Scientific channels are independent per component. Check versions is explicit;
   Save and apply selected affects only checked components. Installed plugins
   can also be updated or removed. Other PyPI plugins, local wheels
   and project folders use the existing plugin installer.
 - Preferences use Save/Cancel and revision checks. Reading or cancelling never
   saves defaults, a failed save keeps the user's input visible, and no preference
-  edit restarts an existing kernel. External MCP setup takes place in the
+  edit restarts an existing kernel. When the kernel supports
+  `scp.preferences.traceback_mode`, **SpectroChemPy errors** offers Automatic
+  (compact in notebooks), Compact (also in scripts) and Full. Run `%tb` after
+  an error to inspect the full traceback once. The Dev launcher uses its own
+  preferences folder for the local kernel.
+- External MCP setup takes place in the
   agent you use. Desktop does not collect provider credentials.
 - Workspace creation has its own new/empty-folder picker, scientific source options
   and progress display. Software removal confirms the affected workspace and

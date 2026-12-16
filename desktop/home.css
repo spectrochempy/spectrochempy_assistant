@@ -119,6 +119,11 @@ dialog input { width: 100%; }
 #settings-nav [data-panel="recovery"] { --nav-accent: var(--gold); }
 #settings-nav [aria-current="page"] { border-inline-start: 4px solid var(--nav-accent, var(--blue)); background: var(--hover); }
 .settings-panel { min-width: 0; padding: 16px; }
+#dev-sources { padding: 10px 12px; background: var(--page); border-inline-start: 3px solid var(--green); margin: 12px 0; overflow-wrap: anywhere; }
+#dev-sources > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 5px; }
+#dev-sources strong { min-width: 4ch; }
+#dev-sources code { font-size: 13px; }
+#dev-sources .changed { color: var(--gold); font-weight: 600; }
 .settings-panel .actions { margin: 16px 0; }
 .settings-panel label:not(.check) { margin-top: 16px; }
 .check { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
