@@ -37,6 +37,22 @@ def system_git(env):
             return None
         if result.returncode:
             return None
+        # A selected Xcode can still fail loading its libraries. Prefer the
+        # standalone tools over the launcher, including for Git invoked by builds.
+        tools = "/Library/Developer/CommandLineTools/usr/bin"
+        standalone = os.path.join(tools, "git")
+        candidates = [standalone, git] if not env.get("DEVELOPER_DIR") else [git, standalone]
+        for candidate in candidates:
+            try:
+                probe = subprocess.run([candidate, "--version"], env=env, capture_output=True,
+                                       timeout=5, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if probe.returncode == 0:
+                if candidate == standalone:
+                    env["PATH"] = tools + os.pathsep + env.get("PATH", os.defpath)
+                return candidate
+        return None
     return git
 
 

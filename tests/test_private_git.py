@@ -100,3 +100,44 @@ def test_macos_without_command_line_tools_does_not_invoke_git_stub(monkeypatch):
     monkeypatch.setattr(private_git.subprocess, "run", run)
     assert private_git.system_git({}) is None
     assert commands == [["/usr/bin/xcode-select", "-p"]]
+
+
+@pytest.mark.parametrize("standalone,launcher", [(True, False), (False, True), (False, False)])
+def test_macos_selected_xcode_is_not_proof_of_working_git(monkeypatch, standalone, launcher):
+    tools = "/Library/Developer/CommandLineTools/usr/bin"
+    standalone_git = os.path.join(tools, "git")
+    env = {"PATH": "/usr/bin:/bin"}
+    monkeypatch.setattr(private_git.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(private_git.shutil, "which", lambda *args, **kwargs: "/usr/bin/git")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command[0] == "/usr/bin/xcode-select":
+            return SimpleNamespace(returncode=0)
+        if command[0] == standalone_git and not standalone:
+            raise FileNotFoundError
+        return SimpleNamespace(returncode=0 if command[0] == standalone_git or launcher else 1)
+
+    monkeypatch.setattr(private_git.subprocess, "run", run)
+    assert private_git.system_git(env) == (standalone_git if standalone else "/usr/bin/git" if launcher else None)
+    assert env["PATH"] == (tools + os.pathsep if standalone else "") + "/usr/bin:/bin"
+    assert (["/usr/bin/git", "--version"] in calls) is not standalone
+
+
+def test_macos_respects_working_explicit_developer_directory(monkeypatch):
+    monkeypatch.setattr(private_git.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(private_git.shutil, "which", lambda *args, **kwargs: "/usr/bin/git")
+    env = {"DEVELOPER_DIR": "/custom/Developer", "PATH": "/usr/bin"}
+    original = env.copy()
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        assert kwargs["env"] == original
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(private_git.subprocess, "run", run)
+    assert private_git.system_git(env) == "/usr/bin/git"
+    assert commands == [["/usr/bin/xcode-select", "-p"], ["/usr/bin/git", "--version"]]
+    assert env == original
