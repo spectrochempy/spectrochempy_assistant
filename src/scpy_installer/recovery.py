@@ -271,11 +271,11 @@ def _active_launcher_needs_migration(root, installation, *, restoring=False):
     current = _bundled_launcher_bytes()
     if original.replace(b"\r\n", b"\n") == current.replace(b"\r\n", b"\n"):
         return False
-    if restoring and launcher_upgrade(original, current):
+    if launcher_upgrade(original, current):
         return True
     raise ValueError(
-        "Open and close this workspace once from the updated Assistant before changing software. "
-        "If the launcher is customized, contact support to apply the startup guard."
+        "The workspace launcher (start.py) is customized or unrecognized. It was left unchanged. "
+        "Contact support to apply the startup guard before changing software."
     )
 
 
@@ -315,9 +315,19 @@ def _create_snapshot(root, label, emit):
     root, installation = read_installation(root)
     if installation.get("status") != "ready":
         raise ValueError("Choose a ready workspace")
-    from scpy_installer.restart import wait_for_workspace_python
+    from scpy_installer.core import ensure_desktop_launcher
+    from scpy_installer.restart import running_servers, wait_for_workspace_python
 
-    _active_launcher_needs_migration(root, installation)
+    if _active_launcher_needs_migration(root, installation):
+        # Updates from Home can precede the first Desktop launch. Keep the
+        # operation lock across migration and check for a racing old launcher.
+        if running_servers(root):
+            raise ValueError("Stop JupyterLab before updating software")
+        wait_for_workspace_python(root)
+        ensure_desktop_launcher(root)
+        if running_servers(root):
+            raise ValueError("Stop JupyterLab before updating software")
+        emit("Updated the workspace launcher and kept a backup of the previous version.")
     wait_for_workspace_python(root)
     store = _store(root)
     components = _components(root)

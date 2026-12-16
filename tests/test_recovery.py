@@ -588,7 +588,8 @@ def test_offline_v1_restore_accepts_known_active_legacy_launcher(workspace, monk
 
 
 @pytest.mark.parametrize("relative", [False, True])
-def test_migration_and_retry_refuse_pending_legacy_launch_without_runtime_record(workspace, monkeypatch, relative):
+@pytest.mark.parametrize("operation", ["restore", "snapshot"])
+def test_migration_and_retry_refuse_pending_legacy_launch_without_runtime_record(workspace, monkeypatch, relative, operation):
     import os
     import subprocess
     import sys
@@ -641,7 +642,10 @@ while not (root / 'stop-legacy').exists() and monotonic() < deadline:
     try:
         for attempt in range(2):
             with pytest.raises(TimeoutError, match="still running"):
-                recovery.restore_snapshot(workspace, identifier, verify=lambda root: pytest.fail("Legacy launcher remains active"))
+                if operation == "snapshot":
+                    recovery.create_snapshot(workspace, "Before update")
+                else:
+                    recovery.restore_snapshot(workspace, identifier, verify=lambda root: pytest.fail("Legacy launcher remains active"))
             assert (workspace / "env/version").read_bytes() == b"current"
             assert processes[0].poll() is None
             assert not (workspace / recovery.LOCK).exists()
@@ -707,3 +711,38 @@ def test_public_inventory_does_not_start_python_during_recovery(workspace, monke
     recovery.begin_recovery(lock, "test", "restore")
     with pytest.raises(recovery.RecoveryRequired):
         management.inspect_extensions(workspace)
+
+
+def test_snapshot_migrates_known_launcher_before_first_study(workspace, monkeypatch):
+    manifest = workspace / core.MARKER
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "profile": {}}))
+    start = workspace / "start.py"
+    legacy = b"# previous official launcher\r\n"
+    current = recovery._bundled_launcher_bytes()
+    backup = workspace / "start.py.before-recovery-lock"
+    monkeypatch.setitem(core.LEGACY_LAUNCHERS, hashlib.sha256(legacy.replace(b"\r\n", b"\n")).hexdigest(), backup.name)
+    start.write_bytes(legacy)
+    checks = []
+
+    def check(root):
+        assert (root / recovery.LOCK).is_dir()
+        checks.append(start.read_bytes())
+
+    monkeypatch.setattr("scpy_installer.restart.wait_for_workspace_python", check)
+    identifier = recovery.create_snapshot(workspace, "Before scientific channel update")
+    assert checks == [legacy, current]
+    assert backup.read_bytes() == legacy
+    assert start.read_bytes() == (workspace / "backups" / identifier / "software/start.py").read_bytes() == current
+    assert (workspace / "workspace/user.ipynb").read_text() == "unique notebook"
+
+
+def test_snapshot_rejects_custom_launcher(workspace):
+    manifest = workspace / core.MARKER
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "profile": {}}))
+    start = workspace / "start.py"
+    start.write_bytes(b"# custom")
+    with pytest.raises(ValueError, match="customized"):
+        recovery.create_snapshot(workspace, "Before update")
+    assert start.read_bytes() == b"# custom"
+    assert not (workspace / "backups").exists()
+    assert not (workspace / recovery.LOCK).exists()
