@@ -1,6 +1,6 @@
 # SpectroChemPy Assistant
 
-**0.2.0-alpha.3 · Experimental preview**
+**0.2.0-alpha.4 · Experimental preview**
 
 SpectroChemPy Assistant brings your spectroscopy notebook, datasets and study
 notes together in JupyterLab. Compare two runs, keep selected results and
@@ -14,7 +14,7 @@ connect an external agent through the Model Context Protocol (MCP).
 > Suggestions can be incomplete or incorrect. Try the examples or work on
 > copies of your data, keep independent backups and verify scientific results.
 
-[Download alpha 3](#download-alpha-3) · [User guide](docs/usage.md) · [What's new](docs/whatsnew.md) · [Give feedback](#help-us-improve-the-alpha)
+[Download alpha 4](#download-alpha-4) · [User guide](docs/usage.md) · [What's new](docs/whatsnew.md) · [Give feedback](#help-us-improve-the-alpha)
 
 ## Try the workflow
 
@@ -22,10 +22,10 @@ connect an external agent through the Model Context Protocol (MCP).
 [compare two PCA fits](docs/usage.md#try-the-included-ftir-example).
 You can complete the exercise without an AI account.
 
-**Try 1D NMR in the development version of Desktop.** The
+**Try 1D NMR in Desktop.** The
 [phase exercise](docs/usage.md#try-the-1d-nmr-example) uses a synthetic signal.
 Adjust the phase interactively, then use Help & results to check the plot legend.
-The optional NMR plugin is required.
+For this exercise, install the optional NMR plugin (recommended version `0.8.0rc4`).
 
 **Explore the gallery.** In a ready Desktop workspace, choose **Start from a
 gallery example…** on the Home screen. In either study panel, choose **+ New study…**
@@ -57,18 +57,19 @@ Use **Save to Project…** to keep selected datasets and observations in **Proje
 See the [walkthrough](docs/usage.md) for links, variants and scientific decisions.
 
 **New Desktop workspaces default to RC.** This selects the latest published
-SpectroChemPy release candidate at installation time. For alpha 3 we recommend
-`1.5.0rc2`. To reproduce this setup later, choose **Pinned published version**
-under **SpectroChemPy source** and enter `1.5.0rc2`. You can still select
+SpectroChemPy release candidate at installation time. For alpha 4 we recommend
+`1.5.0rc3`. To reproduce this setup later, choose **Pinned published version**
+under **SpectroChemPy source** and enter `1.5.0rc3`. You can still select
 **Stable**. Existing workspaces and configurations copied from them keep
 their channel choices. Some gallery examples
 need additional plugins or external datasets.
 
-## Download alpha 3
+## Download alpha 4
 
-**Updating an existing workspace?** Install alpha 3 first, reopen the same
-workspace and retry **Settings → Updates**. This patch fixes the first
-software update for alpha 1 workspaces and Git selection on macOS for **Latest**.
+**Updating an existing workspace?** Save your work, close JupyterLab and
+install alpha 4. Reopen the workspace and check **Settings → Software**.
+Select **RC** for SpectroChemPy and, if you use it, NMR. Review the selected
+components before applying changes.
 
 > [!IMPORTANT]
 > **We have not tested every installer on physical machines.** Automated
@@ -82,29 +83,36 @@ Python for you. Creating a scientific workspace requires an internet connection.
 
 | Platform | Installer |
 | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_mac_arm64.dmg) |
-| macOS · Intel | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_mac_x64.dmg) |
-| Windows · x64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_win_x64.exe) |
-| Windows · ARM64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_win_arm64.exe) |
-| Linux · x64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_linux_amd64.deb) · [RPM](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_linux_x86_64.rpm) · [AppImage](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_linux_x64.AppImage) |
-| Linux · ARM64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_0.2.0-alpha.3_linux_arm64.deb) |
+| macOS · Apple Silicon | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_mac_arm64.dmg) |
+| macOS · Intel | [DMG](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_mac_x64.dmg) |
+| Windows · x64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_win_x64.exe) |
+| Windows · ARM64 | [EXE](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_win_arm64.exe) |
+| Linux · x64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_linux_amd64.deb) · [RPM](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_linux_x86_64.rpm) · [AppImage](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_linux_x64.AppImage) |
+| Linux · ARM64 | [DEB](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_0.2.0-alpha.4_linux_arm64.deb) |
 
 The Windows installers are unsigned. The macOS apps have an ad hoc signature
 and are not notarized. Read the [first-launch instructions](docs/desktop-installers.md#first-opening-macos-and-windows-security-alerts)
 and [platform checks and limits](docs/desktop-installers.md#qualification).
-See the [alpha 3 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.3).
+See the [alpha 4 release notes and checksums](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.4).
 
 ### JupyterLab extension only
 
-Download the [alpha 3 extension wheel](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.3/spectrochempy_assistant_lab-0.2.0a3-py3-none-any.whl).
+Download the [alpha 4 extension wheel](https://github.com/spectrochempy/spectrochempy_assistant/releases/download/spectrochempy_assistant-v0.2.0-alpha.4/spectrochempy_assistant_lab-0.2.0a4-py3-none-any.whl).
 From the download folder, run this command in a dedicated Python environment
 for both JupyterLab and the notebook kernel. We recommend Python 3.13.
 
 ```sh
-python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc2" ./spectrochempy_assistant_lab-0.2.0a3-py3-none-any.whl
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" ./spectrochempy_assistant_lab-0.2.0a4-py3-none-any.whl
 ```
 
 This installs the extension and the recommended SpectroChemPy release candidate.
+
+For NMR notebooks, also install the optional plugin in the same environment.
+
+```sh
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" "spectrochempy-nmr==0.8.0rc4"
+```
+
 Follow the [setup guide](docs/extension.md#install-in-the-server-environment)
 to register the kernel and open your first study. In a notebook, check the
 version used by the active kernel.

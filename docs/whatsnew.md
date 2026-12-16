@@ -1,5 +1,17 @@
 # What's new
 
+## 0.2.0-alpha.4
+
+- Try **Help & resources → 1D NMR example · Adjust phase** in Desktop.
+  Adjust the phase of a synthetic spectrum, update the notebook and rerun
+  the plot. Can you spot the deliberately incorrect legend? Open
+  **Help & results** to check it.
+- Select a workflow step to find its notebook cell. Use **Help & results**
+  to explore the method and inspect available results, including convergence
+  diagnostics for MCR-ALS.
+- Use **Add method…** to create an NMR experiment, transform a signal or
+  correct its phase. Review the generated code before running it.
+
 ## 0.2.0-alpha.3
 
 - Desktop can now update an alpha 1 workspace from Home before you open a

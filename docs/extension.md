@@ -6,7 +6,7 @@ environment and its updates yourself. The application remains an alternative
 with guided environment setup and software management.
 
 Download the experimental extension wheel from the
-[alpha 3 release assets](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.3).
+[alpha 4 release assets](https://github.com/spectrochempy/spectrochempy_assistant/releases/tag/spectrochempy_assistant-v0.2.0-alpha.4).
 Install it from the downloaded file. The prerelease is distributed on GitHub.
 
 ## Install in the server environment
@@ -21,18 +21,24 @@ selector. Run these commands with **that environment's Python**, which must
 also run the JupyterLab server. Installing only in another notebook kernel
 does not install the panel into the server.
 
-For alpha 3, we recommend SpectroChemPy 1.5.0rc2. Run the following commands
+For alpha 4, we recommend SpectroChemPy 1.5.0rc3. Run the following commands
 from the folder containing the downloaded wheel. The exact version selects
 the release candidate without enabling prereleases for all dependencies.
 
 ```sh
-python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc2" ./spectrochempy_assistant_lab-0.2.0a3-py3-none-any.whl
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" ./spectrochempy_assistant_lab-0.2.0a4-py3-none-any.whl
 python -m ipykernel install --sys-prefix --name spectrochempy --display-name SpectroChemPy
 ```
 
 The second command registers this environment as the kernel used by new study
 notebooks. Check existing kernels with `jupyter kernelspec list` first; choose a
 dedicated environment to avoid replacing another `spectrochempy` kernelspec.
+
+For NMR notebooks, also install the optional plugin in the same environment.
+
+```sh
+python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" "spectrochempy-nmr==0.8.0rc4"
+```
 
 Keep `--only-binary=:all:` when installing or updating the extension. It lets
 the resolver select compatible prebuilt dependencies on Mac Intel and under
@@ -98,7 +104,7 @@ source and guide choices manually. For MCP, install the optional dependencies
 in the environment running JupyterLab:
 
 ```sh
-python -m pip install '/path/to/spectrochempy_assistant_lab-0.2.0a3-py3-none-any.whl[mcp]'
+python -m pip install '/path/to/spectrochempy_assistant_lab-0.2.0a4-py3-none-any.whl[mcp]'
 spectrochempy-assistant-project mcp enable /path/to/project
 ```
 
