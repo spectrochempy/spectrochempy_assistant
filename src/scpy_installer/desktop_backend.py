@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from scpy_installer.core import DesktopCompatibilityError, launch, read_installation
-from scpy_installer.desktop_examples import add_demo_material, demo_spectrum, downloaded_gallery_starter
+from scpy_installer.desktop_examples import add_demo_material, add_nmr_material, demo_spectrum, downloaded_gallery_starter
 from scpy_installer.management import inspect_extensions
 from scpy_installer.restart import _bridge_request, running_servers, save_before_restart, stop_servers
 from scpy_installer.startup import wait_for_jupyter
@@ -214,7 +214,9 @@ def main():
     parser.add_argument("--language", choices=("en", "fr"), default="en")
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--no-data-link", action="store_true")
-    parser.add_argument("--demo", action="store_true")
+    examples = parser.add_mutually_exclusive_group()
+    examples.add_argument("--demo", action="store_true")
+    examples.add_argument("--nmr-demo", action="store_true")
     parser.add_argument("--gallery-import", action="store_true")
     parser.add_argument("--recovery")
     parser.add_argument("--port", type=int)
@@ -290,9 +292,13 @@ def main():
                 if not args.title:
                     raise ValueError("Enter a study title.")
                 if args.gallery_import:
-                    if args.demo:
+                    if args.demo or args.nmr_demo:
                         raise ValueError("Choose one gallery notebook to import.")
                     starter = downloaded_gallery_starter(json.load(sys.stdin))
+                elif args.nmr_demo:
+                    if args.data_dir:
+                        raise ValueError("The NMR example uses its own synthetic data.")
+                    starter = add_nmr_material
                 else:
                     starter = add_demo_material if args.demo else None
                 result = {"study": create_study(args.root, args.title, language=args.language,

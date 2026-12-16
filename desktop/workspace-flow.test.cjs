@@ -410,3 +410,30 @@ test('scientific MCP binds an exact ID without navigation and rejects writes and
   const rebound = await dispatch({...request, workspace_id:current.workspace_id});
   assert.notEqual(rebound.study_handle, binding.study_handle);
 });
+
+test('Home creates the NMR exercise without requesting the FTIR preview', async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, {
+      dataset: {}, append(){}, replaceChildren(){}, addEventListener(){}, showModal(){}, close(){},
+    });
+    return elements.get(id);
+  };
+  const document = {documentElement:{dataset:{}}, getElementById:get, querySelectorAll:()=>[], createElement:get};
+  let created;
+  const window = {assistant:{
+    status:async()=>({root:'/workspace',status:'ready',studies:[]}),
+    homeReady(){}, inventory:async()=>({versions:[]}), onHome(){},
+    createStudy:async(...args)=>{created=args; return {};},
+  }};
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'home.js'),'utf8'),
+    vm.createContext({document,window,matchMedia:()=>({addEventListener(){}})}));
+  await new Promise(resolve=>setImmediate(resolve));
+  await get('help-nmr').onclick();
+  assert.equal(get('demo-spectrum').hidden, true);
+  assert.equal(get('demo-software').hidden, false);
+  get('copy-demo').onclick();
+  get('new-study').onsubmit({preventDefault(){},currentTarget:get('new-study')});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(created.slice(0,3), ['Example 1D NMR study','nmr',undefined]);
+});

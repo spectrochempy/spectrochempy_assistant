@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="e8bc1adb65a1efdeca8e64d4da05cd753630bac93c01c0f34c3a5e132cf64663">
+<meta name="scpy-help-source-sha256" content="fdd74b4895a613d84e5f245d1ab79ca56ee24ac2a4558e60c211ffc4b4410a94">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -54,8 +54,8 @@ Long lists scroll while operation status and details remain accessible below.</p
 <p>Once your workspace is installed, you can compare two PCA fits without
 downloading a notebook, supplying measurements or connecting an AI account.</p>
 <ol>
-<li>In Desktop Home choose <strong>Preview demo</strong> or <strong>Help &amp; resources → Example
-study</strong>, then <strong>Copy to my workspace</strong>. In standalone JupyterLab choose
+<li>In Desktop Home choose <strong>Preview demo</strong> or <strong>Help &amp; resources → FTIR example ·
+Compare PCA fits</strong>, then <strong>Copy to my workspace</strong>. In standalone JupyterLab choose
 <strong>Create FTIR example…</strong> in Assistant Home. Create the study.</li>
 <li>In <strong>Workflow</strong>, expand <strong>PCA analysis</strong> to review the four linked steps.
 Review the code and select <strong>Run notebook… → Archive and run</strong> below
@@ -67,6 +67,23 @@ Choose <strong>Run remaining cells…</strong> and confirm the fit and two plots
 The third component explains about 4.6% of the variance in these
 synthetic spectra. The PC1/PC2 scores can look very similar.
 Use <strong>Study notes</strong> to explain whether you would keep the third component.</li>
+</ol>
+<h2>Try the 1D NMR example</h2>
+<ol>
+<li>In Desktop Home, choose <strong>Help &amp; resources → 1D NMR example · Adjust phase</strong>.
+The study includes a synthetic proton signal with two peaks.</li>
+<li>If you need the NMR plugin, choose <strong>Manage software…</strong>. In an alpha
+workspace we recommend <strong>RC</strong> for SpectroChemPy and NMR. Select the
+components to install and apply the changes. Existing channels are preserved
+unless you change them.</li>
+<li>Choose <strong>Copy to my workspace</strong>, create the study, review the notebook and
+select <strong>Run notebook…</strong>. Inspect the two peaks after the Fourier transform.</li>
+<li>Select the cell containing <code>trial</code>. In <strong>Help &amp; results → Help</strong>, open the
+phase tool for that call. Keep PHC1 at zero and adjust PHC0 until both
+peaks are positive and symmetric. Update the call and rerun the remaining cells.</li>
+<li>The final plot deliberately starts with an incorrect legend. Use <strong>Check
+phase label</strong> in Help to find the discrepancy. Make the label match your
+chosen PHC0, rerun the plot and record your observations in <strong>Study notes</strong>.</li>
 </ol>
 <h2>Create or open a study</h2>
 <p>From Home, choose <strong>New study</strong> or open an existing study. Give it a title and

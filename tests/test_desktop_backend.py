@@ -368,3 +368,28 @@ def test_home_lists_studies_without_launching_inventory(workspace, monkeypatch):
         home = desktop_backend.workspace_status(workspace, quick=True)
         assert home["studies"][0]["title"] == "Trial"
         assert home["check_latest"] is enabled
+
+
+def test_nmr_example_has_local_data_and_actionable_phase_hint(workspace, monkeypatch, capsys):
+    from scpy_installer import studies
+    from scpy_installer.notebook_analysis import analyze
+
+    monkeypatch.setattr(studies, "inspect_extensions", lambda *a, **k: {"packages": [], "plugins": []})
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "create", str(workspace),
+                                     "--title", "Example 1D NMR study", "--nmr-demo"])
+    assert desktop_backend.main() == 0
+    folder = workspace / "workspace/studies" / json.loads(capsys.readouterr().out)["result"]["study"]
+    meta = json.loads((folder / "study.json").read_text())
+    notebook = json.loads((folder / meta["notebook"]).read_text())
+    acquisition = folder / "data/phase.fid"
+    assert (acquisition / "fid").stat().st_size == 32 + 28 + 1024 * 8
+    assert (acquisition / "procpar").is_file()
+    code = []
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "code":
+            assert cell["execution_count"] is None and not cell["outputs"]
+            code.append("".join(cell["source"]))
+            compile(code[-1], "<example>", "exec")
+    assert "phase_label" in str(analyze(code)["operations"][-1]["details"])
+    code[-1] = code[-1].replace('"5°"', '"15°"')
+    assert "phase_label" not in str(analyze(code))

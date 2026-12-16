@@ -129,3 +129,65 @@ def add_demo_material(folder, notebook):
                 "Notez la variance apportée par la troisième composante et justifiez votre choix.\n")
     return ("\n## Example data\n\nThe FTIR series and acquisition times are synthetic. "
             "Record how much variance the third component adds and whether you would keep it.\n")
+
+
+def _write_nmr_example(data):
+    """Synthesize a single Agilent trace locally, without importing the plugin."""
+    import struct
+
+    acquisition = data / "phase.fid"
+    acquisition.mkdir()
+    points, width = 1024, 4000
+    parameters = dict(np=2 * points, sw=width, sfrq=400, tn="H1", nt=1, ct=1,
+                      ss=0, rg=1, rfl=0, rfp=0, seqfil="synthetic")
+    with (acquisition / "procpar").open("x", encoding="ascii", newline="\n") as stream:
+        for name, value in parameters.items():
+            stream.write(f"{name} 7 1 32767 0 0 2 1 0 1 64\n1 {value}\n0\n")
+    with (acquisition / "fid").open("xb") as stream:
+        # One block, one trace of interleaved big-endian float32 pairs.
+        size = 8 * points
+        stream.write(struct.pack(">6i2hi", 1, 1, 2 * points, 4, size, size + 28, 0, 0xc9, 1))
+        stream.write(struct.pack(">4hi4f", 0, 0x89, 1, 0, 1, 0, 0, 0, 0))
+        for i in range(points):
+            t = i / width
+            a = math.tau * 500 * t + math.radians(35)
+            b = math.tau * 625 * t + math.radians(35)
+            decay = math.exp(-t / 0.04)
+            stream.write(struct.pack(">ff", decay * (math.cos(a) + 0.55 * math.cos(b)),
+                                     decay * (math.sin(a) + 0.55 * math.sin(b))))
+
+
+def add_nmr_material(folder, notebook):
+    """Create the Desktop phase exercise without touching external measurements."""
+    data = folder / "data"
+    if data.resolve() != folder.resolve() / "data":
+        raise ValueError("The NMR example requires a local data folder.")
+    _write_nmr_example(data)
+    cells = [
+        ("markdown", "## From a FID to a spectrum\n\n"
+         "This synthetic proton signal contains two resonances at 400 MHz. "
+         "Check the cells and choose **Run notebook…**. The NMR plugin is required."),
+        ("code", 'fid = scp.nmr.read("data/phase.fid")\nfid'),
+        ("code", "experiment = scp.nmr.Experiment(fid)\nexperiment"),
+        ("code", "spectrum = experiment.process(apodization=None, phase=None, size=4096)\nspectrum"),
+        ("markdown", "## Adjust the phase\n\n"
+         "Select the cell below. In **Help & results → Help**, choose **Open phase tool** "
+         "for `trial`. Keep PHC1 at zero. Adjust PHC0 until both peaks are symmetric "
+         "and positive. Choose **Fine** under **Sensitivity** for finer adjustments. "
+         "Choose **Update this call**, then **Run remaining cells…** to refresh the plot."),
+        ("code", "reference = spectrum.pk(phc0=0, phc1=0)\ntrial = spectrum.pk(phc0=15, phc1=0)"),
+        ("markdown", "## Can you trust the legend?\n\n"
+         "One label is deliberately wrong. Open **Help & results → Help** and find "
+         "**Check phase label**. Compare the label with the PHC0 you actually used. "
+         "Correct it and rerun the plot. Record your choice in **Study notes**."),
+        ("code", '_ = scp.plot_multiple(\n    [reference.real, trial.real], labels=["0°", "5°"],\n'
+         '    method="pen", legend="best", xlim=(1.8, 1.0), xlabel="Chemical shift (ppm)",\n'
+         '    title="Zero-order phase comparison",\n)'),
+    ]
+    for kind, source in cells:
+        cell = dict(id=uuid.uuid4().hex[:12], cell_type=kind, metadata={}, source=source + "\n")
+        if kind == "code":
+            cell.update(execution_count=None, outputs=[])
+        notebook["cells"].append(cell)
+    return ("\n## Synthetic 1D NMR experiment\n\n"
+            "Record the chosen PHC0, peak symmetry and the corrected legend.\n")

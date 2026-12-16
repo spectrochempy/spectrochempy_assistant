@@ -961,7 +961,7 @@ app.whenReady().then(async () => {
   let studyDataSelection;
   register('scpy:create-study', async (title, demo = false, galleryId, options = {}) => {
     if (typeof title !== 'string' || !title.trim() || title.length > 160) throw new Error('Enter a short study title.');
-    if (typeof demo !== 'boolean') throw new Error('Choose a supported study type.');
+    if (typeof demo !== 'boolean' && demo !== 'nmr') throw new Error('Choose a supported study type.');
     const draft = galleryId === undefined ? undefined : galleryDraft;
     if (galleryId !== undefined && (!draft || draft.id !== galleryId || draft.previousRoot !== state.root || demo)) {
       throw new Error('Return to the gallery example and prepare the import again.');
@@ -976,7 +976,7 @@ app.whenReady().then(async () => {
     if ((demo || draft) && (language !== 'en' || dataDir !== undefined || !linkData || !openAfter)) throw new Error('Use study options for a new blank study.');
     const requestedNavigation = navigation;
     const created = await backend('create', root, [
-      '--title', title, ...(demo ? ['--demo'] : []), ...(draft ? ['--gallery-import'] : []),
+      '--title', title, ...(demo ? [demo === 'nmr' ? '--nmr-demo' : '--demo'] : []), ...(draft ? ['--gallery-import'] : []),
       ...(language === 'en' ? [] : ['--language', language]), ...(dataDir === undefined ? [] : ['--data-dir', dataDir]), ...(!linkData ? ['--no-data-link'] : []),
     ], draft && { source: draft.source, notebook: draft.notebook });
     studyDataSelection = undefined;
