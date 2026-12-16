@@ -1,11 +1,12 @@
 # Experimental preview
 
-[Alpha 2](spectrochempy_assistant-v0.2.0-alpha.2.md) adds notebook history and recovery. See [What's new](../whatsnew.md) for highlights.
+[Alpha 3](spectrochempy_assistant-v0.2.0-alpha.3.md) fixes two workspace update failures. See [What's new](../whatsnew.md) for highlights.
 
 ```{toctree}
 :maxdepth: 1
 
 unreleased
+spectrochempy_assistant-v0.2.0-alpha.3
 spectrochempy_assistant-v0.2.0-alpha.2
 spectrochempy_assistant-v0.2.0-alpha.1
 spectrochempy_assistant-v0.1.0-beta.3
