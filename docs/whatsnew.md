@@ -1,5 +1,14 @@
 # What's new
 
+## 0.2.0-alpha.3
+
+- Desktop can now update an alpha 1 workspace from Home before you open a
+  study. It backs up the recognized launcher before migrating it. If the
+  launcher was customized, the update stops and leaves it unchanged.
+- On macOS, **Latest** can use Git from the standalone Command Line Tools
+  when the selected Xcode cannot start Git. This leaves your system settings
+  unchanged.
+
 ## 0.2.0-alpha.2
 
 **Workflow remains experimental.** Try the FTIR example on synthetic data.

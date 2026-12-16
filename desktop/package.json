@@ -1,6 +1,6 @@
 {
   "name": "spectrochempy-assistant-desktop",
-  "version": "0.2.0-alpha.2",
+  "version": "0.2.0-alpha.3",
   "desktopName": "spectrochempy-assistant-desktop",
   "private": true,
   "description": "Local studies, notebooks and scientific context with SpectroChemPy",
