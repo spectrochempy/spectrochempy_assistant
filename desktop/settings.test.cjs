@@ -86,3 +86,19 @@ test('external settings navigation preserves loaded fields and acknowledges entr
   assert.equal(await context.window.openWorkspaceSettings('preferences','/selected'),false);
   assert.equal(shown,1);
 });
+
+test('notebook opening is local to the workspace and switching off revokes approvals',async()=>{
+ let root='/one',generation=0;
+ const ctx=settingsContext({rootRequired:()=>root,crypto:{randomUUID:()=>String(++generation)},
+   settingsBackend:async(_,action,data)=>{assert.ok(!('notebookOpen' in data));return {};}});
+ const mode=async value=>(await ctx.settingsAction(value?'preferences-save':'preferences',value?{notebookOpen:value}:{})).notebookOpen;
+ assert.equal(await mode(),'ask');
+ await assert.rejects(mode('invalid'),/how to open/);
+ assert.equal(await mode('auto'),'auto');
+ assert.equal(await mode('auto'),'auto');
+ assert.equal(generation,1);
+ root='/two';assert.equal(await mode(),'ask');
+ root='/one';assert.equal(await mode(),'auto');
+ assert.equal(await mode('manual'),'manual');
+ await mode('auto');assert.equal(generation,3);
+});

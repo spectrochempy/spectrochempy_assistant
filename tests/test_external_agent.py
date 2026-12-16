@@ -150,6 +150,11 @@ def test_desktop_mcp_reports_and_refreshes_selection(monkeypatch):
 
     async def verify():
         desktop, standalone = servers
+        for server in servers:
+            descriptions = {t.name: t.description for t in await server.list_tools()}
+            assert "public SpectroChemPy API" in server.instructions
+            assert "scp.Coord.linspace" in descriptions["insert_cell"]
+            assert "public SpectroChemPy API" in descriptions["update_cell"]
         tools = {tool.name for tool in await standalone.list_tools()}
         assert "get_active_context" not in tools
         assert "get_active_context" in {tool.name for tool in await desktop.list_tools()}

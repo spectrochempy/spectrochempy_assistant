@@ -51,3 +51,19 @@ export function observeRestore(context,show) {
   bind();
   return ()=>{ context.kernelChanged.disconnect(bind); detach(); };
 }
+
+// Desktop isolates local storage per workspace. Keep approval outside the
+// notebook and invalidate it when switching modes, kernels or code.
+export async function openingApproval(generation,study,kernel,cells) {
+  if (!generation || !study.study_id || !kernel.name) return null;
+  try {
+    const key='scpy:approved:'+JSON.stringify([study.study_id,study.notebook]);
+    const input=JSON.stringify([generation,study.study_id,study.notebook,kernel.name,
+      cells.filter(c=>c.type==='code').map(c=>c.source)]);
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+    const hash=Array.from(new Uint8Array(digest)).join('.');
+    const approved=localStorage.getItem(key)===hash;
+    if (!approved) localStorage.removeItem(key);
+    return {approved,remember:()=>localStorage.setItem(key,hash)};
+  } catch { return null; }
+}

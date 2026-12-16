@@ -128,6 +128,8 @@ for (const barrier of ['app', 'assistant']) test(`openStudy bounds ${barrier} re
 
 test('openStudy refreshes a failed view connection after server token replacement', async () => {
   const contents = new EventEmitter();
+  contents.session = {registerPreloadScript() {}};
+  contents.ipc = new EventEmitter();
   contents.executeJavaScript = async () => true;
   let userAgent = 'Electron fixture';
   contents.getUserAgent = () => userAgent;

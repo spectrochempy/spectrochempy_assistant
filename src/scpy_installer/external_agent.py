@@ -196,7 +196,10 @@ class StudyContext:
                 "without establishing completion or authorizing its execution. Verify the source before acting, "
                 "preserve raw measurements, and ask if the intended input is ambiguous. "
                 "Saved context does not establish which objects are loaded or authorize notebook "
-                "changes. For an explanation, answer without editing or running cells."
+                "changes. For an explanation, answer without editing or running cells. "
+                "For notebook code, prefer the installed public SpectroChemPy API (import spectrochempy "
+                "as scp) where equivalent. Preserve units, coordinates and masks. For example, consider "
+                "scp.Coord.linspace for evenly spaced coordinates. Explain when another library is needed."
             ),
         }
         if include_notes_revision:

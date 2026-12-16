@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('assistant', Object.freeze({
   status: () => ipcRenderer.invoke('scpy:status'),
+  devSources: root => ipcRenderer.invoke('scpy:dev-sources', root),
   inventory: root => ipcRenderer.invoke('scpy:inventory', root),
   homeReady: () => ipcRenderer.invoke('scpy:home-ready'),
   chooseWorkspace: () => ipcRenderer.invoke('scpy:choose-workspace'),

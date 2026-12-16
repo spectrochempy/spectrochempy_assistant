@@ -17,14 +17,20 @@ DELIMITERS = {"Comma (,)": ",", "Semicolon (;)": ";", "Space": " "}
 FILENAME = "GeneralPreferences.json"
 PREFIX = "SCP_PREFERENCES:"
 PROBE = '''import json, sys
+sys.path[:0] = sys.argv[1:]
 import spectrochempy as scp
 values = json.load(sys.stdin)
 for name, value in values.items():
     setattr(scp.preferences, name, value)
-print("SCP_PREFERENCES:" + json.dumps({
+prefs = {
     "datadir": str(scp.preferences.datadir),
     "csv_delimiter": scp.preferences.csv_delimiter,
-}))
+}
+try:
+    prefs["traceback_mode"] = scp.preferences.traceback_mode
+except (AttributeError, KeyError):
+    pass  # Older preferences proxies raise KeyError for unknown attributes.
+print("SCP_PREFERENCES:" + json.dumps(prefs))
 '''
 
 
@@ -32,7 +38,9 @@ def _config(root):
     for path in (root / "config", root / "config/spectrochempy", root / "env"):
         if path.is_symlink():
             raise ValueError("Preference and environment folders must stay inside the workspace")
-    folder = root / "config/spectrochempy"
+    folder = Path(os.environ.get("SCPY_PREFERENCE_HOME", root / "config/spectrochempy"))
+    if not folder.is_absolute() or folder.is_symlink():
+        raise ValueError("Check the kernel preferences folder")
     path = folder / FILENAME
     if path.is_symlink():
         raise ValueError("The preference file must not be a symbolic link")
@@ -128,8 +136,12 @@ def _probe(root, stage, values=None):
         except OSError:
             pass  # Matplotlib can build the index itself.
     env["DOC_BUILDING"] = "1"  # No unrelated background update check.
+    sources = os.environ.get("SCPY_PREFERENCE_SOURCES")
+    paths = sources.split(os.pathsep) if sources else []
+    if paths and not (Path(paths[0]) / "spectrochempy/__init__.py").is_file():
+        raise ValueError("Check the Dev kernel Core source folder")
     result = subprocess.run(
-        [str(python_path(root)), "-I", "-X", "utf8", "-c", PROBE],
+        [str(python_path(root)), "-I", "-X", "utf8", "-c", PROBE, *paths],
         input=json.dumps(values or {}), text=True, encoding="utf-8",
         capture_output=True, env=env, cwd=stage, timeout=60,
     )
@@ -150,7 +162,7 @@ def read_preferences(root):
 
 
 def validate_values(values, current):
-    if not isinstance(values, dict) or set(values) != {"datadir", "csv_delimiter"}:
+    if not isinstance(values, dict) or set(values) - {"traceback_mode"} != {"datadir", "csv_delimiter"}:
         raise ValueError("Choose a data folder and CSV separator")
     directory = values["datadir"]
     if not isinstance(directory, str) or not directory.strip():
@@ -166,7 +178,15 @@ def validate_values(values, current):
     # separators supported by both the public preference and CSV writer.
     if delimiter not in DELIMITERS.values() and delimiter != current["csv_delimiter"]:
         raise ValueError("Choose Comma, Semicolon or Space as the CSV separator")
-    return {"datadir": str(directory), "csv_delimiter": delimiter}
+    selected = {"datadir": str(directory), "csv_delimiter": delimiter}
+    if "traceback_mode" in current:
+        mode = values.get("traceback_mode", current["traceback_mode"])
+        if mode not in ("auto", "compact", "full"):
+            raise ValueError("Choose Automatic, Compact or Full for SpectroChemPy errors")
+        selected["traceback_mode"] = mode
+    elif "traceback_mode" in values:
+        raise ValueError("This SpectroChemPy version does not support error display settings")
+    return selected
 
 
 def save_preferences(root, values, revision):

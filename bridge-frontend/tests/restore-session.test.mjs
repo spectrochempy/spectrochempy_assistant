@@ -52,3 +52,23 @@ test('existing input or unavailable history leaves the notebook alone',async()=>
     f.stop();
   }
 });
+
+import {openingApproval} from '../restore-session.js';
+test('approval follows exact ordered code, study, kernel and preference generation',async()=>{
+ const saved=new Map();
+ const original=globalThis.localStorage;
+ globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ try {
+   const check=(code=['a','b'],id='study',name='python',generation='one')=>
+     openingApproval(generation,{study_id:id,notebook:'a.ipynb'},{name},code.map(source=>({type:'code',source})));
+   const first=await check();
+   assert.equal(first.approved,false);
+   first.remember();
+   assert.equal((await check()).approved,true);
+   for (const args of [[['b','a']],[['a']],[['a','b','c']],[['a','x']],[undefined,'other'],[undefined,'study','other'],[undefined,'study','python','two']]) {
+     first.remember();
+     assert.equal((await check(...args)).approved,false);
+   }
+   assert.equal((await check()).approved,false);
+ } finally {globalThis.localStorage=original;}
+});

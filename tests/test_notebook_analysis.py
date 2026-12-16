@@ -240,3 +240,123 @@ def test_notebook_plans_keep_positions_and_isolate_invalid_cells():
     for invalid in ("x", [None], [""] * 1001, ["x" * 60000] * 9):
         with pytest.raises(ValueError):
             organize_notebook(invalid)
+
+
+def test_step_context_uses_only_simple_kinetic_literals():
+    code = """scheme = ("A -> B", "B -> C")
+initial = {"A": 5., "B": 0., "C": 0.}
+rates = (0.5, 0.05)
+kin = scp.ActionMassKinetics(scheme, initial, list(rates))
+profiles = kin.integrate(X.y)"""
+    def details(source):
+        return analyze([source])["operations"][0]["details"]
+
+    assert details(code)[0]["kinetics"] == {
+        "reactions": ["A → B", "B → C"], "initial": ["A=5.0", "B=0.0", "C=0.0"],
+        "rates": ["0.5", "0.05"],
+    }
+    assert "kinetics" not in details(code.replace("0.05", "compute()"))[0]
+    assert "kinetics" not in details(code.replace("kin =", "initial.clear()\nkin ="))[0]
+    assert "private/path" not in str(details(code.replace("A -> B", "private/path")))
+
+
+def test_step_context_distinguishes_mcr_initialization_and_constraint():
+    result = analyze(["import spectrochempy.analysis.constraints as ct",
+                      "limit = ct.ModelProfile('C', components=[0, 1, 2])",
+                      "model = scp.MCRALS(constraints=[limit])\nmodel.fit(X, profiles.copy())"])
+    constraint, fit = result["operations"]
+    assert constraint["details"][0]["components"] == ["0", "1", "2"]
+    assert fit["details"][0]["constraints"] == ["limit"]
+    assert fit["details"][-1]["arguments"] == "X, profiles.copy()"
+
+
+def test_coordinate_tip_and_local_title_span():
+    source = 'x = scp.Coord(np.linspace(0, 10, 11), units="s")'
+    plot = 'x.plot(title="Private plot")'
+    data = analyze(["import numpy as np", source, plot, "np = other", source])
+    ops = {op["index"]: op["details"] for op in data["operations"]}
+    assert ops[1][0]["coordinate_factory"]
+    assert not ops[4][0].get("coordinate_factory")
+    _, start, end = ops[2][0]["title_span"]
+    assert plot[start:end] == '"Private plot"'
+    assert "Private plot" not in str(data)
+
+
+def test_displayed_fft_input_uses_literal_bounds_only():
+    reader = "fid = scp.nmr.read('example')\nfid"
+    def info(code):
+        return analyze([reader, code])["operations"][-1].get("fft_input")
+
+    assert info("n = 8_192\na = fid[:n]\ns = a.fft()\ns") == dict(source="fid", limit=8192, output="s")
+    assert info("s = fid[:400].fft()\ns") == dict(source="fid", limit=400, output="s")
+    assert info("s = fid.fft()\ns") == dict(source="fid", output="s")
+    for expression in ("fid[1:40]", "fid[:n]", "fid[::2]", "fid[:size()]", "fid.em(lb=1)"):
+        assert not info(f"s = {expression}.fft()\ns")
+    assert not info("s = fid.fft()\nfid")
+
+
+def test_failure_spans_and_explicit_fft_size():
+    result = analyze(["fid = scp.nmr.read('example')\nfid",
+                      "taille = 8*1024\nspectre = fid.copy().fft(size=taille)\nspectre",
+                      "a, b = read(\n    path\n)\nobj.x = 2\n_ = display(a)"])
+    assert result["operations"][-1]["fft_input"] == dict(source="fid", output="spectre", requested=8192)
+    assert result["assignments"]["1"] == [[1, 1, ["taille"]], [2, 2, ["spectre"]]]
+    assert result["assignments"]["2"] == [[1, 3, ["a", "b"]]]
+    for size in ["calculate()", "external", "2**50", "False"]:
+        ops = analyze(["fid = scp.nmr.read('data')", f"s = fid.fft(size={size})\ns"])["operations"]
+        assert "fft_input" not in ops[-1]
+
+
+def test_duplicate_plot_input_reports_positions_without_returning_label_text():
+    source = '_ = scp.plot_multiple([phase_5.real,phase_5.real], labels=["5°","10°"])'
+    result = analyze([source])
+    assert "5°" not in str(result)
+    detail = result["operations"][0]["details"][0]
+    assert detail["duplicate_curve"] == dict(reference="phase_5.real", positions=[1, 2],
+                                             spans=[[1, 59, 64], [1, 65, 71]])
+    code = "import spectrochempy as s\ns.plot_multiple(datasets=(x,y,x), labels=['a','b','c'])"
+    assert analyze([code])["operations"][0]["details"][0]["duplicate_curve"]["positions"] == [1, 3]
+
+
+@pytest.mark.parametrize("args", [
+    "[phase_5.real,phase_10.real], labels=['5°','10°']",
+    "[x,x], labels=['a','a']", "[x,x], labels=names", "[x,x], labels=['a']",
+    "[f(),f()], labels=['a','b']", "[*xs,x,x], labels=['a','b','c']",
+    "[x,x], labels=[a,b]", "[x,x]",
+])
+def test_ambiguous_or_distinct_plot_inputs_do_not_warn(args):
+    assert "duplicate_curve" not in str(analyze([f"scp.plot_multiple({args})"]))
+
+
+def test_plot_zoom_suggestion_respects_explicit_bounds_and_unknown_options():
+    def reference(args):
+        return analyze([f"scp.plot_multiple({args})"])["operations"][0]["details"][0].get("zoom_reference")
+    assert reference("[a.real,b.real]") == "a.real"
+    assert reference("[a,b], xlim=(4.,-1.)") is None
+    assert reference("[a,b], **options") is None
+    assert reference("[make(),b]") is None
+
+
+def test_phase_calls_are_separate_and_numeric_only():
+    code = "first = s.pk()\nsecond = s.pk(phc0=10., phc1=-15, pivot=0)  # note"
+    calls = analyze(["s = scp.read('x')", code])["operations"][-1]["details"]
+    first, second = [c["phase_input"] for c in calls]
+    assert first["values"] == {}
+    assert second["source"] == "s"
+    assert second["values"] == {"phc0": 10, "phc1": -15, "pivot": 0}
+    assert second["start"] == [2, 9]
+    line, start, end = second["spans"]["phc1"]
+    assert code.splitlines()[line - 1][start:end] == "-15"
+    for args in ["phc0=angle", "phc1=get_angle()", "pivot=1.5", "**options", "inplace=True"]:
+        assert "phase_input" not in str(analyze(["s = scp.read('x')", f"s.pk({args})"]))
+
+
+def test_phase_label_uses_assignment_not_variable_name():
+    cells = ["a = spec.pk(phc0=41, phc1=0, pivot=16537)\nb = spec.pk(phc0=10)",
+             'scp.plot_multiple([a.real, b.real], labels=["5°", "10°"])']
+    hint = analyze(cells)["operations"][-1]["details"][-1]["phase_label"]
+    assert hint == dict(variable="a", angle=41, label=5)
+    for code in ["a = other", "a = spec.pk(phc0=x)", "a = spec.pk(phc0=41, phc1=2)"]:
+        assert "phase_label" not in str(analyze([cells[0], code, cells[1]]))
+    for label in ['"41°"', '"401°"', '"sample 5°"', 'name']:
+        assert "phase_label" not in str(analyze([cells[0], cells[1].replace('"5°"', label)]))

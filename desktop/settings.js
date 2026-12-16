@@ -44,8 +44,41 @@
     }
     updateControls();
   }
+  let sourceRequest = 0;
+  async function showDevSources(root) {
+    const panel = $('dev-sources');
+    const request = ++sourceRequest;
+    panel.hidden = true;
+    panel.replaceChildren();
+    if (!root || !window.assistant.devSources) return;
+    try {
+      const sources = await window.assistant.devSources(root);
+      if (request !== sourceRequest || overview?.root !== root || !sources.length) return;
+      for (const source of sources) {
+        const row = element('div');
+        row.title = source.src;
+        row.append(element('strong', source.name));
+        if (source.missing) {
+          row.append(element('span', 'Local source missing', 'changed'));
+        } else {
+          row.append(element('span', 'Local'));
+          if (source.commit) {
+            row.append(element('code', source.branch), element('code', source.commit, 'muted'));
+            if (source.modified) row.append(element('span', 'Local changes', 'changed'));
+          } else row.append(element('span', 'Git details unavailable', 'muted'));
+        }
+        panel.append(row);
+      }
+      panel.append(element('div', 'New Dev kernels use these sources. The channels below update the installed workspace packages.', 'muted'));
+    } catch {
+      if (request !== sourceRequest || overview?.root !== root) return;
+      panel.textContent = 'Could not read the Dev kernel configuration.';
+    }
+    panel.hidden = false;
+  }
   function showPanel(name, load = operation => perform('Reading preferences…', operation)) {
     currentPanel = name;
+    if (name === 'software') void showDevSources(overview?.root);
     for (const panel of document.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== 'panel-' + name;
     for (const button of document.querySelectorAll('#settings-nav button')) {
       if (button.dataset.panel === name) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
@@ -65,6 +98,7 @@
   async function loadPreferences() {
     const result = await rpc('preferences');
     preferenceState = result; preferenceRoot = overview.root;
+    $('preferences-title').textContent = result.devKernel ? 'SpectroChemPy preferences · Dev kernel' : 'SpectroChemPy preferences';
     $('preference-datadir').value = result.datadir;
     const picker = $('preference-delimiter');
     for (const legacy of picker.querySelectorAll('[data-legacy]')) legacy.remove();
@@ -72,6 +106,9 @@
       const option = element('option','Current separator'); option.value=result.csv_delimiter; option.dataset.legacy='true'; picker.append(option);
     }
     picker.value = result.csv_delimiter;
+    $('notebook-open').value = result.notebookOpen || 'ask';
+    $('preference-errors').hidden = !result.traceback_mode;
+    $('preference-traceback').value = result.traceback_mode || 'auto';
     return '';
   }
   function choices() {
@@ -117,6 +154,7 @@
     $('settings-root').textContent=overview.root;
     $('workspace-state').textContent='Workspace status: '+overview.status;
     scientificTable();
+    if (currentPanel === 'software' && !$('settings-screen').hidden) void showDevSources(overview.root);
     $('installed-plugins').replaceChildren(...overview.inventory.plugins.map(item=>maintenanceRow(item,'plugins')));
     const snapshots=$('restore-point');snapshots.replaceChildren();
     if(!overview.snapshots.length) {const option=element('option','No software restore points yet');option.value='';snapshots.append(option);}
@@ -206,7 +244,9 @@
   $('install-plugins').onclick=()=>change('plugins',{external:$('other-plugins').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)});
   $('preferences-form').onsubmit=event=>{event.preventDefault();perform('Validating and saving preferences…',async()=>{
     if(!preferenceState) throw Error('Read this workspace’s preferences before saving.');
-    preferenceState=await rpc('preferences-save',{values:{datadir:$('preference-datadir').value,csv_delimiter:$('preference-delimiter').value},revision:preferenceState.revision});
+    const values = {datadir:$('preference-datadir').value, csv_delimiter:$('preference-delimiter').value};
+    if (preferenceState.traceback_mode) values.traceback_mode = $('preference-traceback').value;
+    preferenceState=await rpc('preferences-save',{values,revision:preferenceState.revision,notebookOpen:$('notebook-open').value});
     return 'Preferences saved for new kernels. Existing studies and running kernels were kept.';
   });};
   $('cancel-preferences').onclick=()=>perform('Reloading saved preferences…',loadPreferences);
