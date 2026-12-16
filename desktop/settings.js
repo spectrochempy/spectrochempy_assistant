@@ -125,7 +125,8 @@
       const row = element('tr'); const title = element('td'); const label = element('label',undefined,'check');
       const checked=element('input'); checked.type='checkbox'; checked.setAttribute('aria-label','Change '+info.title);
       label.append(checked,document.createTextNode(info.title)); title.append(label); row.append(title);
-      const policy = overview.policies[name] || {channel:'stable'};
+      const newNmr = name==='spectrochempy-nmr' && !installed.has(name) && !overview.inventory_error;
+      const policy = overview.policies[name] || {channel:newNmr?'rc':'stable'};
       row.append(element('td',(installed.get(name)||(overview.inventory_error?'Unavailable':'Not installed'))+(policy.revision?' @ '+policy.revision.slice(0,10):'')));
       const channel=element('select'); channel.setAttribute('aria-label',info.title+' channel');
       for(const [value,text] of [['stable','Stable'],['rc','RC'],['latest','Latest (master)'],['pinned','Pinned']]) {const option=element('option',text);option.value=value;channel.append(option);}

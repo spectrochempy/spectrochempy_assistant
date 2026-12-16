@@ -22,6 +22,11 @@ connect an external agent through the Model Context Protocol (MCP).
 [compare two PCA fits](docs/usage.md#try-the-included-ftir-example).
 You can complete the exercise without an AI account.
 
+**Try 1D NMR in the development version of Desktop.** The
+[phase exercise](docs/usage.md#try-the-1d-nmr-example) uses a synthetic signal.
+Adjust the phase interactively, then use Help & results to check the plot legend.
+The optional NMR plugin is required.
+
 **Explore the gallery.** In a ready Desktop workspace, choose **Start from a
 gallery example…** on the Home screen. In either study panel, choose **+ New study…**
 then **Start from → Gallery example**. Search by method, dataset or plugin and import a notebook

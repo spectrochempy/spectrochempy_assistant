@@ -7,6 +7,7 @@ let refreshRequested = false;
 let resourceImporting = false;
 let resourceBackAvailable = false;
 let examples;
+let exampleMode = 'demo';
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 
 function applyTheme() {
@@ -101,7 +102,7 @@ async function refresh() {
   }
   const empty = !state.studies?.length;
   $('demo-card').hidden = !empty;
-  $('help-demo').hidden = empty;
+  $('demo-software').hidden = !ready || exampleMode !== 'nmr';
   if (empty) $('studies').textContent = ready ? 'No studies yet.' : 'Choose or create a workspace to start a study.';
   controls();
 }
@@ -219,7 +220,7 @@ function showStudyDialog(title, mode) {
   $('study-dialog-heading').textContent = title;
   $('gallery-import-note').hidden = mode !== 'gallery';
   $('new-study').dataset.mode = mode;
-  $('title').value = mode === 'demo' ? 'Example FTIR study' : '';
+  $('title').value = mode === 'demo' ? 'Example FTIR study' : mode === 'nmr' ? 'Example 1D NMR study' : '';
   $('study-options').hidden = mode !== 'blank';
   $('study-options').open = false;
   $('study-language').value = 'en';
@@ -294,7 +295,7 @@ $('new-study').onsubmit = event => {
     let result;
     try {
       result = await window.assistant.createStudy(
-        $('title').value, mode === 'demo', mode === 'gallery' ? galleryDraftId : undefined,
+        $('title').value, mode === 'nmr' ? 'nmr' : mode === 'demo', mode === 'gallery' ? galleryDraftId : undefined,
         options,
       );
     } catch (error) {
@@ -336,14 +337,26 @@ function drawSpectrum(points) {
   });
   ctx.stroke();
 }
-function showDemo() {
+function showDemo(nmr) {
   return perform('Loading example…', async () => {
-    examples ??= await window.assistant.examples();
+    if (!nmr) examples ??= await window.assistant.examples();
+    exampleMode = nmr ? 'nmr' : 'demo';
+    $('demo-heading').textContent = nmr ? 'Example 1D NMR study' : 'Example FTIR study';
+    $('demo-description').textContent = nmr
+      ? 'Transform a synthetic proton FID, adjust the phase interactively and use Help & results to spot a misleading legend.'
+      : 'Preview the first of 12 synthetic FTIR spectra.';
+    $('demo-instructions').textContent = nmr
+      ? 'The study includes its own data. To run it, install the NMR plugin in Settings → Software. Choose RC for both SpectroChemPy and NMR.'
+      : 'Follow the notebook to compare two and three PCA components. All sample data are included.';
+    $('demo-spectrum').hidden = nmr;
+    $('demo-software').hidden = !nmr || !ready;
     $('demo-dialog').showModal();
-    drawSpectrum(examples.spectrum);
+    if (!nmr) drawSpectrum(examples.spectrum);
   });
 }
-$('open-demo').onclick = $('help-demo').onclick = showDemo;
+$('open-demo').onclick = $('help-demo').onclick = () => showDemo(false);
+$('help-nmr').onclick = () => showDemo(true);
+$('demo-software').onclick = () => window.openWorkspaceSettings('software');
 $('close-demo').onclick = () => $('demo-dialog').close();
 $('demo-create-workspace').onclick = () => {
   window.suspendHomeDialog();
@@ -352,12 +365,11 @@ $('demo-create-workspace').onclick = () => {
 $('demo-choose-workspace').onclick = async () => {
   $('demo-dialog').close();
   await $('choose-existing-workspace').onclick();
-  $('demo-dialog').showModal();
-  drawSpectrum(examples.spectrum);
+  await showDemo(exampleMode === 'nmr');
 };
 $('copy-demo').onclick = () => {
   $('demo-dialog').close();
-  showStudyDialog('Copy the example study', 'demo');
+  showStudyDialog('Copy the example study', exampleMode);
 };
 function requestRefresh(preserveMessage = false) {
   if (busy) {refreshRequested = true; return;}

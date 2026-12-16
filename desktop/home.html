@@ -72,7 +72,8 @@
               <button data-resource="documentation">SpectroChemPy docs</button>
               <button data-resource="github">GitHub</button>
               <button data-resource="issues">Report an issue</button>
-              <button id="help-demo">Example study</button>
+              <button id="help-demo">FTIR example · Compare PCA fits</button>
+              <button id="help-nmr">1D NMR example · Adjust phase</button>
             </div>
           </section>
       <footer class="actions"><button id="refresh">Refresh</button><button id="stop">Stop JupyterLab…</button></footer>
@@ -124,11 +125,12 @@
     </dialog>
     <dialog id="demo-dialog" aria-labelledby="demo-heading">
       <h2 id="demo-heading">Example FTIR study</h2>
-      <p>Preview the first of 12 synthetic FTIR spectra.</p>
+      <p id="demo-description">Preview the first of 12 synthetic FTIR spectra.</p>
       <canvas id="demo-spectrum" width="640" height="250" role="img" aria-label="Synthetic FTIR spectrum, absorbance against decreasing wavenumber"></canvas>
-      <p>Follow the notebook to compare two and three PCA components. All sample data are included.</p>
+      <p id="demo-instructions">Follow the notebook to compare two and three PCA components. All sample data are included.</p>
       <p id="demo-workspace-hint" hidden>Create or choose a workspace to copy the example and open its notebook in JupyterLab.</p>
       <div class="actions">
+        <button id="demo-software" hidden>Manage software…</button>
         <button id="close-demo">Close</button>
         <button id="demo-create-workspace" class="primary" hidden>Create workspace…</button>
         <button id="demo-choose-workspace" hidden>Choose workspace…</button>

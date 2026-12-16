@@ -57,8 +57,8 @@ Long lists scroll while operation status and details remain accessible below.
 Once your workspace is installed, you can compare two PCA fits without
 downloading a notebook, supplying measurements or connecting an AI account.
 
-1. In Desktop Home choose **Preview demo** or **Help & resources → Example
-   study**, then **Copy to my workspace**. In standalone JupyterLab choose
+1. In Desktop Home choose **Preview demo** or **Help & resources → FTIR example ·
+   Compare PCA fits**, then **Copy to my workspace**. In standalone JupyterLab choose
    **Create FTIR example…** in Assistant Home. Create the study.
 2. In **Workflow**, expand **PCA analysis** to review the four linked steps.
    Review the code and select **Run notebook… → Archive and run** below
@@ -70,6 +70,23 @@ downloading a notebook, supplying measurements or connecting an AI account.
    The third component explains about 4.6% of the variance in these
    synthetic spectra. The PC1/PC2 scores can look very similar.
    Use **Study notes** to explain whether you would keep the third component.
+
+## Try the 1D NMR example
+
+1. In Desktop Home, choose **Help & resources → 1D NMR example · Adjust phase**.
+   The study includes a synthetic proton signal with two peaks.
+2. If you need the NMR plugin, choose **Manage software…**. In an alpha
+   workspace we recommend **RC** for SpectroChemPy and NMR. Select the
+   components to install and apply the changes. Existing channels are preserved
+   unless you change them.
+3. Choose **Copy to my workspace**, create the study, review the notebook and
+   select **Run notebook…**. Inspect the two peaks after the Fourier transform.
+4. Select the cell containing `trial`. In **Help & results → Help**, open the
+   phase tool for that call. Keep PHC1 at zero and adjust PHC0 until both
+   peaks are positive and symmetric. Update the call and rerun the remaining cells.
+5. The final plot deliberately starts with an incorrect legend. Use **Check
+   phase label** in Help to find the discrepancy. Make the label match your
+   chosen PHC0, rerun the plot and record your observations in **Study notes**.
 
 ## Create or open a study
 
