@@ -152,9 +152,11 @@ def test_installed_wheel_prepares_project_and_study_outside_checkout(tmp_path):
 import json, sys
 from pathlib import Path
 from scpy_installer_save_bridge.assistant_service import StudyService
+from scpy_installer_save_bridge.external_agent import StudyContext
 service = StudyService(Path(sys.argv[1]) / 'workspace')
 item = service.create({'title': 'Installed wheel'})
 assert service.list()['studies'] == [item]
+assert StudyContext(service.workspace, item['folder']).snapshot(include_project=True)['project']['status'] == 'no_project'
 assert 'scpy_installer' not in sys.modules
 print(json.dumps(item))
 """, str(project)], check=True, cwd=tmp_path, env=env, capture_output=True, text=True)
@@ -214,6 +216,109 @@ def test_standalone_mcp_scopes_handle_and_denies_writes_by_default(tmp_path):
     record.unlink()
     with pytest.raises(RuntimeError, match="Enable local MCP"):
         saved.request("get_study_context", handle=item["study_handle"])
+
+
+def test_saved_project_evidence_over_mcp_is_scoped_and_read_only(tmp_path):
+    import asyncio
+
+    mcp = pytest.importorskip("mcp")
+    from mcp.client.stdio import stdio_client
+
+    from scpy_installer.standalone_agent import run_mcp_command
+    from scpy_installer.study_decisions import project_token, save_decision
+
+    root = tmp_path / "project"
+    workspace = initialize_project(root)
+    service = StudyService(workspace)
+    for title in ("PCA", "Empty"):
+        service.create({"title": title})
+    metadata = workspace / "studies/pca/study.json"
+    study = json.loads(metadata.read_text())
+    trial_ids = ["1" * 32, "2" * 32]
+    long_output = "v002_" + "x" * 251
+    datasets = {"v001_PC1": {"fingerprint": "a" * 64}, long_output: {"fingerprint": "b" * 64}}
+    project = {
+        "datasets": datasets,
+        "trials": [
+            {"id": identifier, "sha256": "c" * 64, "inputs": {}, "outputs": {key: info["fingerprint"]},
+             "path": str(tmp_path / "private.pscp"), "label": "Private trial label"}
+            for identifier, (key, info) in zip(trial_ids, datasets.items(), strict=True)
+        ],
+    }
+    metadata.write_text(json.dumps({**study, "project": project}))
+    decision_values = {
+        "study": "studies/pca", "study_id": study["id"], "trials": trial_ids,
+        "labels": {"option_1": "One PC", "option_2": "Two PCs"}, "option_id": "option_2",
+        "label": "PCA comparison", "status": "provisional", "author": "Private researcher",
+        "scope": "Synthetic test", "justification": str(tmp_path / "private-notes.txt"),
+    }
+    initial = save_decision(workspace, {**decision_values, "token": project_token(project)})
+    decision_id = initial["decisions"][-1]["id"]
+    run_mcp_command(root, "enable")
+    parameters = mcp.StdioServerParameters(
+        command=sys.executable,
+        args=["-c", "import sys; from scpy_installer.standalone import main; raise SystemExit(main(sys.argv[1:]))",
+              "mcp", "serve", str(root), "--saved-only"],
+        env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
+    )
+
+    async def call(client, tool, **arguments):
+        response = await client.call_tool(tool, arguments)
+        assert not response.isError, response.content
+        return response.structuredContent or json.loads(response.content[0].text)
+
+    def files():
+        return {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+
+    async def scenario():
+        with (tmp_path / "stdio.log").open("w") as log:
+            async with (
+                stdio_client(parameters, errlog=log) as first_io,
+                stdio_client(parameters, errlog=log) as second_io,
+                mcp.ClientSession(*first_io) as first,
+                mcp.ClientSession(*second_io) as second,
+            ):
+                await first.initialize()
+                await second.initialize()
+                pca = (await call(first, "open_study", study="PCA"))["study_handle"]
+                empty = (await call(second, "open_study", study="Empty"))["study_handle"]
+                before = files()
+                cross_client = await second.call_tool("read_study_project", {"study_handle": pca, "kind": "trial"})
+                assert cross_client.isError
+                assert "project" not in await call(first, "get_study_context", study_handle=pca)
+                summary = (await call(first, "get_study_context", study_handle=pca, include_project=True))["project"]
+                assert summary["trials"]["total"] == 2 and summary["decisions"]["total"] == 1
+                assert summary["project_revision"] == initial["project_token"]
+                decision = await call(first, "read_study_project", study_handle=pca, kind="decision",
+                                      record_id=decision_id, project_revision=summary["project_revision"])
+                assert decision["record"]["selected_option"] == "option_2"
+                assert decision["record"]["evidence"]["option_2"]["outputs"] == {long_output: "b" * 64}
+                assert decision["record"]["evidence"]["option_2"]["trial_id"] == trial_ids[1]
+                assert "Private" not in json.dumps(decision) and str(tmp_path) not in json.dumps(decision)
+                trial = await call(first, "read_study_project", study_handle=pca, kind="trial",
+                                   record_id=trial_ids[1], project_revision=summary["project_revision"])
+                assert trial["record"]["archive_sha256"] == "c" * 64
+                assert trial["record"]["outputs"] == {long_output: "b" * 64}
+                assert "path" not in trial["record"] and "label" not in trial["record"]
+                absent = await call(second, "read_study_project", study_handle=empty, kind="trial")
+                assert absent["status"] == "no_project"
+                scoped = (await call(first, "bind_study", study_id=study["id"]))["study_handle"]
+                forbidden = await first.call_tool("get_study_context", {"study_handle": scoped, "include_project": True})
+                assert forbidden.isError and files() == before
+                updated = save_decision(workspace, {**decision_values, "token": initial["project_token"],
+                                                   "decision_id": decision_id, "revision": 1, "status": "confirmed"})
+                revised_files = files()
+                stale = await call(first, "read_study_project", study_handle=pca, kind="decision",
+                                   record_id=decision_id, project_revision=summary["project_revision"])
+                assert stale["status"] == "revision_conflict" and "record" not in stale
+                latest = await call(first, "read_study_project", study_handle=pca, kind="decision",
+                                    record_id=decision_id, project_revision=updated["project_token"])
+                assert latest["record"]["revision"] == 2 and latest["record"]["status"] == "confirmed"
+                run_mcp_command(root, "revoke")
+                revoked = await first.call_tool("read_study_project", {"study_handle": pca, "kind": "trial"})
+                assert revoked.isError and files() == revised_files
+
+    asyncio.run(scenario())
 
 
 def test_project_capabilities_match_opaque_study_ids_without_trimming(tmp_path):

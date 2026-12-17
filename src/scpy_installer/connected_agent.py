@@ -206,14 +206,27 @@ def serve_connection(assistant, *, desktop=True, live=True):
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_study_context(study_handle: str, include_notes_revision: bool = False,
-                          include_live_revision: bool = False) -> dict:
-        """Read the saved source, ordered guide steps and selected focus for this study handle."""
+                          include_live_revision: bool = False, include_project: bool = False) -> dict:
+        """Read saved study context. Opt in to a summary of recorded Project evidence."""
         arguments = {"handle": study_handle}
         if include_live_revision:
             arguments["include_live_revision"] = True
         if include_notes_revision:
             arguments["include_notes_revision"] = True
+        if include_project:
+            arguments["include_project"] = True
         return scoped_call(assistant.request, "get_study_context", **arguments)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def read_study_project(study_handle: str, kind: Literal["trial", "decision"], record_id: str | None = None,
+                           project_revision: str | None = None, offset: int = 0) -> dict:
+        """Read recorded Project references, not notebook runs or dataset contents.
+
+        Omit record_id to list records. Pass project_revision for a later page
+        or a targeted read. A decision read returns its latest recorded revision.
+        """
+        return scoped_call(assistant.request, "read_study_project", handle=study_handle, kind=kind,
+                           record_id=record_id, project_revision=project_revision, offset=offset)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def list_notebook_runs(study_handle: str, scope: Literal["all", "workflow", "linked"] = "all",

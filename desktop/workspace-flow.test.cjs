@@ -333,6 +333,29 @@ test('run archives are routed to the bound study without opening a live notebook
   binding.notebook='studies/a/changed.ipynb';
   await assert.rejects(read(),/notebook changed/);
 });
+test('Desktop routes explicit Project reads to the bound study without opening a notebook', async () => {
+  const notebook = 'studies/a/test.ipynb';
+  const binding = {root:'/fixture', folder:'studies/a', studyId:'abc', notebook};
+  const calls = [];
+  const context = vm.createContext({
+    win:{isDestroyed:()=>false}, state:{root:'/fixture', agentConnectionEnabled:true},
+    agentStudies:new Map([['h', binding], ['scoped', {...binding, scoped:true}]]), operations:{},
+    metadataBackend:async(action, root, args, input)=>{
+      assert.equal(root, '/fixture');
+      assert.deepEqual([...args].slice(0, 4), ['--study','studies/a','--study-id','abc']);
+      calls.push([action, [...args].slice(4), input?.kind]);
+      return {notebook, status:'ok'};
+    }
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('), main.indexOf('function register(')), context);
+  const read = expression => vm.runInContext(`dispatchAgent(${expression})`, context);
+  assert.equal((await read("{action:'read_study_project',handle:'h',kind:'decision'}")).study_handle, 'h');
+  await read("{action:'get_study_context',handle:'h',include_project:true}");
+  await assert.rejects(read("{action:'get_study_context',handle:'scoped',include_project:true}"), /Use open_study/);
+  await assert.rejects(read("{action:'read_study_project',handle:'scoped',kind:'trial'}"), /only permits/);
+  assert.deepEqual(calls, [['agent-project', [], 'decision'], ['agent-context', ['--include-project'], undefined]]);
+});
+
 test('scientific MCP binds an exact ID without navigation and rejects writes and workspace changes', async () => {
   const state = {root:'/selected', agentConnectionEnabled:true};
   const study = {name:'original', study_id:' synthetic-id ', title:'PCA', notebook:'studies/original/study.ipynb'};

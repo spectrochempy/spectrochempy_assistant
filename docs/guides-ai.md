@@ -197,6 +197,20 @@ in proposals.
 `context_revision` and returns the current and proposed guides. Keep existing
 occurrences and edited steps in the proposal when they should be preserved.
 The preview does not apply changes or run the notebook.
+With a handle from `open_study`, set `include_project: true` on
+`get_study_context` to see recorded Project trials and decisions. These are
+separate from notebook run archives. Use `read_study_project` with kind
+`trial` or `decision` to list records. Pass the returned `project_revision`
+when following `next_offset` or reading a specific `record_id`. On
+`revision_conflict`, refresh the summary before continuing.
+
+A targeted read returns recorded identifiers and evidence fingerprints. For a
+decision, it also returns the latest recorded revision, status, selected
+option and the trial references for both options. It does not open Project
+archives, return raw arrays or researcher text, or check that referenced
+archives still exist. Project evidence is available without a kernel and is
+excluded from the scoped context used by scientific delegation.
+
 The `methods` list reports the catalogue's declared requirements and execution
 status. Check the live kernel before using a method. `nmr_target` still identifies
 the selected Bruker acquisition. `read_open_notebook` uses that handle to read

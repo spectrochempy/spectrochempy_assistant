@@ -600,7 +600,8 @@ async function dispatchAgent(request, confirmSaved = true) {
   }
   const acting = Object.hasOwn(operations, action);
   const runHistory = ['list_notebook_runs', 'read_notebook_run', 'compare_notebook_runs'].includes(action);
-  if (!acting && !runHistory && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+  const projectEvidence = action === 'read_study_project';
+  if (!acting && !runHistory && !projectEvidence && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('Unknown Assistant operation.');
   }
   const binding = agentStudies.get(handle);
@@ -611,6 +612,8 @@ async function dispatchAgent(request, confirmSaved = true) {
   if (binding.scoped && !['get_study_context', 'read_study_notes', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('This study handle only permits scientific reading.');
   }
+  const includeProject = action === 'get_study_context' && request.include_project === true;
+  if (binding.scoped && includeProject) throw new Error('Use open_study to read Project evidence.');
   if (binding.scoped && action === 'read_notebook_cell' && output != null) {
     throw new Error('This study handle only permits reading cell source.');
   }
@@ -622,6 +625,8 @@ async function dispatchAgent(request, confirmSaved = true) {
   let verified;
   if (runHistory) {
     verified = await context('agent-runs', [], request);
+  } else if (projectEvidence) {
+    verified = await context('agent-project', [], request);
   } else if (action === 'read_study_notes' || action === 'propose_study_note') {
     const start = offset ?? 0;
     if (!Number.isSafeInteger(start) || start < 0) throw new Error('Choose a non-negative notes offset.');
@@ -636,6 +641,7 @@ async function dispatchAgent(request, confirmSaved = true) {
   } else {
     const savedContext = action === 'get_study_context';
     const extra = savedContext && request.include_notes_revision === true ? ['--include-notes-revision'] : [];
+    if (includeProject) extra.push('--include-project');
     verified = await context(savedContext ? 'agent-context' : 'agent-study', extra);
   }
   if (scopeChanged() || agentStudies.get(handle) !== binding || verified.notebook !== notebook) throw new Error('The study notebook changed. Reopen the study.');
@@ -650,7 +656,7 @@ async function dispatchAgent(request, confirmSaved = true) {
     return {...verified, study_handle:handle, scope_changed:changed,
       live_status:liveContext.status, live_revision:liveContext.revision};
   }
-  if (runHistory || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
+  if (runHistory || projectEvidence || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
     if (expected !== verified.notes_revision) return {status: 'revision_conflict'};
