@@ -10,6 +10,7 @@ from pathlib import Path
 from .active_context import ActiveContextService, encode_saved_context
 from .assistant_service import StudyService
 from .guide_service import GuideService
+from .project_evidence import project_summary, read_project_record
 
 
 class NotesTooLargeError(ValueError):
@@ -63,6 +64,22 @@ class StudyContext:
         result = read_run_history(self.guides.studies._root(), target, request)
         if self.notebook_target() != target:
             raise ValueError("Study changed. Reopen it before reading run history.")
+        return {**target, **result}
+
+    def _project_index(self):
+        if (self.folder / "study.json").is_symlink():
+            raise ValueError("Invalid study metadata path.")
+        item = self.guides.studies._item(self.folder)
+        if item["study_id"] != self.identity:
+            raise ValueError("This study has changed. Reopen it from the agent.")
+        return item["project"], item["project_token"]
+
+    def project_evidence(self, request):
+        versions = self.scientific_file_versions(False)
+        target = self.notebook_target()
+        result = read_project_record(*self._project_index(), request)
+        if self.notebook_target() != target or self.scientific_file_versions(False) != versions:
+            raise ValueError("This study changed while reading Project evidence.")
         return {**target, **result}
 
     def preview_workflow(self, expected, guides):
@@ -141,7 +158,7 @@ class StudyContext:
         entry = f"### {date} · Agent suggestion\n\n- Reference ({kind}): {reference.strip()}\n\n{text.strip()}"
         return {"status": "preview", "notes": notes["notes"], "notes_revision": expected, "entry": entry}
 
-    def snapshot(self, *, include_notes_revision=False):
+    def snapshot(self, *, include_notes_revision=False, include_project=False):
         versions = self.scientific_file_versions(include_notes_revision)
         target = self.notebook_target()
         saved = self.context.describe_saved_context(self.study)
@@ -202,6 +219,8 @@ class StudyContext:
                 "scp.Coord.linspace for evenly spaced coordinates. Explain when another library is needed."
             ),
         }
+        if include_project:
+            snapshot["project"] = project_summary(*self._project_index())
         if include_notes_revision:
             try:
                 snapshot["notes_revision"] = self.read_notes(0)["notes_revision"]

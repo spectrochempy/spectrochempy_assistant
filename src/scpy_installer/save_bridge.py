@@ -19,7 +19,7 @@ def bridge_files():
     files["scpy_installer_save_bridge/notebook_save.py"] = (Path(__file__).parent / "notebook_save.py").read_bytes()
     files["scpy_installer_save_bridge/restart.html"] = (ASSETS / "restart.html").read_bytes()
     for name in ("phase_preview", "study_files", "study_project", "study_decisions", "study_variants", "notebook_analysis", "https", "gallery_catalog", "trial_diagnostics", "assistant_service", "desktop_examples", "guide_service",
-                 "mcp_connection", "active_context", "standalone", "external_agent",
+                 "mcp_connection", "active_context", "standalone", "external_agent", "project_evidence",
                  "connected_agent", "standalone_agent", "jupyter_notebook_agent"):
         files[f"scpy_installer_save_bridge/{name}.py"] = (Path(__file__).parent / (name + ".py")).read_bytes()
     guide_assets = Path(__file__).parent / "assets/workflow_guides"

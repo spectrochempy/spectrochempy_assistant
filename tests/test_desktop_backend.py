@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -43,6 +44,29 @@ def test_study_options_preserve_external_measurements_and_language(workspace, tm
     if linked:
         assert (folder / "data/raw.txt").read_bytes() == original.read_bytes()
     assert '"language": "fr"' in (folder / "study.json").read_text()
+
+
+def test_desktop_project_evidence_pages_saved_references(workspace, monkeypatch, capsys):
+    study = study_files.create_study_files(workspace / "workspace", "PCA", [])
+    metadata = study / "study.json"
+    saved = json.loads(metadata.read_text())
+    metadata.write_text(json.dumps({**saved, "project": {
+        "trials": [{"id": f"{number:032x}", "sha256": "a" * 64} for number in range(21)],
+    }}))
+    original = metadata.read_bytes()
+    scope = ["--study", "studies/pca", "--study-id", saved["id"]]
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "agent-context", str(workspace), *scope, "--include-project"])
+    assert desktop_backend.main() == 0
+    header = json.loads(capsys.readouterr().out)["result"]["project"]
+    assert header["trials"]["total"] == 21 and header["trials"]["next_offset"] == 20
+    monkeypatch.setattr(sys, "argv", ["desktop_backend", "agent-project", str(workspace), *scope])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({
+        "kind": "trial", "offset": header["trials"]["next_offset"], "project_revision": header["project_revision"],
+    })))
+    assert desktop_backend.main() == 0
+    page = json.loads(capsys.readouterr().out)["result"]
+    assert page["records"] == [{"id": "0" * 32, "archive_sha256": "a" * 64}]
+    assert page["next_offset"] is None and metadata.read_bytes() == original
 
 
 def test_open_resolves_metadata_without_reloading_or_editing(workspace, monkeypatch):

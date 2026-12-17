@@ -175,8 +175,14 @@ class ProjectAgent:
             return self.capabilities(grant, binding, notebook)
         if action in ("list_notebook_runs", "read_notebook_run", "compare_notebook_runs"):
             return {**binding.run_history(request), "study_handle": handle}
+        if action == "read_study_project":
+            return {**binding.project_evidence(request), "study_handle": handle}
         if action == "get_study_context":
-            return {**binding.snapshot(include_notes_revision=request.get("include_notes_revision") is True),
+            include_project = request.get("include_project") is True
+            if include_project and handle in self.readonly_handles:
+                raise ValueError("Use open_study to read Project evidence.")
+            return {**binding.snapshot(include_notes_revision=request.get("include_notes_revision") is True,
+                                       include_project=include_project),
                     "study_handle": handle}
         if action == "read_study_notes":
             return {**binding.read_notes(request.get("offset", 0)), "study_handle": handle}
