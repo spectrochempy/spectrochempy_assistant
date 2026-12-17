@@ -144,6 +144,9 @@ def build(upstream, work, output, directory=False, *, appimage=False, rpm=False)
                 "hardenedRuntime": True, "strictVerify": True, "notarize": False},
         "dmg": {"sign": False},
     }
+    if sys.platform == "linux" and linux_format == "deb" and not directory:
+        metainfo = ROOT / "desktop" / (config["appId"] + ".metainfo.xml")
+        config["deb"]["fpm"].append(f"{metainfo}=/usr/share/metainfo/{metainfo.name}")
     config_path = work / "electron-builder.json"
     write_json(config_path, config)
     command = ["node", str(upstream / "node_modules/electron-builder/cli.js"),

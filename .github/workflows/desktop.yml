@@ -155,8 +155,11 @@ jobs:
           packages="$RUNNER_TEMP/preview/desktop-artifacts"
           (cd "$packages" && sha256sum -c *.deb.sha256)
           sudo apt-get update
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb appstream
           python scripts/ci_install_desktop.py --artifacts "$packages" --destination "$RUNNER_TEMP/scpy desktop installed"
+          metainfo=/usr/share/metainfo/org.spectrochempy.assistant.desktop.metainfo.xml
+          cmp "desktop/${metainfo##*/}" "$metainfo"
+          appstreamcli validate --no-net "$metainfo"
       - name: Launch the installed deb with the Chromium sandbox
         env:
           SCPY_JLD_SOURCE: ${{ runner.temp }}/driver

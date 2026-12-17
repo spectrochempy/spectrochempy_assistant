@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.spectrochempy.assistant.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>CECILL-B</project_license>
+  <name>SpectroChemPy Assistant</name>
+  <summary>Compare spectroscopy analyses in JupyterLab notebooks</summary>
+  <summary xml:lang="fr">Comparer des analyses spectroscopiques dans des notebooks JupyterLab</summary>
+  <developer id="org.spectrochempy">
+    <name>SpectroChemPy developers</name>
+  </developer>
+  <description>
+    <p>Organize spectra, notebooks and notes in local studies. Try the included
+    infrared spectroscopy example, compare two runs and record why you chose
+    one analysis over another. You can work without an AI account.</p>
+    <p>This experimental preview is for evaluation. Work on copies of your
+    data and verify the results independently.</p>
+    <p xml:lang="fr">Regroupez spectres, notebooks et notes dans des études locales.
+    Essayez l’exemple de spectroscopie infrarouge, comparez deux exécutions et
+    justifiez vos choix d’analyse. Aucun compte d’IA n’est nécessaire.</p>
+    <p xml:lang="fr">Cette version expérimentale est destinée aux essais.
+    Travaillez sur des copies de vos données et vérifiez les résultats.</p>
+  </description>
+  <launchable type="desktop-id">spectrochempy-assistant-desktop.desktop</launchable>
+  <icon type="stock">spectrochempy-assistant-desktop</icon>
+  <categories>
+    <category>Science</category>
+    <category>Chemistry</category>
+  </categories>
+  <url type="homepage">https://github.com/spectrochempy/spectrochempy_assistant</url>
+  <url type="bugtracker">https://github.com/spectrochempy/spectrochempy_assistant/issues</url>
+  <releases>
+    <release type="development" version="0.2.0-alpha.2" date="2026-12-15"/>
+    <release type="development" version="0.2.0-alpha.1" date="2026-12-14"/>
+  </releases>
+</component>
