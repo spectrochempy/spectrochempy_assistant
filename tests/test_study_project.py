@@ -77,6 +77,18 @@ class StudyProjectTests(unittest.TestCase):
     def capture(self, **kwargs):
         return project_action({"X": self.data}, {**self.request, **kwargs})["project"]
 
+    def test_project_evidence_reads_a_long_dataset_key_written_by_project(self):
+        from scpy_installer.project_evidence import read_project_record
+
+        variable = "x" * 251
+        saved = project_action({variable: self.data}, {**self.request, "variable": variable, "trial": {}})
+        record, = saved["project"]["trials"]
+        result = read_project_record(saved["project"], saved["project_token"], {
+            "kind": "trial", "record_id": record["id"], "project_revision": saved["project_token"],
+        })
+        self.assertEqual(len(saved["key"]), 256)
+        self.assertEqual(result["record"]["outputs"], record["outputs"])
+
     def test_trial_retains_verified_run_after_history_rotation(self):
         from scpy_installer.study_variants import code_variants
 

@@ -235,7 +235,8 @@ def test_saved_project_evidence_over_mcp_is_scoped_and_read_only(tmp_path):
     metadata = workspace / "studies/pca/study.json"
     study = json.loads(metadata.read_text())
     trial_ids = ["1" * 32, "2" * 32]
-    datasets = {"v001_PC1": {"fingerprint": "a" * 64}, "v002_PC2": {"fingerprint": "b" * 64}}
+    long_output = "v002_" + "x" * 251
+    datasets = {"v001_PC1": {"fingerprint": "a" * 64}, long_output: {"fingerprint": "b" * 64}}
     project = {
         "datasets": datasets,
         "trials": [
@@ -291,12 +292,13 @@ def test_saved_project_evidence_over_mcp_is_scoped_and_read_only(tmp_path):
                 decision = await call(first, "read_study_project", study_handle=pca, kind="decision",
                                       record_id=decision_id, project_revision=summary["project_revision"])
                 assert decision["record"]["selected_option"] == "option_2"
-                assert decision["record"]["evidence"]["option_2"]["outputs"] == {"v002_PC2": "b" * 64}
+                assert decision["record"]["evidence"]["option_2"]["outputs"] == {long_output: "b" * 64}
                 assert decision["record"]["evidence"]["option_2"]["trial_id"] == trial_ids[1]
                 assert "Private" not in json.dumps(decision) and str(tmp_path) not in json.dumps(decision)
                 trial = await call(first, "read_study_project", study_handle=pca, kind="trial",
                                    record_id=trial_ids[1], project_revision=summary["project_revision"])
                 assert trial["record"]["archive_sha256"] == "c" * 64
+                assert trial["record"]["outputs"] == {long_output: "b" * 64}
                 assert "path" not in trial["record"] and "label" not in trial["record"]
                 absent = await call(second, "read_study_project", study_handle=empty, kind="trial")
                 assert absent["status"] == "no_project"

@@ -18,7 +18,7 @@ def _digest(value):
 
 def _references(values):
     if not isinstance(values, dict) or any(
-        len(key) > 255 or not all(part.isidentifier() for part in key.split("/"))
+        not all(part.isidentifier() for part in key.split("/"))
         for key in values
     ):
         raise ValueError("Invalid Project dataset references.")
