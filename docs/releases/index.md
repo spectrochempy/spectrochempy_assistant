@@ -1,11 +1,12 @@
 # Experimental preview
 
-[Alpha 4](spectrochempy_assistant-v0.2.0-alpha.4.md) adds contextual help and interactive 1D NMR phasing. See [What's new](../whatsnew.md) for highlights.
+[Alpha 5](spectrochempy_assistant-v0.2.0-alpha.5.md) adds Project evidence for MCP clients and a guide to testing development builds. See [What's new](../whatsnew.md) for highlights.
 
 ```{toctree}
 :maxdepth: 1
 
 unreleased
+spectrochempy_assistant-v0.2.0-alpha.5
 spectrochempy_assistant-v0.2.0-alpha.4
 spectrochempy_assistant-v0.2.0-alpha.3
 spectrochempy_assistant-v0.2.0-alpha.2

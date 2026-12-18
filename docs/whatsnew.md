@@ -1,5 +1,14 @@
 # What's new
 
+## 0.2.0-alpha.5
+
+- External MCP clients can list recorded Project trials and decisions and read
+  their saved evidence by identifier.
+- After editing 1D NMR phase, Desktop reminds you to check the plot legend.
+  Contextual help explains when 1D overlays can omit `.real`.
+- The user guide explains how to try a development build from GitHub.
+- Debian packages include English and French AppStream metadata.
+
 ## 0.2.0-alpha.4
 
 - Try **Help & resources → 1D NMR example · Adjust phase** in Desktop.

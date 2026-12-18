@@ -10,10 +10,10 @@ Choose an existing installed workspace or create a new one. A workspace contains
 its own Python environment, SpectroChemPy and JupyterLab. Scientific plugins and
 AI are optional. Creating or opening a study does not require an AI account.
 
-In alpha 4, a new Desktop workspace defaults to **RC** under **SpectroChemPy
+In alpha 5, a new Desktop workspace defaults to **RC** under **SpectroChemPy
 source**. This installs the newest published release candidate. You can
 select **Stable** or choose **Pinned published version** and enter
-`1.5.0rc3` to reproduce the recommended alpha 4 setup. Existing workspaces
+`1.5.0rc3` to reproduce the recommended alpha 5 setup. Existing workspaces
 keep their channels. Creating from the current configuration also preserves
 the channel choices.
 
@@ -52,6 +52,41 @@ close and fits it back on screen if your display setup changes. Home groups Star
 and Recent studies on the left, and Help and workspace controls on the right.
 Long lists scroll while operation status and details remain accessible below.
 
+## Test a development build from GitHub
+
+Ask for the GitHub Actions run or the exact commit you are testing. Keep the
+run link and commit SHA with your feedback, since development builds can share
+the same version number.
+
+### Desktop installer
+
+1. Sign in to GitHub and open the requested successful run of
+   [Validate Desktop installers](https://github.com/spectrochempy/spectrochempy_assistant/actions/workflows/desktop.yml).
+   Under **Artifacts**, download the `desktop-preview-…` archive for your
+   operating system and CPU architecture. An installer must be built for
+   that target. Ask the maintainer for a build if the archive is missing or
+   has expired. See [GitHub's artifact download guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+2. Extract the archive, check the installer's SHA-256 against its companion
+   `.sha256` file, and install it. See the [Desktop installer guide](https://github.com/spectrochempy/spectrochempy_assistant/blob/main/docs/desktop-installers.md)
+   for the package formats and first opening instructions.
+3. Open a separate test workspace and use a copy of the study or an included
+   example. For an external agent trial, start in read-only mode. Enable
+   notebook edits and execution explicitly when the trial calls for them.
+
+### Standalone JupyterLab extension
+
+Use the `spectrochempy_assistant_lab-…-py3-none-any.whl` built for the commit
+under test. If a standalone wheel is unavailable, check out that commit and
+run `python scripts/build_extension.py` from the repository root to package
+its bundled extension. Follow the [JupyterLab extension setup](https://github.com/spectrochempy/spectrochempy_assistant/blob/main/docs/extension.md)
+in a separate JupyterLab server environment. Use the absolute path to the
+built wheel in each install command in place of the release wheel filename.
+The build prints a path relative to the checkout root by default. Keep the
+`[mcp]` suffix inside the quotes when installing the MCP extra.
+
+When reporting a problem, include the run link or commit, operating system,
+architecture, testing steps and the result you observed.
+
 ## Try the included FTIR example
 
 Once your workspace is installed, you can compare two PCA fits without
@@ -76,7 +111,7 @@ downloading a notebook, supplying measurements or connecting an AI account.
 1. In Desktop Home, choose **Help & resources → 1D NMR example · Adjust phase**.
    The study includes a synthetic proton signal with two peaks.
 2. If you need the NMR plugin, choose **Manage software…**. In an alpha
-   workspace we recommend **RC** for SpectroChemPy and NMR. For alpha 4,
+   workspace we recommend **RC** for SpectroChemPy and NMR. For alpha 5,
    the recommended versions are `1.5.0rc3` and `0.8.0rc4` respectively. Select the
    components to install and apply the changes. Existing channels are preserved
    unless you change them.
