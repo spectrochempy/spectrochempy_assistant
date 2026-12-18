@@ -113,6 +113,24 @@ For NMR notebooks, also install the optional plugin in the same environment.
 python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" "spectrochempy-nmr==0.8.0rc4"
 ```
 
+### Test a development build from GitHub
+
+- **Desktop** — Sign in to GitHub and open the
+  [Validate Desktop installers](https://github.com/spectrochempy/spectrochempy_assistant/actions/workflows/desktop.yml)
+  run for the commit you want to test. Under **Artifacts**, download the
+  `desktop-preview-…` archive for your system and processor. Extract it,
+  verify the installer's SHA-256 against its `.sha256` file, then install
+  and open a separate test workspace.
+- **JupyterLab extension** — Use the standalone `spectrochempy_assistant_lab`
+  wheel built for that commit. If you have the Git checkout, run
+  `python scripts/build_extension.py` from its root and install the wheel from
+  `dist/extension/` in a dedicated JupyterLab server environment.
+  [Extension setup](docs/extension.md)
+
+Include the run link or commit in your feedback. See the [development build
+walkthrough](docs/usage.md#test-a-development-build-from-github) for what to do
+if an artifact is missing and how to set up a trial with an external agent.
+
 Follow the [setup guide](docs/extension.md#install-in-the-server-environment)
 to register the kernel and open your first study. In a notebook, check the
 version used by the active kernel.
