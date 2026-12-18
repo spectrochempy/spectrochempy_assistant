@@ -79,7 +79,9 @@ Use the `spectrochempy_assistant_lab-…-py3-none-any.whl` built for the commit
 under test. If a standalone wheel is unavailable, check out that commit and
 run `python scripts/build_extension.py` from the repository root to package
 its bundled extension. Follow the [JupyterLab extension setup](https://github.com/spectrochempy/spectrochempy_assistant/blob/main/docs/extension.md)
-with this wheel in a separate JupyterLab server environment.
+in a separate JupyterLab server environment. Replace the release wheel
+filename in each install command with the path printed by the build. Keep
+the `[mcp]` suffix inside the quotes when installing the MCP extra.
 
 When reporting a problem, include the run link or commit, operating system,
 architecture, testing steps and the result you observed.

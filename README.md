@@ -123,9 +123,9 @@ python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" "spectrochem
   and open a separate test workspace.
 - **JupyterLab extension** — Use the standalone `spectrochempy_assistant_lab`
   wheel built for that commit. If you have the Git checkout, run
-  `python scripts/build_extension.py` from its root and install the wheel from
-  `dist/extension/` in a dedicated JupyterLab server environment.
-  [Extension setup](docs/extension.md)
+  `python scripts/build_extension.py` from its root. In a dedicated JupyterLab
+  server environment, follow the [extension setup](docs/extension.md) using
+  the wheel path printed by the build in place of the release wheel filename.
 
 Include the run link or commit in your feedback. See the [development build
 walkthrough](docs/usage.md#test-a-development-build-from-github) for what to do

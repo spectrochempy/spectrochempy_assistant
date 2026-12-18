@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="cc5deeeb21758b12a51a3d5c05b3f2d4cb6ca18a131ade6c09b4e04c0989827c">
+<meta name="scpy-help-source-sha256" content="9af1aae682461e46444f968354f972dcf70507ee68351a7a8e4a33764757fe08">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -74,7 +74,9 @@ notebook edits and execution explicitly when the trial calls for them.</li>
 under test. If a standalone wheel is unavailable, check out that commit and
 run <code>python scripts/build_extension.py</code> from the repository root to package
 its bundled extension. Follow the <a href="https://github.com/spectrochempy/spectrochempy_assistant/blob/main/docs/extension.md">JupyterLab extension setup</a>
-with this wheel in a separate JupyterLab server environment.</p>
+in a separate JupyterLab server environment. Replace the release wheel
+filename in each install command with the path printed by the build. Keep
+the <code>[mcp]</code> suffix inside the quotes when installing the MCP extra.</p>
 <p>When reporting a problem, include the run link or commit, operating system,
 architecture, testing steps and the result you observed.</p>
 <h2>Try the included FTIR example</h2>
