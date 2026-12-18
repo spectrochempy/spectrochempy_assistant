@@ -151,7 +151,7 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
       const i=notebook.activeCellIndex;
       if (calls(i).some(call=>call.plot_real_projection)) {
         const card=section('Optional plot simplification');
-        line(card,'plot_multiple displays the real component by default. You can pass the spectra directly without .real.');
+        line(card,'If the objects before .real are 1D NDDataset instances and you want to display their real component, you can pass those datasets directly. plot_multiple displays the real component by default.');
       }
       for (const call of zoomCalls(operations,notebook.activeCellIndex)) {
         const card=section('Zoom in on a peak · line '+call.start);
