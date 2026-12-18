@@ -125,7 +125,7 @@ python -m pip install --only-binary=:all: "spectrochempy==1.5.0rc3" "spectrochem
   wheel built for that commit. If you have the Git checkout, run
   `python scripts/build_extension.py` from its root. In a dedicated JupyterLab
   server environment, follow the [extension setup](docs/extension.md) using
-  the wheel path printed by the build in place of the release wheel filename.
+  the absolute path to the built wheel in place of the release wheel filename.
 
 Include the run link or commit in your feedback. See the [development build
 walkthrough](docs/usage.md#test-a-development-build-from-github) for what to do
