@@ -360,3 +360,16 @@ def test_phase_label_uses_assignment_not_variable_name():
         assert "phase_label" not in str(analyze([cells[0], code, cells[1]]))
     for label in ['"41°"', '"401°"', '"sample 5°"', 'name']:
         assert "phase_label" not in str(analyze([cells[0], cells[1].replace('"5°"', label)]))
+
+
+def test_plot_real_projection_hint_applies_to_default_real_overlays():
+    code = 'scp.plot_multiple([reference.real, trial], method="pen")'
+    assert analyze([code])["operations"][0]["details"][0]["plot_real_projection"]
+    for code in (
+        'scp.plot_multiple([reference, trial])',
+        'scp.plot_multiple([reference.real, trial], imag=True)',
+        'scp.plot_multiple([reference.real, trial], show_complex=True)',
+        'scp.plot_multiple([reference.real, trial], **options)',
+        'scp.plot_multiple([reference.real, trial], method=method)',
+    ):
+        assert "plot_real_projection" not in analyze([code])["operations"][0]["details"][0]

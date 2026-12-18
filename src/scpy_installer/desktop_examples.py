@@ -180,7 +180,7 @@ def add_nmr_material(folder, notebook):
          "One label is deliberately wrong. Open **Help & results → Help** and find "
          "**Check phase label**. Compare the label with the PHC0 you actually used. "
          "Correct it and rerun the plot. Record your choice in **Study notes**."),
-        ("code", '_ = scp.plot_multiple(\n    [reference.real, trial.real], labels=["0°", "5°"],\n'
+        ("code", '_ = scp.plot_multiple(\n    [reference, trial], labels=["0°", "5°"],\n'
          '    method="pen", legend="best", xlim=(1.8, 1.0), xlabel="Chemical shift (ppm)",\n'
          '    title="Zero-order phase comparison",\n)'),
     ]

@@ -70,6 +70,11 @@ plot arguments for size, titles, axis labels, direction and export when the
 installed version supports them. Assign unused plotting returns to `_`.
 Use `scp.show()` if an explicit display call is needed.
 
+Pass complex NMR spectra directly to methods that support complex input.
+For standard 1D plots, `dataset.plot()` and `scp.plot_multiple()` display
+the real component by default. Use `.real` explicitly when an operation
+requires a real-valued dataset.
+
 For the SpectroChemPy 1.5 workflow, a 2D dataset's default `plot()` method displays
 spectral lines. `palette="viridis", colorbar=True` maps colors to its numeric
 series coordinate. Plot arguments include `figsize`, `title`, `xlabel`,

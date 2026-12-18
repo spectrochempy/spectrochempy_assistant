@@ -1776,6 +1776,7 @@ export const assistantPlugin = {
             const send=values=>branchRequest(study,{fitId:cell.id},values);
             const {revision}=await send({action:'list'});
             await target.apply(proposal,values=>send({...values,revision,action:'append'}));
+            Notification.info('Phase settings updated. Check any plot legend that shows the phase angle.',{autoClose:8000});
           };
           openPhase(app,widget,name,cell.id,cell.source,call,apply);
         }
