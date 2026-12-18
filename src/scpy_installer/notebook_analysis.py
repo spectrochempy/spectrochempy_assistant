@@ -260,6 +260,12 @@ def _plot_hints(call, modules, detail, phases):
         if not isinstance(curves, (ast.List, ast.Tuple)) or not curves.elts:
             return
         target = curves.elts[0]
+        method = call.args[1] if len(call.args) > 1 else kw.get("method", ast.Constant("scatter"))
+        if (isinstance(method, ast.Constant) and method.value in ("pen", "scatter")
+                and not (kw.keys() & {None, "imag", "show_complex"})
+                and any(isinstance(curve, ast.Attribute) and curve.attr == "real"
+                        and isinstance(curve.value, ast.Name) for curve in curves.elts)):
+            detail["plot_real_projection"] = True
         if duplicate := _duplicate_curve(call, curves, kw):
             detail["duplicate_curve"] = duplicate
         elif phases and (hint := _phase_label(call, curves, kw, phases)):

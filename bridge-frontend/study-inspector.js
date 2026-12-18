@@ -148,6 +148,11 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
       }
     }
     if (tab==='Help') {
+      const i=notebook.activeCellIndex;
+      if (calls(i).some(call=>call.plot_real_projection)) {
+        const card=section('Optional plot simplification');
+        line(card,'If the objects before .real are 1D NDDataset instances and you want to display their real component, you can pass those datasets directly. plot_multiple displays the real component by default.');
+      }
       for (const call of zoomCalls(operations,notebook.activeCellIndex)) {
         const card=section('Zoom in on a peak · line '+call.start);
         line(card,'Add xlim=(left, right) to '+call.name+' to zoom without cropping the spectrum. Keep the ppm axis order.');
@@ -169,7 +174,6 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
         };
         card.append(suggest,answer);
       }
-      const i=notebook.activeCellIndex;
       const phases=calls(i).filter(c=>c.phase_input);
       if (phases.length) {
         const card=section(labels[i]+' · Adjust phase');
