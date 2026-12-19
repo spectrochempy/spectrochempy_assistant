@@ -157,6 +157,14 @@ class ActiveContextService:
         ):
             raise ValueError("Invalid context save revision")
         current = self.read_saved(study)
+        proposal = value.get("workflow_proposal")
+        if proposal is not None:
+            item = self.guides.studies._item(self.guides._study(study))
+            if (proposal != {"study_id": item["study_id"], "notebook": item["notebook"]}
+                    or current["revision"] != revision):
+                raise ContextConflict("The study or workflow changed. Review a new proposal.")
+            # Keep source, exclusions and ignored suggestions from the saved study.
+            value = {**current, "guides": value["guides"], "manual_workflow": True}
         same_writer = current.get("writer") == writer
         if same_writer and sequence <= current.get("sequence", 0):
             return current  # A newer request from this browser already arrived.

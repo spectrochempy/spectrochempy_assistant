@@ -197,6 +197,23 @@ in proposals.
 `context_revision` and returns the current and proposed guides. Keep existing
 occurrences and edited steps in the proposal when they should be preserved.
 The preview does not apply changes or run the notebook.
+
+In Assistant Desktop, keep the study notebook selected. With its `open_study`
+handle, the agent can send the same full list and revision to
+`propose_study_workflow`. Compare both lists in the panel, including disabled
+steps, focus, progress and cell links. **Dismiss** keeps the current workflow.
+**Apply workflow** replaces the entire list, including any methods or links
+omitted from the proposal, and pauses automatic linking. Re-enable it in
+**Workflow tools**. The notebook and guide files stay untouched. Each proposal
+requires approval even when notebook editing or execution is allowed.
+
+On `busy`, finish editing and select the intended notebook. On
+`revision_conflict` or `save_failed`, preserve any local edits and check the
+panel's save status before requesting a fresh preview. On
+`saved_with_local_edits`, the proposal was saved while the panel changed.
+Keep those local edits before reloading. A dismissal or expired review gives
+no permission to retry. Standalone JupyterLab supports preview only.
+
 With a handle from `open_study`, set `include_project: true` on
 `get_study_context` to see recorded Project trials and decisions. These are
 separate from notebook run archives. Use `read_study_project` with kind

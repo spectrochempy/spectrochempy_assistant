@@ -156,6 +156,8 @@ def test_desktop_mcp_reports_and_refreshes_selection(monkeypatch):
             assert "scp.Coord.linspace" in descriptions["insert_cell"]
             assert "public SpectroChemPy API" in descriptions["update_cell"]
         tools = {tool.name for tool in await standalone.list_tools()}
+        assert "propose_study_workflow" not in tools
+        assert "propose_study_workflow" in {tool.name for tool in await desktop.list_tools()}
         assert "get_active_context" not in tools
         assert "get_active_context" in {tool.name for tool in await desktop.list_tools()}
 
@@ -236,3 +238,35 @@ def test_full_model_summary_beyond_compare_preview(workspace):
     key = study.run_history(dict(action="list_notebook_runs"))["runs"][0]["run_id"]
     item = study.run_history(dict(action="read_notebook_run", run_id=key, cell_index=16))
     assert item["analysis"] == cells[-1]["analysis"]
+
+
+def test_reviewed_workflow_is_revision_and_identity_bound(workspace):
+    from scpy_installer.active_context import ContextConflict
+
+    root = workspace / "workspace"
+    first = StudyContext(root, "studies/first-study")
+    second = StudyContext(root, "studies/second-study")
+    notebook = root / first.notebook_target()["notebook"]
+    original = notebook.read_bytes()
+    pca = {"id": "general-pca", "steps": [{"text": "Researcher edit", "enabled": True}]}
+    pls = {"id": "general-pls", "target": "step-0", "steps": [{"text": "Check components", "enabled": True}]}
+    first.context.save_context(first.study, {
+        "writer": "a" * 36, "sequence": 1, "revision": 0, "guides": [pca], "excluded_cells": ["x"],
+    })
+    proposal = first.preview_workflow(1, [pca, pls])
+    request = {
+        "writer": "b" * 36, "sequence": 1, "revision": 1, "guides": proposal["after"],
+        "workflow_proposal": {key: proposal[key] for key in ("study_id", "notebook")},
+    }
+    with pytest.raises(ContextConflict):
+        second.context.save_context(second.study, {**request, "revision": 0})
+    saved = first.context.save_context(first.study, request)
+    assert saved["manual_workflow"] and saved["excluded_cells"] == ["x"]
+    with pytest.raises(ContextConflict):
+        first.context.save_context(first.study, {**request, "sequence": 2, "guides": []})
+    fresh = StudyContext(root, first.study).snapshot()
+    assert [g["id"] for g in fresh["workflow"]] == ["general-pca", "general-pls"]
+    assert fresh["workflow"][0]["steps"] == pca["steps"]
+    assert fresh["workflow"][1]["target"] == "step-0"
+    assert second.snapshot()["workflow"] == []
+    assert notebook.read_bytes() == original
