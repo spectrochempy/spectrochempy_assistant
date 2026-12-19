@@ -601,7 +601,7 @@ async function dispatchAgent(request, confirmSaved = true) {
   const acting = Object.hasOwn(operations, action);
   const runHistory = ['list_notebook_runs', 'read_notebook_run', 'compare_notebook_runs'].includes(action);
   const projectEvidence = action === 'read_study_project';
-  if (!acting && !runHistory && !projectEvidence && !['get_study_context', 'read_study_notes', 'propose_study_note', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+  if (!acting && !runHistory && !projectEvidence && !['get_study_context', 'read_study_notes', 'propose_study_note', 'propose_study_workflow', 'preview_study_workflow', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('Unknown Assistant operation.');
   }
   const binding = agentStudies.get(handle);
@@ -631,7 +631,7 @@ async function dispatchAgent(request, confirmSaved = true) {
     const start = offset ?? 0;
     if (!Number.isSafeInteger(start) || start < 0) throw new Error('Choose a non-negative notes offset.');
     verified = await context('agent-notes', ['--offset', String(start)]);
-  } else if (action === 'preview_study_workflow') {
+  } else if (action === 'preview_study_workflow' || action === 'propose_study_workflow') {
     const {guides, expected_context_revision: revision} = request;
     if (!Array.isArray(guides) || guides.length > 8 || !Number.isSafeInteger(revision) || revision < 0) {
       throw new Error('Provide the proposed guides and saved context revision.');
@@ -657,6 +657,31 @@ async function dispatchAgent(request, confirmSaved = true) {
       live_status:liveContext.status, live_revision:liveContext.revision};
   }
   if (runHistory || projectEvidence || ['get_study_context', 'read_study_notes', 'preview_study_workflow'].includes(action)) return {...verified, study_handle: handle};
+  if (action === 'propose_study_workflow') {
+    if (verified.status === 'revision_conflict') return {...verified, study_handle:handle};
+    const contents = sessions.get(root)?.view.webContents;
+    const available = () => !busy && root === state.root && state.agentConnectionEnabled === true &&
+      agentStudies.get(handle) === binding && contents && !contents.isDestroyed() &&
+      sessions.get(root)?.view.webContents === contents;
+    if (!available() || verified.status !== 'preview' || verified.study_id !== studyId || verified.study !== folder) {
+      throw new Error('Open the study in the active Desktop workspace and wait until it is ready.');
+    }
+    const origin = sessionConfigs.get(root).url.origin;
+    const panel = args => contents.executeJavaScript(`(async () => {
+      const app = window.jupyterapp || window.jupyterlab;
+      const command = 'scpy-assistant:review-workflow';
+      if (location.origin !== ${JSON.stringify(origin)} || !app?.commands.hasCommand(command))
+        throw Error('Open the study with an updated Assistant Desktop panel.');
+      return app.commands.execute(command, ${JSON.stringify(args)});
+    })()`);
+    const review = await withTimeout(panel({preview:verified}), 90000, 'Workflow review expired.');
+    if (review.status !== 'approved') return {status:review.status, study_handle:handle};
+    // Approval is single use. Recheck the external connection before releasing it.
+    if (!available()) throw new Error('The active workspace or agent connection changed.');
+    const result = await withTimeout(panel({approval:review.approval}), 15000,
+      'Save outcome unknown. Read the study context again.');
+    return {...result, study_handle:handle};
+  }
   if (action === 'propose_study_note') {
     const {expected_notes_revision: expected, text, reference_kind: kind, reference} = request;
     if (expected !== verified.notes_revision) return {status: 'revision_conflict'};

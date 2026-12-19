@@ -55,7 +55,7 @@ class AssistantConnection:
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise AssistantUnavailable("Assistant is unavailable. Call connect_assistant first.") from error
         timeouts = {"connect": 2, "open_study": 1200, "delete_cell": 120,
-                    "propose_study_note": 120, "propose_workspace_change": 120}
+                    "propose_study_workflow": 120, "propose_study_note": 120, "propose_workspace_change": 120}
         connection = HTTPConnection("127.0.0.1", port, timeout=timeouts.get(action, 30))
         try:
             connection.request(
@@ -274,6 +274,18 @@ def serve_connection(assistant, *, desktop=True, live=True):
         This preview changes nothing in the study and runs no cells.
         """
         return assistant.request("preview_study_workflow", handle=study_handle,
+                                 expected_context_revision=expected_context_revision, guides=guides)
+
+    @desktop_tool()
+    def propose_study_workflow(study_handle: str, expected_context_revision: int, guides: list[dict]) -> dict:
+        """Ask the researcher to review and optionally save a complete workflow in Desktop.
+
+        Use open_study and preview_study_workflow first. Preserve existing edits,
+        links and progress in guides. Only explicit local approval replaces the
+        workflow and pauses automatic linking. Never saves or executes a notebook.
+        Refresh the context on conflict. Respect a dismissal without retrying.
+        """
+        return assistant.request("propose_study_workflow", handle=study_handle,
                                  expected_context_revision=expected_context_revision, guides=guides)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))

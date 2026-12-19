@@ -460,3 +460,65 @@ test('Home creates the NMR exercise without requesting the FTIR preview', async 
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(created.slice(0,3), ['Example 1D NMR study','nmr',undefined]);
 });
+
+test('Desktop routes validated proposals through panel approval and rechecks access', async()=>{
+  const {workflowReviewer}=await import('../bridge-frontend/workflow-proposal.js');
+  const root='/fixture', study='studies/a', notebook=study+'/a.ipynb', studyId='uuid-a';
+  const binding={root,folder:study,studyId,notebook};
+  const state={root,agentConnectionEnabled:true};
+  const entry={loaded:true,revision:1,sequence:1};
+  const local={guides:[{id:'pca'}]};
+  const after=[{id:'pca'},{id:'pls'}];
+  let answer=false, revoke=false, writes=0, edit=false;
+  const review=workflowReviewer({
+    current:preview=>preview.study_id===studyId ? local : null,
+    persistence:{entries:new Map([[study,entry]]),write:async(folder,body)=>{
+      writes++;
+      assert.equal(folder,study);
+      assert.equal(body.revision,1);
+      assert.deepEqual(JSON.parse(JSON.stringify(body.guides)),after);
+      return {revision:2,guides:after};
+    }},
+    confirm:async()=>{
+      if (revoke) state.agentConnectionEnabled=false;
+      if (edit) {entry.dirty=true;local.guides[0].title='My changes';}
+      return answer;
+    },
+    save:apply=>apply()
+  });
+  const commands={hasCommand:()=>true,execute:(name,args)=>{
+    assert.equal(name,'scpy-assistant:review-workflow');
+    return review(args);
+  }};
+  const url={origin:'http://localhost:1234'};
+  const webContents={isDestroyed:()=>false,executeJavaScript:script=>
+    vm.runInNewContext(script,{window:{jupyterapp:{commands}},location:url})};
+  const context=vm.createContext({
+    win:{isDestroyed:()=>false},state,busy:false,operations:{},
+    agentStudies:new Map([['h',binding],['read',{...binding,scoped:true}]]),
+    sessions:new Map([[root,{view:{webContents}}]]),sessionConfigs:new Map([[root,{url}]]),
+    withTimeout:async result=>result,metadataBackend:async action=>{
+      assert.equal(action,'agent-workflow-preview');
+      return {study,notebook,study_id:studyId,status:'preview',context_revision:1,after};
+    }
+  });
+  vm.runInContext(main.slice(main.indexOf('async function dispatchAgent('),main.indexOf('function register(')),context);
+  const suggest=(handle='h')=>context.dispatchAgent({action:'propose_study_workflow',handle,guides:after,expected_context_revision:1});
+  await assert.rejects(suggest('read'),/only permits/);
+  assert.equal((await suggest()).status,'dismissed');
+  answer=true;
+  edit=true;
+  assert.equal((await suggest()).status,'revision_conflict');
+  assert.equal(local.guides[0].title,'My changes');
+  assert.equal((await suggest()).status,'revision_conflict');
+  edit=entry.dirty=false;
+  assert.equal(writes,0);
+  assert.equal((await suggest()).status,'applied');
+  assert.equal(entry.revision,2);
+  assert.equal(local.guides,after);
+  assert.equal((await suggest()).status,'revision_conflict');
+  entry.revision=1;
+  revoke=true;
+  await assert.rejects(suggest(),/connection changed/);
+  assert.equal(writes,1);
+});

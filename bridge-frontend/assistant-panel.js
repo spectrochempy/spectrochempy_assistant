@@ -26,6 +26,7 @@ import { IMainMenu } from '@jupyterlab/mainmenu';
 import { graphView } from './trial-graph';
 import { appendTrialNote, pathSummary, restoredSummary, trialNote } from './trial-notes';
 import { assignmentCandidate, projectAction, restoredInputs, validProject } from './study-project';
+import {workflowReview, workflowReviewer} from './workflow-proposal';
 import { ActiveGuides, linkedSteps, editSteps, workflowChoices, inspectDatasets, StudyContextPersistence } from './active-context';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import { IRenderMimeRegistry, MimeModel } from '@jupyterlab/rendermime';
@@ -2407,7 +2408,11 @@ export const assistantPlugin = {
         ...options, method, ...(value === undefined ? {} : {body: JSON.stringify(value), headers: {'Content-Type': 'application/json'}})
       }, settings);
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message || `Request failed (${response.status})`);
+      if (!response.ok) {
+        const error=new Error(result.message || `Request failed (${response.status})`);
+        error.status=response.status;
+        throw error;
+      }
       return result;
     };
     const contextEndpoint = settings.baseUrl.replace(/\/$/, '') + '/scpy-assistant/active-context';
@@ -3292,6 +3297,40 @@ export const assistantPlugin = {
     });
     palette.addItem({command: homeCommand, category: 'SpectroChemPy'});
     if (desktop) {
+      app.commands.addCommand('scpy-assistant:review-workflow', {
+        label:'Review proposed study workflow',
+        execute:workflowReviewer({
+          persistence,
+          current:preview=>{
+            const study=selected();
+            if (busy || restoring || closingTabs || editing || dialog || !study ||
+                study.folder!==preview.study || study.study_id!==preview.study_id ||
+                study.notebook!==preview.notebook || !activeNotebook(study)) return null;
+            return activeGuides.forStudy(study.folder);
+          },
+          confirm:async preview=>{
+            const review=new Dialog({title:'Agent proposal · '+preview.study,
+              body:new Widget({node:workflowReview(element,preview)}),defaultButton:0,
+              buttons:[Dialog.cancelButton({label:'Dismiss'}),Dialog.okButton({label:'Apply workflow'})]});
+            const expiry=setTimeout(()=>review.reject(),80000);
+            try { return (await review.launch()).button.accept; }
+            finally { clearTimeout(expiry); }
+          },
+          save:async apply=>{
+            let result={status:'save_failed'};
+            await run(async()=>{
+              try { result=await apply(); }
+              catch (error) {
+                if (error.status===409) result={status:'revision_conflict'};
+                throw error;
+              }
+              status.textContent=result.status==='applied' ? 'Workflow saved. Automatic linking is paused.' :
+                'Workflow changed. Check your local edits before reloading.';
+            });
+            return result;
+          }
+        })
+      });
       const externalAgents = 'scpy-assistant:external-agents';
       app.commands.addCommand(externalAgents, {
         label: 'External agents settings',
