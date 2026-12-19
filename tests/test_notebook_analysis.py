@@ -3,6 +3,44 @@ import pytest
 from scpy_installer.notebook_analysis import analyze
 
 
+def test_csv_import_shape_comes_only_from_the_displayed_reader():
+    operations = analyze([
+        'X = scp.read_csv("input.csv")\nX',
+        'scp.csv.read("input.csv", layout="columns")',
+        'data = scp.read("input.CSV")\ndata',
+        'X = scp.read_csv("input.csv")\nX = X.T\nX',
+        'scp.read_csv("input.csv").T',
+        'X = scp.read_csv("input.csv")\nother',
+        'scp = other',
+        'import spectrochempy as sc\nsc.csv.read("input.csv")',
+        'from spectrochempy import read_csv as load\nload("input.csv")',
+        'sc.arr.read("input.csv")',
+    ])["operations"]
+    hints = {
+        op["index"]: [(call["csv_reader"], call.get("csv_display", False))
+                      for call in op["details"] if "csv_reader" in call]
+        for op in operations
+    }
+    assert hints == {
+        0: [(True, True)], 1: [(True, True)], 2: [(True, True)],
+        3: [(True, False)], 4: [(True, False)], 5: [(True, False)],
+        7: [(True, True)], 8: [(True, True)], 9: [],
+    }
+
+
+def test_kinetic_guide_does_not_require_literal_model_arguments():
+    operations = analyze([
+        'from spectrochempy import ActionMassKinetics as Kinetics',
+        'kin = Kinetics(scheme, initials, rates)',
+        'Kinetics = external',
+        'kin = Kinetics(scheme, initials, rates)',
+    ])["operations"]
+    assert len(operations) == 1
+    call = operations[0]["details"][0]
+    assert call["kinetic_model"] is True
+    assert "kinetics" not in call
+
+
 def test_plugin_and_sliced_inputs():
     fits = analyze(["X = source()\ny = reference()", "m = scp.plugin.NewModel(\n n=4)",
                     "with warnings.catch_warnings():\n    _ = m.fit([X[:20], y], y[:20])",
@@ -262,12 +300,27 @@ profiles = kin.integrate(X.y)"""
 
 def test_step_context_distinguishes_mcr_initialization_and_constraint():
     result = analyze(["import spectrochempy.analysis.constraints as ct",
-                      "limit = ct.ModelProfile('C', components=[0, 1, 2])",
+                      "limit = ct.ModelProfile('C', components=[0, 1, 2], model=kin.fit_to_concentrations)",
                       "model = scp.MCRALS(constraints=[limit])\nmodel.fit(X, profiles.copy())"])
     constraint, fit = result["operations"]
     assert constraint["details"][0]["components"] == ["0", "1", "2"]
     assert fit["details"][0]["constraints"] == ["limit"]
     assert fit["details"][-1]["arguments"] == "X, profiles.copy()"
+    assert result["fits"][0]["kinetic_constraint"] is True
+
+
+@pytest.mark.parametrize(("code", "linked"), [
+    ("unused = ct.ModelProfile('C', model=kin.fit_to_concentrations); m = scp.MCRALS(); m.fit(X, C0)", False),
+    ("limit = ct.ModelProfile('C', model=kin.fit_to_concentrations); m = scp.MCRALS(constraints=[limit]); m.fit(X, C0)", True),
+    ("original = ct.ModelProfile('C', model=kin.fit_to_concentrations)\nlimit = original\nm = scp.MCRALS(constraints=[limit])\nm.fit(X, C0)", True),
+    ("limit = ct.ModelProfile('C', model=kin.fit_to_concentrations)\nlimit = other\nm = scp.MCRALS(constraints=[limit])\nm.fit(X, C0)", False),
+    ("scp.MCRALS(constraints=[ct.ModelProfile(profile='C', model=kin.fit_to_concentrations)]).fit(X, C0)", True),
+    ("scp.MCRALS(constraints=[scp.constraints.ModelProfile('C', components=[0], model=kin.fit_to_concentrations)]).fit(X, C0)", True),
+    ("scp.MCRALS(constraints=[ct.ModelProfile('St', model=kin.fit_to_concentrations)]).fit(X, C0)", False),
+])
+def test_kinetic_constraint_is_linked_to_the_fit_constructor(code, linked):
+    [fit] = analyze(["import spectrochempy.analysis.constraints as ct", code])["fits"]
+    assert fit.get("kinetic_constraint", False) is linked
 
 
 def test_coordinate_tip_and_local_title_span():

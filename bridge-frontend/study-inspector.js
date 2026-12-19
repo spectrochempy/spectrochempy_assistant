@@ -1,7 +1,7 @@
 import {fftHelp,shortTransform,zoomCalls} from './fft-help.js';
 import {Widget} from '@lumino/widgets';
 import {element as el} from './assistant-home.js';
-import {cellMessages,curveWarning,diagnostics,failedNames,plotTitle,resultLines,stepFacts,stepLocations} from './step-context.js';
+import {cellMessages,csvRecordedShape,curveWarning,diagnostics,failedNames,plotTitle,resultLines,stepFacts,stepLocations} from './step-context.js';
 
 function excerptText(text) {
   return text.replace(/\[([^\]\n]{1,200})\]\([^\n)]*\)/g,'$1').replaceAll('**','').replaceAll('\x60','');
@@ -10,10 +10,17 @@ function excerptText(text) {
 const guides={
   EFA:['Evolving factor analysis','EFA follows changes in the number of factors along an ordered series. Its profiles can initialize MCR-ALS. Check the acquisition order and the chosen number of components.','initialization'],
   MCRALS:['Multivariate curve resolution','MCR-ALS alternately estimates profiles C and spectra St so that C × St approximates X. Rows of X are acquisitions. Columns are spectral channels. Compare fits on the same input and check convergence separately from reconstruction error.','mcr_als'],
-  ActionMassKinetics:['Kinetic model','Starting profiles initialize the fit. A model constraint can also act during the iterations. A successful kinetic optimization does not establish convergence of the ALS loop.','mcr_kinetics'],
+  ActionMassKinetics:['Kinetic model','Integrate the reaction model on the experiment’s acquisition coordinate and check its time units.','mcr_kinetics'],
   PCA:['Principal component analysis','PCA summarizes variation in scores and loadings. Inspect explained variance and residuals before choosing the number of components.','pca'],
   PLS:['Partial least squares','PLS relates predictors to responses. Check sample alignment and assess predictions on independent samples.','pls']
 };
+
+function documentation(parent,title,path) {
+  const link=el('a','',title+' ↗');
+  link.href='https://www.spectrochempy.fr/latest/userguide/'+path+'.html';
+  link.target='_blank'; link.rel='noopener noreferrer';
+  parent.append(link);
+}
 
 export function studyInspector(app,restorer,icon,shortcut,actions) {
   const panel=new Widget({node:el('section','scpy-inspector')});
@@ -24,7 +31,7 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
   const tabs=el('div','scpy-inspector-tabs'), body=el('div','scpy-inspector-body');
   panel.node.append(tabs,body);
   let current, tab='Help', opened=false, restored=false, showing=false;
-  let lastJournal, lastCount;
+  let lastJournal, lastCount, csvCheck;
   const preference='scpy.inspector.closed';
   function remember(closed) {
     try { localStorage.setItem(preference,String(closed)); } catch {}
@@ -149,6 +156,43 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
     }
     if (tab==='Help') {
       const i=notebook.activeCellIndex;
+      const csvReaders=calls(i).filter(call=>call.csv_reader);
+      if (csvReaders.length) {
+        const card=section('Check CSV import');
+        const actual=recorded(i) && csvReaders.some(call=>call.csv_display) && csvRecordedShape(model(i));
+        if (actual) {
+          line(card,`Recorded shape (y × x) · ${actual[0]} × ${actual[1]}`);
+          if (csvCheck?.model!==model(i) || csvCheck.source!==cells[i].source) {
+            csvCheck={model:model(i),source:cells[i].source,expected:['','']};
+          }
+          const {expected}=csvCheck;
+          const comparison=el('div','');
+          comparison.setAttribute('role','status');
+          const compare=()=>{
+            const dimensions=expected.map(Number);
+            const ready=dimensions.every(n=>Number.isSafeInteger(n) && n>0);
+            const matches=ready && dimensions.every((n,axis)=>n===actual[axis]);
+            comparison.className=ready && !matches?'scpy-warning':'scpy-source';
+            comparison.textContent=ready ? (matches ? 'The counts match. Check the axis values and units.' :
+              `Expected ${dimensions.join(' × ')}. Check the layout before using the data.`) : '';
+          };
+          for (const [axis,title] of ['Expected spectra (y)','Expected points per spectrum (x)'].entries()) {
+            const label=el('label','scpy-csv-dimension');
+            const input=el('input','');
+            input.type='number'; input.min='1'; input.step='1'; input.value=expected[axis];
+            input.oninput=()=>{expected[axis]=input.value; compare();};
+            label.append(el('div','',title),input);
+            card.append(label);
+          }
+          compare();
+          card.append(comparison);
+        } else {
+          line(card,'To compare counts, display the imported NDDataset directly in this cell and run it.');
+        }
+        line(card,'Compare y with the number of spectra and x with the number of spectral points in the source. Check x values, order and units, and check acquisition labels or times against the file.');
+        line(card,'The default xy layout reads one signal. For a table with x in the first column and one spectrum per remaining column, use layout="columns". If the file stores one spectrum per row, transpose the table and keep the original x and acquisition coordinates.');
+        documentation(card,'CSV layouts and examples','importexport/readers');
+      }
       if (calls(i).some(call=>call.plot_real_projection)) {
         const card=section('Optional plot simplification');
         line(card,'If the objects before .real are 1D NDDataset instances and you want to display their real component, you can pass those datasets directly. plot_multiple displays the real component by default.');
@@ -261,23 +305,29 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
         card.append(link);
       }
       const methods=new Set(fits.map(f=>f.method));
-      for (const op of operations) if (op.details?.some(c=>c.kinetics)) methods.add('ActionMassKinetics');
+      const kineticFit=fits.some(fit=>fit.kinetic_constraint);
+      if (kineticFit || operations.some(op=>op.details?.some(c=>c.kinetic_model))) methods.add('ActionMassKinetics');
       for (const op of operations.filter(o=>o.details?.some(c=>c.coordinate_factory))) {
         const card=section('SpectroChemPy API suggestion');
         line(card,'Consider scp.Coord.linspace(…) in place of scp.Coord(np.linspace(…)). Set units and title directly on the coordinate. Check the generated values and units.');
         jump(card,op.index);
       }
-      const focus=calls(i).some(c=>c.kinetics)?'ActionMassKinetics':
-        fits.find(f=>f.index===i || f.inspect.includes(i))?.method;
+      const focus=calls(i).some(c=>c.kinetic_model)?'ActionMassKinetics':
+        fits.find(f=>f.index===i || f.constructor===i || f.inspect.includes(i))?.method;
       for (const method of new Set([focus,...methods])) {
         if (!Object.hasOwn(guides,method)) continue;
         const [title,description,path]=guides[method];
         const card=section(method+' · '+title);
         line(card,description);
-        const link=el('a','','Open tutorial ↗');
-        link.href='https://www.spectrochempy.fr/latest/userguide/analysis/'+path+'.html';
-        link.target='_blank'; link.rel='noopener noreferrer';
-        card.append(link);
+        if (method==='MCRALS') {
+          line(card,'Check that C0 has shape (acquisitions, components) and St0 has shape (components, channels). Use the same acquisition order and spectral grid as X. With both estimates, pass (C0, St0) to fit.');
+        }
+        if (method==='ActionMassKinetics' && kineticFit) {
+          line(card,'When using a kinetic constraint, ModelProfile("C", …) applies it to selected concentration components. Match their order to the modeled species.');
+          line(card,'The tutorial uses mcr_2 for its constrained fit. After running that example, read the retained callback output to compare the fitted rates with the starting values.');
+          card.append(el('pre','','opt = mcr_2.extraOutputGetConc[-1]\nrates = opt["x"]\noptimizer_succeeded = opt["success"]\nals_converged = mcr_2.result.diagnostics["converged"]\nscp.Meta(rates=rates.tolist(),\n         optimizer_succeeded=optimizer_succeeded,\n         als_converged=als_converged)'));
+        }
+        documentation(card,'Open tutorial','analysis/'+path);
       }
       return;
     }

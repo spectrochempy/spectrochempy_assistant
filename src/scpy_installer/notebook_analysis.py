@@ -114,6 +114,10 @@ def _references(value, sources, modules, functions):
             calls.append((node, node.func.id, functions[node.func.id], repeated))
             continue
         if not isinstance(node.func, ast.Attribute):
+            if isinstance(node.func, ast.Name) and node.func.id not in hidden:
+                api = _api_name(node, modules)
+                if api in ("spectrochempy.read_csv", "spectrochempy.ActionMassKinetics"):
+                    calls.append((node, api.rsplit(".", 1)[-1], None, repeated))
             continue
         root = node.func.value
         while isinstance(root, (ast.Call, ast.Attribute, ast.Subscript)):
@@ -376,6 +380,50 @@ def _fft_input(statements):
     return dict(info, source=source.id)
 
 
+def _displayed_reader(statements):
+    """Find a direct call displayed either inline or through its assigned name."""
+    if not statements or not isinstance(statements[-1], ast.Expr):
+        return None
+    display = statements[-1].value
+    if isinstance(display, ast.Call):
+        return display
+    if isinstance(display, ast.Name) and len(statements) > 1:
+        previous = statements[-2]
+        if (isinstance(previous, ast.Assign) and len(previous.targets) == 1
+                and isinstance(previous.targets[0], ast.Name)
+                and previous.targets[0].id == display.id):
+            return previous.value
+
+
+def _api_name(node, modules):
+    name = _qualified(node.func)
+    if not name:
+        return None
+    root, _, suffix = name.partition(".")
+    if module := modules.get(root):
+        return f"{module}.{suffix}" if suffix else module
+
+
+def _is_csv_reader(node, qualified):
+    if qualified in ("spectrochempy.read_csv", "spectrochempy.csv.read"):
+        return True
+    return (qualified == "spectrochempy.read" and len(node.args) == 1
+            and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+            and node.args[0].value.lower().endswith(".csv"))
+
+
+def _is_kinetic_profile(value, modules):
+    if not isinstance(value, ast.Call) or _api_name(value, modules) not in (
+        "spectrochempy.analysis.constraints.ModelProfile", "spectrochempy.constraints.ModelProfile",
+    ):
+        return False
+    keywords = {kw.arg: kw.value for kw in value.keywords}
+    profile = value.args[0] if value.args else keywords.get("profile")
+    callback = value.args[2] if len(value.args) > 2 else keywords.get("model")
+    return (isinstance(profile, ast.Constant) and profile.value == "C"
+            and (_qualified(callback) or "").endswith(".fit_to_concentrations"))
+
+
 def analyze(cells):
     if not isinstance(cells, list) or len(cells) > 1000 or any(
         not isinstance(s, str) or len(s) > 64000 for s in cells
@@ -388,8 +436,19 @@ def analyze(cells):
     modules = {"scp": "spectrochempy"}
 
     numpy_aliases = set()
+    kinetic_profiles = set()
     functions = {}
     remaining = 2000
+
+    def is_kinetic_profile(value):
+        if isinstance(value, ast.Name):
+            return value.id in kinetic_profiles
+        return _is_kinetic_profile(value, modules)
+
+    def uses_kinetic_constraint(constructor):
+        return any(kw.arg == "constraints" and isinstance(kw.value, (ast.List, ast.Tuple))
+                   and any(is_kinetic_profile(item) for item in kw.value.elts)
+                   for kw in constructor.keywords)
 
     def trace(value, targets, fit=None, *, mutation=None):
         if value is None:
@@ -444,6 +503,13 @@ def analyze(cells):
                 detail["repeated"] = True
             if node is value and not definition:
                 detail.update(_context(node, method, literals))
+            api = _api_name(node, modules) if not definition else None
+            if api == "spectrochempy.ActionMassKinetics":
+                detail["kinetic_model"] = True
+            if _is_csv_reader(node, api):
+                detail["csv_reader"] = True
+                if node is displayed_reader:
+                    detail["csv_display"] = True
             details.append(detail)
             remaining -= 1
         for method in calls:
@@ -459,6 +525,7 @@ def analyze(cells):
 
     def forget(name):
         numpy_aliases.discard(name)
+        kinetic_profiles.discard(name)
         modules.pop(name, None)
         functions.pop(name, None)
         sources.pop(name, None)
@@ -538,7 +605,10 @@ def analyze(cells):
             if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
                 receiver = call.func.value
                 owner = receiver.id if isinstance(receiver, ast.Name) else None
-                model = models.get(owner) or (_constructor(receiver) if "scp" in modules else None, index, receiver)
+                model = models.get(owner)
+                if model is None:
+                    method = _constructor(receiver) if "scp" in modules else None
+                    model = (method, index, receiver, method == "MCRALS" and uses_kinetic_constraint(receiver))
                 if call.func.attr in ("fit", "fit_transform") and model[0]:
                     args = [*call.args, *(k.value for k in call.keywords)]
                     inputs = {n: origins.get(n) for arg in args for n in _names(arg)}
@@ -548,6 +618,8 @@ def analyze(cells):
                                inputs=list(inputs.items())[:12], inspect=[], variable=variable,
                                result_only=bool(result and not owner))
                     constructor = model[2]
+                    if model[3]:
+                        fit["kinetic_constraint"] = True
                     options = _settings(constructor)
                     if options:
                         fit["options"] = options
@@ -566,6 +638,9 @@ def analyze(cells):
             tracked = trace(value, [mutation] if mutation else [
                 n for t in targets if not isinstance(t, ast.Subscript) for n in _names(t)
             ], fit, mutation=mutation)
+            kinetic_profile = name and is_kinetic_profile(value)
+            method = _constructor(value) if name and "scp" in modules else None
+            kinetic_constraint = method == "MCRALS" and uses_kinetic_constraint(value)
             for target in targets:
                 if not isinstance(target, ast.Subscript):
                     for key in _names(target):
@@ -579,8 +654,10 @@ def analyze(cells):
                 modules[name] = alias
             for key in tracked:
                 sources[key] = index
-            if name and "scp" in modules and (method := _constructor(value)):
-                models[name] = (method, index, value)
+            if kinetic_profile:
+                kinetic_profiles.add(name)
+            if method and "scp" in modules:
+                models[name] = (method, index, value, kinetic_constraint)
             if fit:
                 if fit["variable"] == "_" or (owner and owner == name and (result or call.func.attr != "fit")):
                     fit["variable"] = None
@@ -603,6 +680,7 @@ def analyze(cells):
             continue
         try:
             tree = ast.parse(source)
+            displayed_reader = _displayed_reader(tree.body)
             visit(tree.body)
             if (rows := _assignment_lines(tree.body)):
                 assignments[str(index)] = rows
@@ -617,6 +695,7 @@ def analyze(cells):
                 modules.clear()
             sources.clear()
             models.clear()
+            kinetic_profiles.clear()
             latest.clear()
             origins.clear()
         for item in current:

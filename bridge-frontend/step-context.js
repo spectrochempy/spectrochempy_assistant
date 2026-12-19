@@ -60,6 +60,16 @@ export function lastDisplay(model) {
   return rows;
 }
 
+export function csvRecordedShape(model) {
+  const outputs=model?.outputs;
+  if (!outputs?.length || model.isDirty) return;
+  const output=outputs.get(outputs.length-1);
+  const count=output.executionCount ?? output.toJSON?.().execution_count;
+  if (output.type!=='execute_result' || !Number.isInteger(count) || count<=0 || count!==model.executionCount) return;
+  return lastDisplay(model)[0]?.match(/^(\d+) × (\d+)$/)?.slice(1).map(Number);
+}
+
+
 export function stepFacts(calls,source) {
   const rows=[];
   for (const call of calls) {
