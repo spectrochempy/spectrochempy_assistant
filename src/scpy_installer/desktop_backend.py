@@ -71,20 +71,32 @@ def agent_workspace_diagnostics(root):
 
 
 def open_study(root, name=None, port=None):
-    from scpy_installer.recovery import check_recovery
+    from scpy_installer.recovery import WorkspaceOperationBusy, check_recovery
 
-    check_recovery(Path(root).resolve())
-    root, manifest = read_installation(root)
-    folder = read_study(root, root / "workspace" / "studies" / name) if name else None
-    record = json.loads((folder / "study.json").read_text(encoding="utf-8")) if folder else {}
-    servers = running_servers(root)
-    if len(servers) > 1:
-        raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
-    if not servers:
+    deadline = time.monotonic() + 5
+    while True:
+        check_recovery(Path(root).resolve())
+        root, manifest = read_installation(root)
+        folder = read_study(root, root / "workspace" / "studies" / name) if name else None
+        record = json.loads((folder / "study.json").read_text(encoding="utf-8")) if folder else {}
+        servers = running_servers(root)
+        if servers:
+            break
         started = time.time()
-        process = launch(root, no_browser=True, port=port, desktop=True)
+        try:
+            process = launch(root, no_browser=True, port=port, desktop=True)
+        except WorkspaceOperationBusy as exc:
+            # Home reads installed versions in the background under this same lock.
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise DesktopCompatibilityError(str(exc)) from None
+            time.sleep(min(0.1, remaining))
+            continue
         wait_for_jupyter(root, process, started)
         servers = running_servers(root)
+        break
+    if len(servers) > 1:
+        raise ValueError("Several servers use this workspace. Keep one server before opening it in Desktop.")
     if len(servers) != 1:
         raise RuntimeError("A unique local JupyterLab connection could not be found. See logs/jupyter.log.")
     server = servers[0]
