@@ -497,4 +497,6 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-inspector .scpy-notes {white-space:pre-wrap;}
 .scpy-inspector .scpy-warning,.scpy-workflow-steps .scpy-warning {color:var(--jp-error-color1);font-weight:600;}
 .scpy-inspector .scpy-success {color:var(--jp-success-color1);font-weight:600;}
+.scpy-inspector .scpy-csv-dimension {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;}
+.scpy-inspector .scpy-csv-dimension input {box-sizing:border-box;width:6em;padding:3px 5px;color:inherit;background:var(--jp-layout-color0);border:1px solid var(--jp-border-color1);font:inherit;}
 .scpy-inspector pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--jp-code-font-size);background:var(--jp-layout-color2);padding:6px;}

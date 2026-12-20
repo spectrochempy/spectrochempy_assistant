@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stepLocations,stepFacts,lastDisplay} from '../step-context.js';
+import {csvRecordedShape,stepLocations,stepFacts,lastDisplay} from '../step-context.js';
+
+test('CSV shape requires an output from the recorded execution of the same cell',()=>{
+  const output={type:'execute_result',data:{'text/plain':'NDDataset: [float64] unitless (shape: (y:1, x:24))'},
+    toJSON:()=>({execution_count:2})};
+  const model={executionCount:2,outputs:{length:1,get:()=>output}};
+  assert.deepEqual(csvRecordedShape(model),[1,24]);
+  assert.equal(csvRecordedShape({...model,executionCount:4}),undefined);
+  assert.equal(csvRecordedShape({...model,isDirty:true}),undefined);
+  assert.equal(csvRecordedShape({...model,outputs:{length:1,get:()=>({...output,toJSON:undefined})}}),undefined);
+});
+
 
 test('prefer the first linked code cell, ignore duplicate ids and fenced headings',()=>{
   const locate=stepLocations([
