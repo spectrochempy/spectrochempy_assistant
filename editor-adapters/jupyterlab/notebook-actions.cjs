@@ -15,18 +15,23 @@ function notebookActions(lab, panel, action, args, current, clip, saves) {
   const cellIndex = args.cell_id == null ? -1 : match(args.cell_id);
   const cell = cellIndex === -1 ? null : cells.get(cellIndex);
   const kernel = () => panel.sessionContext?.session?.kernel;
-  if (action === 'inspect_kernel') {
+  if (action === 'inspect_kernel' || action === 'lookup_api') {
     const target = kernel();
-    if (!target || target.status !== 'idle') return result(target?.status ?? 'not_connected', {objects: []});
+    const lookup = action === 'lookup_api';
+    if (!target || target.status !== 'idle') return result(target?.status ?? 'not_connected', lookup ? {} : {objects: []});
     return target.requestExecute({
       code: '', silent: true, store_history: false, allow_stdin: false,
-      user_expressions: {summary: args.kernelExpression},
+      user_expressions: lookup ? {lookup: args.kernelExpression} : {summary: args.kernelExpression},
     }).done.then(reply => {
       if (panel.isDisposed || target !== kernel()) return result('kernel_changed');
-      const value = reply.content.user_expressions?.summary;
-      if (value?.status !== 'ok') return result('inspection_unavailable');
+      const value = reply.content.user_expressions?.[lookup ? 'lookup' : 'summary'];
+      if (value?.status !== 'ok') {
+        return result(lookup ? 'lookup_unavailable' : 'inspection_unavailable',
+          lookup ? {error: String(value?.evalue ?? '').slice(0, 300)} : {});
+      }
       const data = value.data?.['application/json'];
-      return result('ok', {kernel_id: target.id, objects: data?.objects ?? [], truncated: data?.truncated ?? false});
+      return lookup ? result('ok', {kernel_id: target.id, lookup: data ?? null}) :
+        result('ok', {kernel_id: target.id, objects: data?.objects ?? [], truncated: data?.truncated ?? false});
     });
   }
   if (action === 'get_cell_outputs') {
@@ -187,15 +192,41 @@ const KERNEL_EXPRESSION = `__import__('IPython.display', fromlist=['JSON']).JSON
 
 const operations = {
   insert_cell: 'edit', update_cell: 'edit', delete_cell: 'edit', save_notebook: 'edit',
-  execute_cell: 'execute', get_cell_outputs: null, inspect_kernel: null,
+  execute_cell: 'execute', get_cell_outputs: null, inspect_kernel: null, lookup_api: null,
 };
+
+const API_TARGET = /^[A-Za-z][A-Za-z_0-9]{0,63}(?:\.[A-Za-z][A-Za-z_0-9]{0,63}){0,5}$/;
+const API_NAME = /^[A-Za-z][A-Za-z_0-9]{0,63}$/;
+
+// Fixed expression: validated names are embedded as literals and the helper
+// performs the bounded lookup. It runs no cell and evaluates no notebook code.
+function apiLookupExpression({target, members, parameter}) {
+  const literal = value => value == null ? 'None' : JSON.stringify(value);
+  return `__import__('IPython.display', fromlist=['JSON']).JSON(\n` +
+    `  __import__('scpy_installer_save_bridge.api_lookup', fromlist=['lookup']).lookup(\n` +
+    `    globals(), target=${JSON.stringify(target)}, prefix=${literal(members)}, parameter=${literal(parameter)}))`;
+}
 
 function notebookRequest(action, request) {
   const {expected_revision, cell_id, anchor_id, position, cell_type, source, confirm, attempt_id,
-    output = 0, text_offset = 0} = request;
+    output = 0, text_offset = 0, target, members, parameter} = request;
   const id = value => typeof value === 'string' && value.length > 0 && value.length <= 128;
   const offset = value => Number.isInteger(value) && value >= 0 && value < 1_000_000_000;
   if (operations[action] && !id(expected_revision)) throw new Error('Read the notebook to obtain its current revision.');
+  if (action === 'lookup_api') {
+    if (typeof target !== 'string' || target.length > 160 || !API_TARGET.test(target)) {
+      throw new Error('Use a public dotted name of at most 160 characters, without private or special names.');
+    }
+    if (members != null && (typeof members !== 'string' || members !== '' && !API_NAME.test(members))) {
+      throw new Error('Use a public member prefix or an empty string.');
+    }
+    if (parameter != null && (typeof parameter !== 'string' || !API_NAME.test(parameter))) {
+      throw new Error('Use a public parameter name.');
+    }
+    if (members != null && parameter != null) throw new Error('Choose members or a parameter, not both.');
+    return {kernelExpression: apiLookupExpression({target, members, parameter}),
+      target, members: members ?? null, parameter: parameter ?? null};
+  }
   if (['update_cell', 'delete_cell', 'execute_cell', 'get_cell_outputs'].includes(action) && !id(cell_id)) {
     throw new Error('Provide a stable cell ID from the notebook read.');
   }

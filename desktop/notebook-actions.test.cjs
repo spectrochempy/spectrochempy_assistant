@@ -189,3 +189,39 @@ test('withdrawn browser authorization stops a pending save before the disk write
   assert.equal((await pending).status, 'cancelled');
   assert.equal(panel.context.model.dirty, true);
 });
+
+test('API lookup embeds only validated public names in its fixed expression', () => {
+  const lookup = notebookRequest('lookup_api', {target: 'scp.fft', parameter: 'size'});
+  assert.match(lookup.kernelExpression, /scpy_installer_save_bridge\.api_lookup/);
+  assert.match(lookup.kernelExpression, /target="scp\.fft"/);
+  assert.match(lookup.kernelExpression, /prefix=None, parameter="size"/);
+  assert.equal(lookup.parameter, 'size');
+  const members = notebookRequest('lookup_api', {target: 'scp.nmr', members: ''});
+  assert.match(members.kernelExpression, /prefix="", parameter=None/);
+  assert.match(notebookRequest('lookup_api', {target: 'dataset.fft'}).kernelExpression, /target="dataset\.fft"/);
+  for (const request of [
+    {target: 'scp.__class__'}, {target: '1numpy.fft'}, {target: 'scp.fft; import os'},
+    {target: 'scp.' + 'a'.repeat(157)},
+    {target: 'scp.fft', parameter: 'a b'}, {target: 'scp.fft', members: 'a b'},
+    {target: 'scp.fft', members: 'si', parameter: 'size'},
+  ]) assert.throws(() => notebookRequest('lookup_api', request));
+});
+
+test('API lookup runs one silent expression and returns only its JSON payload', async () => {
+  const {call, kernel} = fixture();
+  let request;
+  kernel.requestExecute = input => {
+    request = input;
+    return {done: Promise.resolve({content: {user_expressions: {lookup: {
+      status: 'ok', data: {'application/json': {status: 'found', entries: [{symbol: 'scp.PCA'}]}},
+    }}}})};
+  };
+  const args = notebookRequest('lookup_api', {target: 'scp.PCA'});
+  const result = await call('lookup_api', args);
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(result.lookup, {status: 'found', entries: [{symbol: 'scp.PCA'}]});
+  assert.equal(request.code, '');
+  assert.equal(request.silent, true);
+  assert.equal(request.store_history, false);
+  assert.deepEqual(Object.keys(request.user_expressions), ['lookup']);
+});

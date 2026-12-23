@@ -1,4 +1,5 @@
 import {inspectPlotLimits} from './fft-help.js';
+import {inspectApi} from './api-help.js';
 import {studyInspector} from './study-inspector.js';
 import {stepLocations,stepFacts,resultLines,stepLetter,diagnostics} from './step-context.js';
 import {observeRuns} from './native-runs.js';
@@ -1766,6 +1767,10 @@ export const assistantPlugin = {
       limits:(study,notebook,ref)=>{
         if (busy || selected()!==study || activeNotebook(study)!==notebook) throw Error('Return to the study notebook.');
         return inspectPlotLimits(app.shell.currentWidget,ref);
+      },
+      api:(study,notebook,query)=>{
+        if (busy || selected()!==study || activeNotebook(study)!==notebook) throw Error('Return to the study notebook.');
+        return inspectApi(app.shell.currentWidget,query);
       },
       phase:(study,notebook,cell,name,call)=>{
         if (!busy && selected()===study && activeNotebook(study)===notebook) {

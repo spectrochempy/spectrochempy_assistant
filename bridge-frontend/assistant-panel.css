@@ -500,3 +500,10 @@ html:has(.jp-Dialog) .scpy-operation-status {display:none;}
 .scpy-inspector .scpy-csv-dimension {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;}
 .scpy-inspector .scpy-csv-dimension input {box-sizing:border-box;width:6em;padding:3px 5px;color:inherit;background:var(--jp-layout-color0);border:1px solid var(--jp-border-color1);font:inherit;}
 .scpy-inspector pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--jp-code-font-size);background:var(--jp-layout-color2);padding:6px;}
+
+/* API lookup stays compact in the narrow study inspector. */
+.scpy-api-lookup {display:grid;gap:6px;margin:6px 0;}
+.scpy-api-row {display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.scpy-api-row input {box-sizing:border-box;flex:1 1 130px;min-width:0;padding:5px 6px;color:inherit;
+  background:var(--jp-layout-color0);border:1px solid var(--jp-border-color1);font:inherit;}
+.scpy-api-row button {flex:none;}

@@ -226,13 +226,13 @@ class ProjectAgent:
             return {**saved, "scope_changed": changed,
                     "live_status": live.get("status"), "live_revision": live.get("revision")}
         edit = ("insert_cell", "update_cell", "delete_cell", "save_notebook")
-        live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel",
+        live = (*edit, "execute_cell", "get_cell_outputs", "inspect_kernel", "lookup_api",
                 "read_open_notebook", "read_notebook_cell")
         if action not in live:
             return self.dispatch_saved(request, grant)
         binding, notebook = self.study_binding(request)
         scoped = request["handle"] in self.readonly_handles
-        if scoped and action not in ("read_open_notebook", "read_notebook_cell"):
+        if scoped and action not in ("lookup_api", "read_open_notebook", "read_notebook_cell"):
             raise ValueError("This study handle only permits scientific reading.")
         if scoped and action == "read_notebook_cell" and request.get("output") is not None:
             raise ValueError("This study handle only permits reading cell source.")
