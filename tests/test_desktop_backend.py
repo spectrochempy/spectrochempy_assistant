@@ -3,10 +3,11 @@ import json
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
-from scpy_installer import core, desktop_backend, study_files
+from scpy_installer import core, desktop_backend, recovery, study_files
 
 
 @pytest.fixture
@@ -97,6 +98,53 @@ def test_ambiguous_live_servers_are_not_chosen_silently(workspace, monkeypatch):
     monkeypatch.setattr(desktop_backend, "running_servers", lambda root: [{"port": 1}, {"port": 2}])
     with pytest.raises(ValueError, match="Several servers"):
         desktop_backend.open_study(workspace, study.name)
+
+
+@pytest.mark.parametrize("event", ["inventory finished", "server ready", "busy", "recovery started"])
+def test_open_waits_only_for_a_transient_workspace_lock(workspace, monkeypatch, event):
+    lock = recovery.take_lock(workspace)
+    elapsed = 0.0
+    servers = []
+    launched = []
+
+    def sleep(delay):
+        nonlocal elapsed
+        elapsed += delay
+        if event == "inventory finished":
+            recovery.release_lock(lock)
+        elif event == "server ready":
+            recovery.release_lock(lock)
+            servers.append({"port": 9123, "token": "private"})
+        elif event == "recovery started":
+            recovery.begin_recovery(lock, "test", "restore")
+
+    def launch(root, **kwargs):
+        startup_lock = recovery.take_lock(root)
+        launched.append(kwargs)
+        recovery.release_lock(startup_lock)
+
+    monkeypatch.setattr(desktop_backend, "time", SimpleNamespace(
+        monotonic=lambda: elapsed, time=lambda: elapsed, sleep=sleep,
+    ))
+    monkeypatch.setattr(desktop_backend, "running_servers", lambda root: servers)
+    monkeypatch.setattr(desktop_backend, "launch", launch)
+    monkeypatch.setattr(desktop_backend, "wait_for_jupyter",
+                        lambda *args: servers.append({"port": 9123, "token": "private"}))
+
+    if event == "busy":
+        with pytest.raises(core.DesktopCompatibilityError, match="already running"):
+            desktop_backend.open_study(workspace)
+        assert elapsed == 5
+        assert lock.is_dir()
+    elif event == "recovery started":
+        with pytest.raises(recovery.RecoveryRequired):
+            desktop_backend.open_study(workspace)
+        assert (lock / recovery.JOURNAL).is_file()
+    else:
+        assert desktop_backend.open_study(workspace)["port"] == 9123
+        assert not lock.exists()
+    assert 0 < elapsed <= 5
+    assert len(launched) == (1 if event == "inventory finished" else 0)
 
 
 def test_stop_requires_explicit_choice_and_guarded_ticket(monkeypatch, tmp_path):

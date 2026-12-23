@@ -33,6 +33,10 @@ class RecoveryRequired(RuntimeError):
     pass
 
 
+class WorkspaceOperationBusy(ValueError):
+    """Another operation owns the workspace lock."""
+
+
 def _ordinary(path, allowed):
     kind, info = fs.entry(path)
     if kind is not None and kind not in allowed:
@@ -431,7 +435,7 @@ def take_lock(root):
         fs.mkdir(lock)
     except fs.FilesystemError as exc:
         if isinstance(exc.__cause__, FileExistsError):
-            raise ValueError(  # noqa: TRY004
+            raise WorkspaceOperationBusy(
                 "Another workspace operation is already running. If it was interrupted, "
                 "keep the backups and contact support before removing the operation lock."
             ) from None
