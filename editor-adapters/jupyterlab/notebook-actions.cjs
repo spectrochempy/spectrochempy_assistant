@@ -214,8 +214,8 @@ function notebookRequest(action, request) {
   const offset = value => Number.isInteger(value) && value >= 0 && value < 1_000_000_000;
   if (operations[action] && !id(expected_revision)) throw new Error('Read the notebook to obtain its current revision.');
   if (action === 'lookup_api') {
-    if (typeof target !== 'string' || !API_TARGET.test(target)) {
-      throw new Error('Use a public dotted name, without private or special names.');
+    if (typeof target !== 'string' || target.length > 160 || !API_TARGET.test(target)) {
+      throw new Error('Use a public dotted name of at most 160 characters, without private or special names.');
     }
     if (members != null && (typeof members !== 'string' || members !== '' && !API_NAME.test(members))) {
       throw new Error('Use a public member prefix or an empty string.');

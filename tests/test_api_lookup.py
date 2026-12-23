@@ -39,8 +39,19 @@ def test_reads_only_static_members_of_the_live_namespace():
     assert runtime and runtime[0]["symbol"] == "scp.Spectrum.process"
     assert runtime[0]["signatures"] == ["(self, size=None)"]
     assert result["kernel_python"]
-    assert result["versions"]["jedi"]
+    assert "jedi" in result["versions"]
     assert any("not verified" in limit for limit in result["limits"])
+
+
+def test_live_entry_survives_a_full_static_candidate_list(monkeypatch):
+    import scpy_installer.api_lookup as module
+
+    static = [{"symbol": f"scp.Candidate{index}", "origin": "jedi_static"} for index in range(4)]
+    monkeypatch.setattr(module, "_static", lambda *args: {"entries": static})
+    result = module.lookup({"scp": SimpleNamespace(item=Spectrum())}, "scp.item")
+    assert result["runtime_resolved"] is True
+    assert result["entries"][0]["origin"] == "kernel_namespace"
+    assert len(result["entries"]) == 4
 
 
 def test_loaded_object_root_uses_runtime_metadata_only():

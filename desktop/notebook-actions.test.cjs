@@ -201,6 +201,7 @@ test('API lookup embeds only validated public names in its fixed expression', ()
   assert.match(notebookRequest('lookup_api', {target: 'dataset.fft'}).kernelExpression, /target="dataset\.fft"/);
   for (const request of [
     {target: 'scp.__class__'}, {target: '1numpy.fft'}, {target: 'scp.fft; import os'},
+    {target: 'scp.' + 'a'.repeat(157)},
     {target: 'scp.fft', parameter: 'a b'}, {target: 'scp.fft', members: 'a b'},
     {target: 'scp.fft', members: 'si', parameter: 'size'},
   ]) assert.throws(() => notebookRequest('lookup_api', request));

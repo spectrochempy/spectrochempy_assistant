@@ -31,6 +31,8 @@ _LIMITS = (
     "Dynamic attributes such as dataset.fft may be absent or only expose (*args, **kwargs).",
     "Resolving lazy exports with Jedi can import modules in this kernel.",
     "Distribution versions may not identify a source override on sys.path.",
+    "Runtime method signatures may still include self.",
+    "Member listing is limited to scp names.",
 )
 
 
@@ -87,7 +89,8 @@ def _runtime_entry(value, target):
     if summary:
         entry["summary"] = summary
     # Do not probe arbitrary instances: a user-defined __signature__ property
-    # would run code during a lookup. Routines and classes are enough here.
+    # would run code during a lookup. Classes are kept for constructor help,
+    # although a metaclass __signature__ remains a residual dynamic risk.
     if inspect.isroutine(value) or inspect.isclass(value):
         try:
             signature = str(inspect.signature(value, follow_wrapped=False))
@@ -200,19 +203,22 @@ def lookup(namespace, target, prefix=None, parameter=None):
         )
         return result
 
-    entries = list(static.get("entries", [])) if static else []
     parts = target.split(".")
     runtime = _runtime(namespace, parts)
     result["runtime_resolved"] = runtime is not _MISSING
-    if runtime is not _MISSING:
-        entries.append(_runtime_entry(runtime, target))
-    elif isinstance(namespace, dict) and parts[0] in namespace:
-        result["runtime_note"] = (
-            "The root is loaded but this path is not statically present; "
-            "a dynamic attribute may exist and was not resolved."
-        )
-    else:
-        result["runtime_note"] = "The root is not loaded in this kernel namespace."
+    # The live object is the more authoritative evidence: keep it when the
+    # static candidate list is full.
+    entries = [_runtime_entry(runtime, target)] if runtime is not _MISSING else []
+    if static:
+        entries.extend(static.get("entries", []))
+    if runtime is _MISSING:
+        if isinstance(namespace, dict) and parts[0] in namespace:
+            result["runtime_note"] = (
+                "The root is loaded but this path is not statically present; "
+                "a dynamic attribute may exist and was not resolved."
+            )
+        else:
+            result["runtime_note"] = "The root is not loaded in this kernel namespace."
     result["status"] = "found" if entries else "unresolved"
     result["entries"] = entries[:_MAX_ENTRIES]
     return result

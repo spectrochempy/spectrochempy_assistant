@@ -7,7 +7,8 @@ import {cellMessages,csvRecordedShape,curveWarning,diagnostics,failedNames,plotT
 function apiLookupView(parent,data,line) {
   const provenance=[data.versions?.spectrochempy && 'SpectroChemPy '+data.versions.spectrochempy,
     data.versions?.['spectrochempy-nmr'] && 'NMR '+data.versions['spectrochempy-nmr'],
-    data.jedi_available===false && 'Jedi unavailable', data.python && 'Python '+data.python,
+    data.jedi_available===false && (data.target==='scp' || data.target?.startsWith('scp.')) && 'Jedi unavailable',
+    data.python && 'Python '+data.python,
     data.kernel_python].filter(Boolean).join(' · ');
   if (provenance) line(parent,provenance,'scpy-source');
   if (data.static_error) line(parent,data.static_error,'scpy-warning');
@@ -187,11 +188,12 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
       const apiName=el('input',''); apiName.type='search'; apiName.placeholder='scp.fft or dataset.fft';
       apiName.setAttribute('aria-label','SpectroChemPy name');
       const apiParameter=el('input',''); apiParameter.placeholder='Parameter, e.g. size';
-      apiParameter.setAttribute('aria-label','Parameter name');
+      apiParameter.setAttribute('aria-label','Parameter name'); apiParameter.title='Used by Look up';
       const apiPrefix=el('input',''); apiPrefix.placeholder='Member prefix, e.g. nmr';
-      apiPrefix.setAttribute('aria-label','Member prefix');
-      const apiAnswer=el('div','');
+      apiPrefix.setAttribute('aria-label','Member prefix'); apiPrefix.title='Used by List members';
+      const apiAnswer=el('div',''); apiAnswer.setAttribute('role','status'); apiAnswer.setAttribute('aria-live','polite');
       const apiLookup=el('button','','Look up'), apiMembers=el('button','','List members');
+      apiLookup.disabled=apiMembers.disabled=locked;
       const runApi=async listMembers=>{
         const target=apiName.value.trim();
         if (!target) { apiAnswer.textContent='Enter a name such as scp.fft.'; return; }
