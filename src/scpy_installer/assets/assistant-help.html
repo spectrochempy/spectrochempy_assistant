@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="ab7996a8875a7347b5f9fc8bf22ac94e735315deae7c6ae5bfc615fdd56c9cb2">
+<meta name="scpy-help-source-sha256" content="f4736451ef1c667d6a88d5f1cf754110de502593928086b04e7b1f6c65a29e1b">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -263,7 +263,13 @@ When SpectroChemPy reports a short FFT or zero-fill target, Help shows the
 requested and available lengths and the minimum size that keeps all points.
 This also works when the requested size comes from a variable.
 For a simple 1D NMR read and FFT, Help can compare the displayed FID length,
-the requested size and a grid mentioned explicitly in the preceding Markdown.</li>
+the requested size and a grid mentioned explicitly in the preceding Markdown.
+Help can also look up a SpectroChemPy name, such as scp.fft or
+scp.nmr.Experiment.process, in the study kernel. It reports the installed
+versions and kernel Python path, candidate signatures and short docstrings,
+and an optional documented parameter. These are static suggestions: internal
+members may appear, signatures can be partial, and dynamic methods may be
+missing. The lookup runs no cell and changes no notebook content.</li>
 <li><strong>Results</strong> summarizes recognized notebook displays. Run the notebook to fill
 in missing results. Review the proposed cells before confirming. For MCR-ALS,
 display the fitted model&#39;s result at the end of the fitting cell to compare

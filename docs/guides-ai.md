@@ -81,7 +81,8 @@ a notebook or guide document does not replace the last data selection.
 Select the specific Bruker `fid` or `ser` file to include that verified NMR
 target in the saved study context. Selecting a folder preserves the folder
 reference and leaves the target open. An external agent can read the saved
-context using `get_study_context` and list live objects using `inspect_kernel`.
+context using `get_study_context`, list live objects using `inspect_kernel`,
+and look up installed API names with `lookup_spectrochempy_api`.
 The panel's **Change…** action can inspect datasets already loaded in the
 current kernel. It leaves loaded data untouched and never saves a kernel
 identity as evidence that an object is still live.
@@ -282,6 +283,11 @@ the edit.” Ask separately to execute a particular code cell or save the docume
 - `get_cell_outputs` returns one retained output with text pagination and a
   size-limited PNG if present. `inspect_kernel` separately lists a bounded
   selection of live SpectroChemPy datasets and models from an idle kernel.
+  `lookup_spectrochempy_api` searches a public `scp` name in the study kernel.
+  It returns installed versions, kernel provenance, candidate members,
+  signatures and short docstrings, or one documented parameter. Static
+  candidates can include internal names and partial signatures, and dynamic
+  methods may be missing. It runs no notebook cell.
 - `save_notebook` uses JupyterLab's document save flow, including manual edits.
   The Desktop-managed Jupyter server checks the disk version when it writes the
   notebook. Restart an already running workspace if the guarded save is

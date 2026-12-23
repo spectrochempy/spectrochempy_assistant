@@ -291,6 +291,12 @@ The browser remembers your choice.
   This also works when the requested size comes from a variable.
   For a simple 1D NMR read and FFT, Help can compare the displayed FID length,
   the requested size and a grid mentioned explicitly in the preceding Markdown.
+  Help can also look up a SpectroChemPy name, such as scp.fft or
+  scp.nmr.Experiment.process, in the study kernel. It reports the installed
+  versions and kernel Python path, candidate signatures and short docstrings,
+  and an optional documented parameter. These are static suggestions: internal
+  members may appear, signatures can be partial, and dynamic methods may be
+  missing. The lookup runs no cell and changes no notebook content.
 - **Results** summarizes recognized notebook displays. Run the notebook to fill
   in missing results. Review the proposed cells before confirming. For MCR-ALS,
   display the fitted model's result at the end of the fitting cell to compare

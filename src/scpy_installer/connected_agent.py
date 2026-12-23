@@ -404,4 +404,24 @@ def serve_connection(assistant, *, desktop=True, live=True):
         """
         return assistant.request("inspect_kernel", handle=study_handle)
 
+    @live_tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def lookup_spectrochempy_api(study_handle: str, target: str,
+                                 members: str | None = None, parameter: str | None = None) -> dict:
+        """Look up SpectroChemPy members, signatures and docstrings in the study kernel.
+
+        Use a public dotted name such as scp.fft, scp.PCA, or dataset.fft for
+        an object already loaded in the kernel. Pass members (a prefix, '' for
+        all) to list candidate members, or parameter to include one documented
+        parameter. Static candidates may include internal names and inferred
+        signatures may be incomplete. This is a bounded read-only lookup: it
+        runs no notebook cell and executes no client-supplied code. Dynamic
+        methods may be missing.
+        """
+        arguments = {"handle": study_handle, "target": target}
+        if members is not None:
+            arguments["members"] = members
+        if parameter is not None:
+            arguments["parameter"] = parameter
+        return scoped_call(assistant.request, "lookup_api", **arguments)
+
     server.run(transport="stdio")

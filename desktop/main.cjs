@@ -609,7 +609,7 @@ async function dispatchAgent(request, confirmSaved = true) {
   const {root, folder, studyId, notebook} = binding;
   const scopeChanged = () => binding.scoped && (root !== state.root || !state.agentConnectionEnabled);
   if (scopeChanged()) throw new Error('The active workspace changed. Bind the study again.');
-  if (binding.scoped && !['get_study_context', 'read_study_notes', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
+  if (binding.scoped && !['get_study_context', 'read_study_notes', 'lookup_api', 'read_open_notebook', 'read_notebook_cell'].includes(action)) {
     throw new Error('This study handle only permits scientific reading.');
   }
   const includeProject = action === 'get_study_context' && request.include_project === true;
