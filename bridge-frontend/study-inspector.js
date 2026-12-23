@@ -14,9 +14,9 @@ function apiLookupView(parent,data,line) {
   if (data.static_error) line(parent,data.static_error,'scpy-warning');
   if (data.runtime_note) line(parent,data.runtime_note,'scpy-source');
   if (data.candidate_members?.length) {
-    line(parent,'Candidate members'+(data.more?' (first 20)':''));
+    line(parent,'Candidate members · '+(data.member_count ?? data.candidate_members.length)+(data.more?' (first 20)':''));
     parent.append(el('pre','',data.candidate_members.join('\n')));
-  } else if (data.candidate_members) line(parent,'No public candidate for this prefix.');
+  } else if (data.candidate_members) line(parent,'No public candidate for this name or filter.');
   for (const entry of data.entries || []) {
     const block=el('div','');
     block.append(el('strong','',entry.symbol));
@@ -183,41 +183,6 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
     }
     if (tab==='Help') {
       const i=notebook.activeCellIndex;
-      const api=section('Look up the installed API');
-      line(api,'Search SpectroChemPy names in this study kernel. Read-only: no cell runs and no notebook changes.','scpy-source');
-      const apiName=el('input',''); apiName.type='search'; apiName.placeholder='scp.fft or dataset.fft';
-      apiName.setAttribute('aria-label','SpectroChemPy name');
-      const apiParameter=el('input',''); apiParameter.placeholder='Parameter, e.g. size';
-      apiParameter.setAttribute('aria-label','Parameter name'); apiParameter.title='Used by Look up';
-      const apiPrefix=el('input',''); apiPrefix.placeholder='Member prefix, e.g. nmr';
-      apiPrefix.setAttribute('aria-label','Member prefix'); apiPrefix.title='Used by List members';
-      const apiAnswer=el('div',''); apiAnswer.setAttribute('role','status'); apiAnswer.setAttribute('aria-live','polite');
-      const apiLookup=el('button','','Look up'), apiMembers=el('button','','List members');
-      apiLookup.disabled=apiMembers.disabled=locked;
-      const runApi=async listMembers=>{
-        const target=apiName.value.trim();
-        if (!target) { apiAnswer.textContent='Enter a name such as scp.fft.'; return; }
-        apiLookup.disabled=apiMembers.disabled=true;
-        apiAnswer.textContent='Looking up…';
-        try {
-          const data=await actions.api(study,notebook,{target,
-            members:listMembers?apiPrefix.value.trim():undefined,
-            parameter:listMembers?undefined:(apiParameter.value.trim()||undefined)});
-          apiAnswer.replaceChildren();
-          apiLookupView(apiAnswer,data,line);
-        } catch (e) { apiAnswer.textContent=e.message; }
-        finally { apiLookup.disabled=apiMembers.disabled=locked; }
-      };
-      apiLookup.onclick=()=>runApi(false);
-      apiMembers.onclick=()=>runApi(true);
-      const nameRow=el('div','scpy-api-row'), parameterRow=el('div','scpy-api-row');
-      const memberRow=el('div','scpy-api-row');
-      nameRow.append(apiName,apiLookup);
-      parameterRow.append(apiParameter);
-      memberRow.append(apiPrefix,apiMembers);
-      const apiFields=el('div','scpy-api-lookup');
-      apiFields.append(nameRow,parameterRow,memberRow);
-      api.append(apiFields,apiAnswer);
       const csvReaders=calls(i).filter(call=>call.csv_reader);
       if (csvReaders.length) {
         const card=section('Check CSV import');
@@ -391,6 +356,41 @@ export function studyInspector(app,restorer,icon,shortcut,actions) {
         }
         documentation(card,'Open tutorial','analysis/'+path);
       }
+      const api=section('Look up the installed API');
+      line(api,'Search a SpectroChemPy name in this study kernel. Read-only: no cell runs and no notebook changes.','scpy-source');
+      const apiName=el('input',''); apiName.type='search'; apiName.placeholder='scp.nmr or dataset.fft';
+      apiName.setAttribute('aria-label','SpectroChemPy name');
+      const apiParameter=el('input',''); apiParameter.placeholder='Parameter, e.g. size';
+      apiParameter.setAttribute('aria-label','Parameter name'); apiParameter.title='Used by Look up';
+      const apiFilter=el('input',''); apiFilter.placeholder='Filter members (optional)';
+      apiFilter.setAttribute('aria-label','Member filter'); apiFilter.title='Used by List members';
+      const apiAnswer=el('div',''); apiAnswer.setAttribute('role','status'); apiAnswer.setAttribute('aria-live','polite');
+      const apiLookup=el('button','','Look up'), apiMembers=el('button','','List members');
+      apiLookup.disabled=apiMembers.disabled=locked;
+      const runApi=async listMembers=>{
+        const target=apiName.value.trim();
+        if (!target) { apiAnswer.textContent='Enter a name such as scp.nmr or dataset.fft.'; return; }
+        apiLookup.disabled=apiMembers.disabled=true;
+        apiAnswer.textContent='Looking up…';
+        try {
+          const data=await actions.api(study,notebook,{target,
+            members:listMembers?apiFilter.value.trim():undefined,
+            parameter:listMembers?undefined:(apiParameter.value.trim()||undefined)});
+          apiAnswer.replaceChildren();
+          apiLookupView(apiAnswer,data,line);
+        } catch (e) { apiAnswer.textContent=e.message; }
+        finally { apiLookup.disabled=apiMembers.disabled=locked; }
+      };
+      apiLookup.onclick=()=>runApi(false);
+      apiMembers.onclick=()=>runApi(true);
+      const nameRow=el('div','scpy-api-row'), parameterRow=el('div','scpy-api-row');
+      const memberRow=el('div','scpy-api-row');
+      nameRow.append(apiName,apiLookup);
+      parameterRow.append(apiParameter);
+      memberRow.append(apiFilter,apiMembers);
+      const apiFields=el('div','scpy-api-lookup');
+      apiFields.append(nameRow,parameterRow,memberRow);
+      api.append(apiFields,apiAnswer);
       return;
     }
     line(page,'Notebook outputs · current kernel state unverified','scpy-source');

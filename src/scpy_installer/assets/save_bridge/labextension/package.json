@@ -34,7 +34,7 @@
       }
     },
     "_build": {
-      "load": "static/remoteEntry.2d69c42ecd9dcc69208a.js",
+      "load": "static/remoteEntry.ce16d2df3fbf9ea712ba.js",
       "extension": "./extension"
     }
   }

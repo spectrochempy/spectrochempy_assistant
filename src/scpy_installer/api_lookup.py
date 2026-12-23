@@ -164,7 +164,8 @@ def _static(target, prefix, parameter):
         if prefix is not None:
             names = [name.name for name in script.complete() if not name.name.startswith("_")]
             unique = list(dict.fromkeys(names))
-            return {"candidate_members": unique[:_MAX_MEMBERS], "more": len(unique) > _MAX_MEMBERS}
+            return {"candidate_members": unique[:_MAX_MEMBERS],
+                    "member_count": len(unique), "more": len(unique) > _MAX_MEMBERS}
         names = [name for name in script.infer() if _scientific_name(name)]
         return {"entries": [_describe(name, parameter) for name in names[:_MAX_ENTRIES]]}
     except (ImportError, OSError, ValueError, SyntaxError, AttributeError, TypeError, KeyError):
@@ -199,6 +200,7 @@ def lookup(namespace, target, prefix=None, parameter=None):
         result.update(
             status="candidates" if members else "unresolved",
             candidate_members=members,
+            member_count=static.get("member_count", 0) if static else 0,
             more=static.get("more", False) if static else False,
         )
         return result
