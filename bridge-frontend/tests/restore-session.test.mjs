@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observeRestore,pythonSessionState,freshPythonSession,openingApproval} from '../restore-session.js';
+import {observeRestore,pythonSessionState,freshPythonSession,freshSessionGuard,openingApproval} from '../restore-session.js';
 
 function signal() {
   const handlers=new Set();
@@ -90,6 +90,31 @@ test('fresh session classification keeps Python, empty-history and kernel guards
     assert.equal(await freshPythonSession(context,kernel),expected==='fresh');
     stop();
   }
+});
+
+test('fresh-session guard is invalidated by inputs, restarts, connections and kernel changes',()=>{
+  for (const action of ['input','restarting','autorestarting','dead','connection','kernel']) {
+    const kernel={status:'idle',connectionStatus:'connected',
+      statusChanged:signal(),connectionStatusChanged:signal(),iopubMessage:signal()};
+    const context={kernelChanged:signal(),session:{kernel}};
+    const stop=observeRestore(context,()=>{});
+    const guard=freshSessionGuard(context,kernel);
+    assert.equal(guard.valid(),true);
+    if (action==='input') kernel.iopubMessage.emit({header:{msg_type:'execute_input'}});
+    else if (action==='connection') { kernel.connectionStatus='disconnected'; kernel.connectionStatusChanged.emit('disconnected'); }
+    else if (action==='kernel') context.session.kernel={...kernel};
+    else kernel.statusChanged.emit(action);
+    assert.equal(guard.valid(),false,action);
+    guard.dispose();
+    stop();
+  }
+  const kernel={status:'idle',connectionStatus:'connected',
+    statusChanged:signal(),connectionStatusChanged:signal(),iopubMessage:signal()};
+  const context={kernelChanged:signal(),session:{kernel}};
+  const guard=freshSessionGuard(context,kernel);
+  guard.dispose();
+  kernel.iopubMessage.emit({header:{msg_type:'execute_input'}});
+  assert.equal(guard.valid(),true,'disposed guard no longer mutates verdict');
 });
 
 test('approval follows exact ordered code, study, kernel and preference generation',async()=>{

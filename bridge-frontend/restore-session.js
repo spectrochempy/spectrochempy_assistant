@@ -74,6 +74,34 @@ export async function freshPythonSession(context,kernel=context?.session?.kernel
   return await pythonSessionState(context,kernel)==='fresh';
 }
 
+// A fresh-session verdict stays valid only until the run starts. Any input or
+// restart invalidates it until execution begins, independently of the restore
+// prompt or its Later dismissal.
+export function freshSessionGuard(context,kernel=context?.session?.kernel) {
+  let changed=false;
+  const invalidate=()=>{ changed=true; };
+  const onMessage=(_,message)=>{
+    if (message.header?.msg_type==='execute_input') changed=true;
+  };
+  const onStatus=(_,status)=>{
+    if (['restarting','autorestarting','dead'].includes(status)) changed=true;
+  };
+  kernel?.iopubMessage.connect(onMessage);
+  kernel?.statusChanged.connect(onStatus);
+  kernel?.connectionStatusChanged.connect(invalidate);
+  context?.kernelChanged.connect(invalidate);
+  return {
+    valid:()=>!changed && !!kernel && context?.session?.kernel===kernel &&
+      kernel.connectionStatus==='connected' && kernel.status==='idle',
+    dispose:()=>{
+      kernel?.iopubMessage.disconnect(onMessage);
+      kernel?.statusChanged.disconnect(onStatus);
+      kernel?.connectionStatusChanged.disconnect(invalidate);
+      context?.kernelChanged.disconnect(invalidate);
+    }
+  };
+}
+
 // Desktop isolates local storage per workspace. Keep approval outside the
 // notebook and invalidate it when switching modes, kernels or code.
 export async function openingApproval(generation,study,kernel,cells) {
