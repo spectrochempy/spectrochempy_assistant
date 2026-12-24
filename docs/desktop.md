@@ -125,9 +125,11 @@ study paths. Use the same profile when relaunching.
 Quit checkpoints before closing. A cancelled or failed checkpoint keeps the
 application open. Kernels start afresh after a server stop.
 
-Opening a study does not execute its notebook or send an AI message. The desktop
-renderer has a small typed preload API; workspace paths come from a native
-directory picker and study names are revalidated by the Python backend.
+Opening a study does not execute its notebook or send an AI message, except
+for a previously approved run in Desktop's automatic opening mode for a fresh
+Python session. The desktop renderer has a small typed preload API; workspace
+paths come from a native directory picker and study names are revalidated by
+the Python backend.
 
 ## Qualification still required
 
