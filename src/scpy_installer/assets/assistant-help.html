@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<meta name="scpy-help-source-sha256" content="f4736451ef1c667d6a88d5f1cf754110de502593928086b04e7b1f6c65a29e1b">
+<meta name="scpy-help-source-sha256" content="69d410693eeab9a000cd67c21f17f85dea21f6437a5c26d03598250f0aafa537">
 <title>SpectroChemPy Assistant user guide</title>
 <style>
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif;color:light-dark(#243544,#e5ebf0);background:light-dark(#fff,#20242a)}
@@ -437,12 +437,12 @@ not prove a particular proposal was run. Open <strong>Compare trials…</strong>
 with a saved trial and choose another trial to compare. Scientific decisions
 remain in Project.</p>
 <h2>Run through the end of the notebook</h2>
-<p>In Desktop, <strong>Settings → Preferences → When opening a study from Home</strong> defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.</p>
+<p>In Desktop, <strong>Settings → Preferences → When opening a study from Home</strong> defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt when the Python session is fresh (no recorded inputs), even if <strong>Later</strong> hid the reminder. If the session already has inputs or could not be verified, automatic mode does not run it and reports why in the panel; use <strong>Clean run…</strong> to refresh the session. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.</p>
 <p>Only approve notebooks you trust. Python can access files outside the workspace and the network. Every run can repeat exports or other side effects. Approval checks notebook code only. Imported modules and data can change independently.</p>
 <p>When the current Python session has no recorded inputs, <strong>Start here</strong> or <strong>Restore notebook session</strong> appears below the methods in <strong>Workflow</strong>. <strong>Run notebook…</strong> previews
 all code before you confirm. <strong>Later</strong> hides the offer for this kernel
 session. Saved plots can still be visible even when the kernel is new.
-Opening a study does not execute notebook code.</p>
+Opening a study does not execute notebook code unless Desktop&#39;s automatic opening option has a saved approval for a fresh Python session.</p>
 <p>Workflow uses notebook order, including code outside the method. Empty cells,
 Markdown and raw text are skipped. Editing or pressing Shift+Enter alone
 never launches the rest of the notebook.</p>

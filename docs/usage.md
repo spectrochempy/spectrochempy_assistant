@@ -486,14 +486,14 @@ remain in Project.
 
 ## Run through the end of the notebook
 
-In Desktop, **Settings → Preferences → When opening a study from Home** defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.
+In Desktop, **Settings → Preferences → When opening a study from Home** defaults to offering a run. You can hide the reminder or choose automatic execution for fresh Python sessions. In automatic mode review the cells, tick the approval checkbox and run once. After a successful run the same code can run again without a prompt when the Python session is fresh (no recorded inputs), even if **Later** hid the reminder. If the session already has inputs or could not be verified, automatic mode does not run it and reports why in the panel; use **Clean run…** to refresh the session. Changes to code or its order require review. Switching away from automatic mode clears approvals for this workspace. Switching tabs or opening through MCP does not trigger a run.
 
 Only approve notebooks you trust. Python can access files outside the workspace and the network. Every run can repeat exports or other side effects. Approval checks notebook code only. Imported modules and data can change independently.
 
 When the current Python session has no recorded inputs, **Start here** or **Restore notebook session** appears below the methods in **Workflow**. **Run notebook…** previews
 all code before you confirm. **Later** hides the offer for this kernel
 session. Saved plots can still be visible even when the kernel is new.
-Opening a study does not execute notebook code.
+Opening a study does not execute notebook code unless Desktop's automatic opening option has a saved approval for a fresh Python session.
 
 Workflow uses notebook order, including code outside the method. Empty cells,
 Markdown and raw text are skipped. Editing or pressing Shift+Enter alone

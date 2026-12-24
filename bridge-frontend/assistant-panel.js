@@ -5,7 +5,7 @@ import {stepLocations,stepFacts,resultLines,stepLetter,diagnostics} from './step
 import {observeRuns} from './native-runs.js';
 import {protectedLayout,layoutContent,excludeCells,layoutLinks,prepareLayout,pythonNotebook,checkPython,organizationPreview,organizedCells,notebookPreview,applyOrganizations} from './organize-cell.js';
 import {captureCells,comparisonView,suggestedRun,sourceNotebook} from './run-comparison.js';
-import {observeRestore,openingApproval} from './restore-session.js';
+import {observeRestore,openingApproval,pythonSessionState} from './restore-session.js';
 import {modelSummary,executeCells,preflight,prepareRun,runRange,needsScpCheck} from './notebook-run.js';
 import {pcaBranch,captureBranch,captureCompletedBranches,currentFits,pcaHistoryFits,fitIdentity,workflowStepLabel} from './pca-branch.js';
 import {cellOrder,applyCellOrder,sharedOrder,splitForPlots} from './cell-order.js';
@@ -3378,11 +3378,19 @@ export const assistantPlugin = {
             ['dead','restarting','autorestarting'].includes(kernel.status))) return;
         const study=selected();
         const notebook=widget.content;
-        if (kernel?.status==='idle' && study?.study_id===id && observedNotebook===notebook &&
-            activeNotebook(study)===notebook && dismissRestore && restoreRun.onclick &&
+        if (kernel?.status==='idle' && kernel.connectionStatus==='connected' &&
+            study?.study_id===id && observedNotebook===notebook &&
+            activeNotebook(study)===notebook && restoreRun.onclick &&
             !busy && !editing && !dialog && !restoring && !closingTabs) {
-          const fresh=dismissRestore;
-          const valid=()=>visible() && dismissRestore===fresh;
+          const state=await pythonSessionState(context,kernel);
+          if (!visible() || context.session?.kernel!==kernel) return;
+          if (state!=='fresh') {
+            if (state==='used') status.textContent='Approved notebook not run automatically: this Python session already has recorded inputs. Use Clean run… to refresh it, or Run notebook… to review it.';
+            else if (state==='not-python') status.textContent='Approved notebook not run automatically: the fresh session is not Python.';
+            else status.textContent='Approved notebook not run automatically: the fresh Python session could not be verified.';
+            return;
+          }
+          const valid=()=>visible() && context.session?.kernel===kernel && kernel.status==='idle';
           const live=snapshot(notebook);
           return run(()=>runNotebook(study,notebook,live,runRange(live),{opening:{generation,valid}}));
         }
