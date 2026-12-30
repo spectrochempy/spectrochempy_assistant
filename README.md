@@ -214,10 +214,10 @@ to the Desktop executable (or the macOS `.app` bundle). Headless operations such
 as `--install`, `--launch` and `--restore-software` remain available.
 See [release preparation](docs/releasing.md).
 
-The bundled Stable profile pins SpectroChemPy 1.4.0, JupyterLab
-4.6.7 and Python 3.13. Desktop selects RC for new workspaces by default. An exact release, official GitHub revision or local source
-checkout can be selected for a new workspace. A 1.5 development installation
-must report the actual installed revision; this prototype does not relabel 1.4.
+The bundled Stable profile pins SpectroChemPy 1.5.1, JupyterLab 4.6.7 and
+Python 3.13. The official plugin catalogue pins SpectroChemPy NMR 0.8.0.
+Desktop selects RC for new workspaces by default. You can also select an exact
+release, an official GitHub revision or a local source checkout.
 The Assistant application version is independent of the scientific package versions.
 
 ## License and acknowledgements
